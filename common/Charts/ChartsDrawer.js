@@ -17396,6 +17396,28 @@ areaChart.prototype =
 
 		var pxToMm = this.chartProp.pxToMM;
 		
+		if (this.cChartSpace.roundedCorners) {
+			const w = this.chartProp.widthCanvas / pxToMm;
+			const h = this.chartProp.heightCanvas / pxToMm;
+			// Office rounds the corners by 10pt
+			const r = Math.min(10 * 25.4 / 72, w / 2, h / 2);
+			const quarter = Math.PI / 2 * cToDeg;
+			const rW = r * pathW;
+			const rH = r * pathH;
+			path.moveTo(0, rH);
+			path.arcTo(rW, rH, Math.PI * cToDeg, quarter);
+			path.lnTo((w - r) * pathW, 0);
+			path.arcTo(rW, rH, 1.5 * Math.PI * cToDeg, quarter);
+			path.lnTo(w * pathW, (h - r) * pathH);
+			path.arcTo(rW, rH, 0, quarter);
+			path.lnTo(rW, h * pathH);
+			path.arcTo(rW, rH, quarter, quarter);
+			path.close();
+
+			this.paths = pathId;
+			return;
+		}
+
 		path.moveTo(0, 0);
 		path.lnTo(0 / pxToMm * pathW, this.chartProp.heightCanvas / pxToMm * pathH);
 		path.lnTo(this.chartProp.widthCanvas / pxToMm * pathW, this.chartProp.heightCanvas / pxToMm * pathH);

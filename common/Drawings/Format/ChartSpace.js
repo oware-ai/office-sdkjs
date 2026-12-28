@@ -73,6 +73,8 @@ function(window, undefined) {
 
 	const EFFECT_NONE = 0;
 	const EFFECT_SUBTLE = 1;
+	// How a file gives the style of a chart: not at all, as c:style, or as c14:style with c:style
+	const CHART_STYLE_FORM = {none: 0, old: 1, both: 2};
 	const EFFECT_MODERATE = 2;
 	const EFFECT_INTENSE = 3;
 
@@ -326,6 +328,17 @@ function(window, undefined) {
 					return this.defaultLineStyles[(index - 1) % 48];
 				}
 				return this.defaultLineStyles[2];
+			},
+
+			// Axes and gridlines of a chart that has no style have the text color without a tint
+			getLineStyleWithoutChartStyle: function () {
+				if (!this.lineStyleWithoutChartStyle) {
+					this.lineStyleWithoutChartStyle = AscFormat.ExecuteNoHistory(function () {
+						const color = CreateUnifillSolidFillSchemeColor;
+						return new ChartLineStyle(color(15, 0), color(15, 0.5), color(15, 0.75), color(15, 0), EFFECT_SUBTLE);
+					}, this, []);
+				}
+				return this.lineStyleWithoutChartStyle;
 			}
 		};
 	CHART_STYLE_MANAGER = new CChartStyleManager();
@@ -1958,6 +1971,7 @@ function(window, undefined) {
 		this.roundedCorners = false;
 		this.spPr = null;
 		this.style = 2;
+		this.fileStyle = null;//how the file gives the style, see setStyleForm
 		this.txPr = null;
 		this.themeOverride = null;
 		this.userShapes = [];//userShapes
@@ -2067,6 +2081,7 @@ function(window, undefined) {
 			this.spPr.setXfrm(oXfrm ? oXfrm.createDuplicate() : null)
 		}
 		this.setStyle(oChartSpace.style);
+		this.fileStyle = oChartSpace.fileStyle;
 		if (oChartSpace.txPr) {
 			this.setTxPr(oChartSpace.txPr.createDuplicate())
 		}
@@ -5002,6 +5017,7 @@ function(window, undefined) {
 			copy.spPr.setParent(copy);
 		}
 		copy.setStyle(this.style);
+		copy.fileStyle = this.fileStyle;
 		if (this.txPr) {
 			copy.setTxPr(this.txPr.createDuplicate(oPr))
 		}
@@ -5570,6 +5586,23 @@ function(window, undefined) {
 		AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_ChartSpace_SetStyle, this.style, style));
 		this.style = style;
 		this.handleUpdateStyle();
+	};
+	/**
+	 * Office draws a chart without a style differently from one with style 2, so a style is written back in the
+	 * form it was read, until it is changed
+	 * @param {number} form - one of CHART_STYLE_FORM
+	 */
+	CChartSpace.prototype.setStyleForm = function (form) {
+		this.fileStyle = {form: form, style: this.style};
+	};
+	CChartSpace.prototype.getStyleForm = function () {
+		return this.fileStyle && this.fileStyle.style === this.style ? this.fileStyle.form : CHART_STYLE_FORM.both;
+	};
+	CChartSpace.prototype.getDefaultLineStyle = function () {
+		if (CHART_STYLE_FORM.none === this.getStyleForm()) {
+			return CHART_STYLE_MANAGER.getLineStyleWithoutChartStyle();
+		}
+		return CHART_STYLE_MANAGER.getDefaultLineStyleByIndex(this.style);
 	};
 	CChartSpace.prototype.setTxPr = function (txPr) {
 		AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_ChartSpace_SetTxPr, this.txPr, txPr));
@@ -9336,7 +9369,7 @@ function(window, undefined) {
 				}, oThis.clrMapOvr);
 				checkBlackUnifill(axis.compiledTickMarkLn.Fill, true);
 			};
-			var default_style = CHART_STYLE_MANAGER.getDefaultLineStyleByIndex(this.style);
+			var default_style = this.getDefaultLineStyle();
 			var parent_objects = this.getParentObjects();
 			var subtle_line;
 			if (parent_objects.theme && parent_objects.theme.themeElements
@@ -10412,7 +10445,7 @@ function(window, undefined) {
 	};
 	CChartSpace.prototype.recalculateGridLines = function () {
 		if (this.chart && this.chart.plotArea) {
-			var default_style = CHART_STYLE_MANAGER.getDefaultLineStyleByIndex(this.style);
+			var default_style = this.getDefaultLineStyle();
 			var parent_objects = this.getParentObjects();
 			var subtle_line;
 			if (parent_objects.theme && parent_objects.theme.themeElements
@@ -14400,6 +14433,7 @@ function(window, undefined) {
 
 	window['AscFormat'].initStyleManager = initStyleManager;
 	window['AscFormat'].CHART_STYLE_MANAGER = CHART_STYLE_MANAGER;
+	window['AscFormat'].CHART_STYLE_FORM = CHART_STYLE_FORM;
 	window['AscFormat'].g_oChartStyleCache = oChartStyleCache;
 	window['AscFormat'].CheckParagraphTextPr = CheckParagraphTextPr;
 	window['AscFormat'].CheckObjectTextPr = CheckObjectTextPr;

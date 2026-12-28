@@ -6932,9 +6932,6 @@
                         }
                     }
                 }
-                if(oChart.setVaryColors && oChart.varyColors === null){
-                    oChart.setVaryColors(false);
-                }
                 if(oChart.setSmooth && oChart.smooth === null){
                     //oChart.setSmooth(false);
                 }

@@ -300,6 +300,74 @@ $(function ()
 		assert.ok(chart.dLbls.txPr, "Labels of the chart have a text style");
 	});
 
+	function Reopen(chartSpace)
+	{
+		const writer = new AscCommon.BinaryChartWriter(new AscCommon.CMemory(false));
+		writer.WriteCT_ChartSpace(chartSpace, undefined, true);
+		const data = writer.memory.GetData();
+		const stream = AscFormat.CreateBinaryReader(writer.memory.GetBase64Memory(), 0, writer.memory.GetBase64Memory().length);
+		const newChartSpace = new AscFormat.CChartSpace();
+		new AscCommon.BinaryChartReader(stream).ExternalReadCT_ChartSpace(data.length, newChartSpace, logicDocument);
+		return newChartSpace;
+	}
+
+	QUnit.test("Settings that a file leaves out keep the meaning they have in Office", function (assert)
+	{
+		const chartSpace = AddApiChart("bar", 2).Chart;
+		const forms = AscFormat.CHART_STYLE_FORM;
+		let result = Reopen(chartSpace);
+		assert.deepEqual([result.roundedCorners, result.chart.legend.overlay, result.getStyleForm()], [false, false, forms.both], "Given settings are kept");
+
+		chartSpace.roundedCorners = null;
+		chartSpace.setStyleForm(forms.none);
+		chartSpace.chart.legend.overlay = null;
+		chartSpace.chart.showDLblsOverMax = null;
+		chartSpace.chart.plotArea.charts[0].varyColors = null;
+		result = Reopen(chartSpace);
+		assert.strictEqual(result.roundedCorners, true, "Corners are round");
+		assert.strictEqual(result.chart.legend.overlay, true, "The legend is over the plot area");
+		assert.strictEqual(result.getStyleForm(), forms.none, "The missing style is not added");
+		assert.notOk(AscFormat.isRealBool(result.chart.showDLblsOverMax), "showDLblsOverMax is not added");
+		assert.strictEqual(result.chart.plotArea.charts[0].varyColors, null, "varyColors is not added");
+
+		result = Reopen(result);
+		assert.strictEqual(result.getStyleForm(), forms.none, "The style stays missing");
+		assert.strictEqual(result.copy().getStyleForm(), forms.none, "Copies have no style either");
+		result.setStyle(5);
+		result = Reopen(result);
+		assert.deepEqual([result.style, result.getStyleForm()], [5, forms.both], "A new style is written");
+
+		result.setStyleForm(forms.old);
+		result = Reopen(result);
+		assert.deepEqual([result.style, result.getStyleForm()], [5, forms.old], "The old form of the style is kept");
+	});
+
+	QUnit.test("Linked workbook keeps its update setting", function (assert)
+	{
+		const chartSpace = AddApiChart("bar", 2).Chart;
+		[true, false].forEach(function (value)
+		{
+			const memory = new AscCommon.CMemory(false);
+			new AscCommon.BinaryChartWriter(memory).WriteCT_ExternalData({m_autoUpdate: value});
+			const base64 = memory.GetBase64Memory();
+			const reader = new AscCommon.BinaryChartReader(AscFormat.CreateBinaryReader(base64, 0, base64.length));
+			const result = {};
+			reader.bcr.Read1(memory.GetCurPosition(), function (t, l) {return reader.ReadCT_ExternalData(t, l, result);});
+			assert.strictEqual(result.m_autoUpdate, value, "autoUpdate " + value);
+		});
+	});
+
+	QUnit.test("Charts with round corners are drawn", function (assert)
+	{
+		const chartSpace = AddApiChart("bar", 2).Chart;
+		chartSpace.setRoundedCorners(true);
+		chartSpace.recalculate();
+		const area = chartSpace.chartObj.areaChart;
+		area.recalculate(chartSpace.chartObj);
+		const path = chartSpace.GetPath(area.paths);
+		assert.ok(path, "The frame has a path");
+	});
+
 	QUnit.test("Legend position", function (assert)
 	{
 		const apiChart = AddApiChart("bar", 2);

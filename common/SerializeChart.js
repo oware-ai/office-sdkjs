@@ -1477,7 +1477,13 @@ BinaryChartWriter.prototype.WriteCT_ChartSpace = function (oVal, oCopyPaste, bSk
             oThis.WriteCT_Boolean(oVal.roundedCorners);
         });
     }
-    if (null != oVal.style) {
+    const styleForm = oVal.getStyleForm();
+    if (AscFormat.CHART_STYLE_FORM.old === styleForm) {
+        this.bs.WriteItem(c_oserct_chartspaceSTYLE, function () {
+            oThis.WriteCT_Style1(oVal.style);
+        });
+    }
+    else if (null != oVal.style && AscFormat.CHART_STYLE_FORM.none !== styleForm) {
         this.bs.WriteItem(c_oserct_chartspaceALTERNATECONTENT, function () {
             oThis.bs.WriteItem(c_oseralternatecontentCHOICE, function () {
                 oThis.bs.WriteItem(c_oseralternatecontentchoiceREQUIRES, function () {
@@ -7164,10 +7170,26 @@ BinaryChartReader.prototype.ExternalReadCT_ChartSpace = function (length, val, c
 
     var oThis = this;
     this.curChart = val;
+    // Office draws rounded corners when the element is missing
+    let hasRoundedCorners = false;
+    let styleForm = AscFormat.CHART_STYLE_FORM.none;
     res = this.bcr.Read1(length, function (t, l) {
+        if (c_oserct_chartspaceROUNDEDCORNERS === t) {
+            hasRoundedCorners = true;
+        }
+        else if (c_oserct_chartspaceALTERNATECONTENT === t) {
+            styleForm = AscFormat.CHART_STYLE_FORM.both;
+        }
+        else if (c_oserct_chartspaceSTYLE === t && AscFormat.CHART_STYLE_FORM.none === styleForm) {
+            styleForm = AscFormat.CHART_STYLE_FORM.old;
+        }
         return oThis.ReadCT_ChartSpace(t, l, val);
     });
     if(val){
+		if (!hasRoundedCorners) {
+			val.setRoundedCorners(true);
+		}
+		val.setStyleForm(styleForm);
 		val.correctAxes();
         }
     /*if(this.curWorksheet) {
@@ -7481,9 +7503,14 @@ BinaryChartReader.prototype.ReadCT_ChartSpace = function (type, length, val, cur
     }
     else if (c_oserct_chartspaceCHART === type) {
         oNewVal = new AscFormat.CChart();
+        let hasShowDLblsOverMax = false;
         res = this.bcr.Read1(length, function (t, l) {
+            hasShowDLblsOverMax = hasShowDLblsOverMax || c_oserct_chartSHOWDLBLSOVERMAX === t;
             return oThis.ReadCT_Chart(t, l, oNewVal);
         });
+        if (!hasShowDLblsOverMax) {
+            oNewVal.setShowDLblsOverMax(undefined);
+        }
         val.setChart(oNewVal);
         // if(null === oNewVal.autoTitleDeleted){
         //     oNewVal.setAutoTitleDeleted(false);
@@ -8151,7 +8178,7 @@ BinaryChartReader.prototype.ReadCT_ExternalData = function (type, length, val) {
         res = this.bcr.Read1(length, function (t, l) {
             return oThis.ReadCT_Boolean(t, l, oNewVal);
         });
-        val.m_autoUpdate = oNewVal;
+        val.m_autoUpdate = oNewVal.m_val;
     }
     else if (c_oserct_externaldataID === type) {
         //todo
@@ -8573,12 +8600,13 @@ BinaryChartReader.prototype.ReadCT_SerAx = function (type, length, val) {
     }
     else if (c_oserct_seraxTITLE === type) {
         var oNewVal = new AscFormat.CTitle();
+        let hasOverlay = false;
         res = this.bcr.Read1(length, function (t, l) {
+            hasOverlay = hasOverlay || c_oserct_titleOVERLAY === t;
             return oThis.ReadCT_Title(t, l, oNewVal);
         });
-        if(!AscFormat.isRealBool(oNewVal.overlay))
-        {
-            oNewVal.setOverlay(false);
+        if (!hasOverlay) {
+            oNewVal.setOverlay(true);
         }
         val.setTitle(oNewVal);
     }
@@ -9069,12 +9097,13 @@ BinaryChartReader.prototype.ReadCT_DateAx = function (type, length, val) {
     }
     else if (c_oserct_dateaxTITLE === type) {
         var oNewVal = new AscFormat.CTitle();
+        let hasOverlay = false;
         res = this.bcr.Read1(length, function (t, l) {
+            hasOverlay = hasOverlay || c_oserct_titleOVERLAY === t;
             return oThis.ReadCT_Title(t, l, oNewVal);
         });
-        if(!AscFormat.isRealBool(oNewVal.overlay))
-        {
-            oNewVal.setOverlay(false);
+        if (!hasOverlay) {
+            oNewVal.setOverlay(true);
         }
         val.setTitle(oNewVal);
     }
@@ -9311,11 +9340,12 @@ BinaryChartReader.prototype.ReadCT_CatAx = function (type, length, val) {
     }
     else if (c_oserct_cataxTITLE === type) {
         var oNewVal = new AscFormat.CTitle();
+        let hasOverlay = false;
         res = this.bcr.Read1(length, function (t, l) {
+            hasOverlay = hasOverlay || c_oserct_titleOVERLAY === t;
             return oThis.ReadCT_Title(t, l, oNewVal);
         });
-        if(!AscFormat.isRealBool(oNewVal.overlay))
-        {
+        if (!hasOverlay) {
             oNewVal.setOverlay(true);
         }
         val.setTitle(oNewVal);
@@ -9608,11 +9638,12 @@ BinaryChartReader.prototype.ReadCT_ValAx = function (type, length, val) {
     }
     else if (c_oserct_valaxTITLE === type) {
         var oNewVal = new AscFormat.CTitle();
+        let hasOverlay = false;
         res = this.bcr.Read1(length, function (t, l) {
+            hasOverlay = hasOverlay || c_oserct_titleOVERLAY === t;
             return oThis.ReadCT_Title(t, l, oNewVal);
         });
-        if(!AscFormat.isRealBool(oNewVal.overlay))
-        {
+        if (!hasOverlay) {
             oNewVal.setOverlay(true);
         }
         val.setTitle(oNewVal);
@@ -13347,9 +13378,14 @@ BinaryChartReader.prototype.ReadCT_Chart = function (type, length, val) {
     var oThis = this;
     if (c_oserct_chartTITLE === type) {
         var oNewVal = new AscFormat.CTitle();
+        let hasOverlay = false;
         res = this.bcr.Read1(length, function (t, l) {
+            hasOverlay = hasOverlay || c_oserct_titleOVERLAY === t;
             return oThis.ReadCT_Title(t, l, oNewVal);
         });
+        if (!hasOverlay) {
+            oNewVal.setOverlay(true);
+        }
         val.setTitle(oNewVal);
     }
     else if (c_oserct_chartAUTOTITLEDELETED === type) {
@@ -13407,9 +13443,15 @@ BinaryChartReader.prototype.ReadCT_Chart = function (type, length, val) {
     }
     else if (c_oserct_chartLEGEND === type) {
         var oNewVal = new AscFormat.CLegend();
+        let hasOverlay = false;
         res = this.bcr.Read1(length, function (t, l) {
+            hasOverlay = hasOverlay || c_oserct_legendOVERLAY === t;
             return oThis.ReadCT_Legend(t, l, oNewVal);
         });
+        if (!hasOverlay) {
+            // Office draws the legend over the plot area when the element is missing
+            oNewVal.setOverlay(true);
+        }
         oNewVal.updateLegendPos();
         val.setLegend(oNewVal);
     }
@@ -13697,7 +13739,7 @@ BinaryChartReader.prototype.ReadCT_ChartExExternalData = function (type, length,
         res = this.bcr.Read1(length, function (t, l) {
             return oThis.ReadCT_Boolean(t, l, oNewVal);
         });
-        val.m_autoUpdate = oNewVal;
+        val.m_autoUpdate = oNewVal.m_val;
     }
     else
         res = c_oSerConstants.ReadUnknown;
