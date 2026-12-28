@@ -355,12 +355,9 @@
 	}
 	If.prototype.funcPosEven = function (nodes, currentNode) {
 		const conditionValue = parseInt(this.getConditionValue(), 10);
-		for (let i = 0; i < nodes.length; i += 1) {
-			if (nodes === currentNode) {
-				return this.check(conditionValue, (i + 1) % 2 === 0 ? 1 : 0);
-			}
-		}
-		return false;
+		const position = currentNode.getPositionByParent() + 1;
+		// transitions have no position of their own
+		return this.check(conditionValue, position > 0 && position % 2 === 0 ? 1 : 0);
 	};
 	If.prototype.funcPosOdd = function (nodes, currentNode) {
 		const conditionValue = parseInt(this.getConditionValue(), 10);
@@ -374,8 +371,10 @@
 	};
 	If.prototype.funcRevPos = function (nodes, currentNode) {
 		const conditionValue = parseInt(this.getConditionValue(), 10);
-		const position = currentNode.getPositionByParent();
-		const parentLength = currentNode.getParentChildLength();
+		// a transition stands at the place of its node
+		const node = currentNode.isContentNode() ? currentNode : currentNode.parent;
+		const position = node.getPositionByParent();
+		const parentLength = node.getParentChildLength();
 		return this.check(conditionValue, parentLength - position);
 	};
 	If.prototype.funcDepth = function (currentNode) {
@@ -722,7 +721,7 @@
 	};
 	SmartArtAlgorithm.prototype.getForEachMap = function() {
 		if (this.forEachMap === null) {
-			const layout = this.smartart.getLayoutDef();
+			const layout = this.smartart.getDrawingLayoutDef();
 			const layoutNode = layout.getLayoutNode();
 			this.forEachMap = layoutNode.getForEachMap();
 		}
@@ -1092,7 +1091,7 @@
 		const mockPresNode = new PresNode();
 		this.addCurrentPresNode(mockPresNode);
 
-		const layout = this.smartart.getLayoutDef();
+		const layout = this.smartart.getDrawingLayoutDef();
 		const layoutNode = layout.getLayoutNode();
 		layoutNode.executeAlgorithm(this);
 		this.presRoot = mockPresNode.childs[0];
@@ -5012,7 +5011,7 @@ function HierarchyAlgorithm() {
 		return false;
 	}
 	LinearAlgorithm.prototype.is2DFallback = function () {
-		return this.params[AscFormat.Param_type_fallback] === AscFormat.ParameterVal_fallbackDimension_2D || this.isHaveChildLinear();
+		return this.params[AscFormat.Param_type_fallback] === AscFormat.ParameterVal_fallbackDimension_2D;
 	}
 	LinearAlgorithm.prototype.setScaleCoefficient = function () {
 		if (!(!this.parentNode.parent || this.parentNode.parent.algorithm instanceof CompositeAlgorithm)) {
