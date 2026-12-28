@@ -1970,6 +1970,23 @@ function BinaryPPTYLoader()
             }
         }
 
+        while (s.cur < _end_rec)
+        {
+            switch (s.GetUChar())
+            {
+                case 0:
+                {
+                    _path.setRect(this.ReadRect(true));
+                    break;
+                }
+                default:
+                {
+                    s.SkipRecord();
+                    break;
+                }
+            }
+        }
+
         s.Seek2(_end_rec);
         return _path;
     };

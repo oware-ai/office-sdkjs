@@ -371,6 +371,72 @@ $(function ()
 		assert.strictEqual(new AscJsonConverter.ReaderFromJSON().GraphicElFromJSON(json).dgmId, id, "Kept in JSON");
 	});
 
+	QUnit.test("Center of a radial gradient", function (assert)
+	{
+		function Create(rect, rotate)
+		{
+			const unifill = new AscFormat.CUniFill();
+			unifill.setFill(new AscFormat.CGradFill());
+			[[255, 0, 0], [0, 0, 255]].forEach(function (color, index)
+			{
+				const stop = new AscFormat.CGs();
+				stop.setPos(index * 100000);
+				stop.setColor(AscFormat.CreateUniColorRGB(color[0], color[1], color[2]));
+				unifill.fill.addColor(stop);
+			});
+			unifill.fill.setPath(new AscFormat.GradPath());
+			unifill.fill.path.setPath(0);
+			unifill.fill.path.setRect(rect);
+			unifill.fill.rotateWithShape = rotate;
+			return unifill;
+		}
+		function SaveAndOpen(unifill)
+		{
+			const writer = new AscCommon.CBinaryFileWriter();
+			writer.WriteRecord1(0, unifill, writer.WriteUniFill);
+			const reader = new AscCommon.BinaryPPTYLoader();
+			reader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+			reader.stream.GetUChar();
+			return reader.ReadUniFill();
+		}
+		function GetRect(unifill)
+		{
+			const rect = unifill.fill.path.rect;
+			return rect && [rect.l, rect.t, rect.r, rect.b];
+		}
+
+		const unifill = Create(new AscFormat.CSrcRect(20, 50, 80, 100), true);
+		const saved = SaveAndOpen(unifill);
+		assert.deepEqual(GetRect(saved), [20, 50, 80, 100], "Saved and opened");
+		assert.strictEqual(saved.fill.path.path, 0, "The kind of gradient is kept");
+		assert.strictEqual(saved.fill.colors.length, 2, "The colors are kept");
+		assert.strictEqual(saved.fill.rotateWithShape, true, "Rotation with the shape is kept");
+		assert.strictEqual(SaveAndOpen(Create(null, false)).fill.rotateWithShape, false, "No rotation with the shape is kept");
+		assert.notOk(GetRect(SaveAndOpen(Create(null, null))), "No center is made up");
+		assert.strictEqual(SaveAndOpen(Create(null, null)).fill.rotateWithShape, null, "No rotation is made up");
+
+		const copy = unifill.createDuplicate();
+		assert.deepEqual(GetRect(copy), [20, 50, 80, 100], "Copied");
+		assert.ok(copy.IsIdentical(unifill), "The copy is the same");
+		copy.fill.path.setRect(new AscFormat.CSrcRect(0, 0, 0, 0));
+		assert.notOk(copy.IsIdentical(unifill), "Another center is a difference");
+
+		const json = new AscJsonConverter.WriterToJSON().SerGradFill(unifill.fill);
+		assert.deepEqual(GetRect({fill : new AscJsonConverter.ReaderFromJSON().GradFillFromJSON(json)}), [20, 50, 80, 100], "Kept in JSON");
+
+		const writer = AscCommon.History.BinaryWriter;
+		const start = writer.GetCurPosition();
+		unifill.fill.path.Write_ToBinary(writer);
+		const reader = new AscCommon.FT_Stream2(writer.data.slice(start, writer.GetCurPosition()), writer.GetCurPosition() - start);
+		const received = new AscFormat.GradPath();
+		received.Read_FromBinary(reader);
+		assert.deepEqual(GetRect({fill : {path : received}}), [20, 50, 80, 100], "Sent to other editors");
+
+		assert.deepEqual(new AscFormat.GradPath().getCircle(0, 0, 40, 20), {x : 20, y : 10, r : 20}, "Without a center it is the middle");
+		copy.fill.path.setRect(new AscFormat.CSrcRect(0, 0, 0, 0));
+		assert.deepEqual(copy.fill.path.getCircle(10, 10, 40, 50), {x : 10, y : 10, r : 50}, "From the corner to the opposite corner");
+	});
+
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
 		const master = logicDocument.slideMasters[0];

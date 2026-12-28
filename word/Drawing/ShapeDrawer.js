@@ -2104,10 +2104,8 @@ CShapeDrawer.prototype =
                 }
                 else if (_fill.path)
                 {
-                    var _cx = (this.min_x + this.max_x) / 2;
-                    var _cy = (this.min_y + this.max_y) / 2;
-                    var _r = Math.max(this.max_x - this.min_x, this.max_y - this.min_y) / 2;
-                    gradObj = _ctx.createRadialGradient(_cx, _cy, 1, _cx, _cy, _r);
+                    const circle = _fill.path.getCircle(this.min_x, this.min_y, this.max_x, this.max_y);
+                    gradObj = _ctx.createRadialGradient(circle.x, circle.y, 1, circle.x, circle.y, circle.r);
                 }
                 else
                 {
@@ -2492,11 +2490,8 @@ CShapeDrawer.prototype =
                         }
                         else if (_fill.path)
                         {
-                            var _cx = (this.min_x + this.max_x) / 2;
-                            var _cy = (this.min_y + this.max_y) / 2;
-                            var _r = Math.max(this.max_x - this.min_x, this.max_y - this.min_y) / 2;
-
-                            points = { x0 : _cx, y0 : _cy, x1 : _cx, y1 : _cy, r0 : 1, r1 : _r };
+                            const circle = _fill.path.getCircle(this.min_x, this.min_y, this.max_x, this.max_y);
+                            points = { x0 : circle.x, y0 : circle.y, x1 : circle.x, y1 : circle.y, r0 : 1, r1 : circle.r };
                         }
                         else
                         {

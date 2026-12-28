@@ -5958,15 +5958,33 @@
 		GradPath.prototype.IsIdentical = function (path) {
 			if (this.path !== path.path)
 				return false;
-			return true;
+			return this.rect ? this.rect.isEqual(path.rect) : !path.rect;
 		};
 		GradPath.prototype.createDuplicate = function () {
 			var duplicate = new GradPath();
 			duplicate.path = this.path;
+			if (this.rect)
+				duplicate.rect = this.rect.createDuplicate();
 			return duplicate;
 		};
 		GradPath.prototype.compare = function (path) {
 			return null;
+		};
+		/**
+		 * The circle of the last color, around the middle of the rect. A circle (path 0) goes through the farthest
+		 * corner. The other shapes are drawn as a circle too, it goes to the farthest side
+		 */
+		GradPath.prototype.getCircle = function (minX, minY, maxX, maxY) {
+			const width = maxX - minX;
+			const height = maxY - minY;
+			if (!this.rect) {
+				return {x: minX + width / 2, y: minY + height / 2, r: Math.max(width, height) / 2};
+			}
+			const x = minX + width * (this.rect.l + this.rect.r) / 200;
+			const y = minY + height * (this.rect.t + this.rect.b) / 200;
+			const dX = Math.max(Math.abs(x - minX), Math.abs(maxX - x));
+			const dY = Math.max(Math.abs(y - minY), Math.abs(maxY - y));
+			return {x: x, y: y, r: this.path === 0 ? Math.sqrt(dX * dX + dY * dY) : Math.max(dX, dY)};
 		};
 
 		function CGradFill() {

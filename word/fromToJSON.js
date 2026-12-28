@@ -11785,14 +11785,10 @@
 			}
 			oGradFill.path.path = nPathShadeType;
 
-			if (oGradFill.path.fillToRect)
+			let fillToRect = oParsedGradFill["path"]["fillToRect"];
+			if (fillToRect)
 			{
-				oGradFill.rect      = new AscFormat.CSrcRect();
-
-				oGradFill.rect.b = oParsedGradFill["path"]["fillToRect"]["b"];
-				oGradFill.rect.l = oParsedGradFill["path"]["fillToRect"]["l"];
-				oGradFill.rect.r = oParsedGradFill["path"]["fillToRect"]["r"];
-				oGradFill.rect.t = oParsedGradFill["path"]["fillToRect"]["t"];
+				oGradFill.path.setRect(new AscFormat.CSrcRect(fillToRect["l"], fillToRect["t"], fillToRect["r"], fillToRect["b"]));
 			}
 		}
 

@@ -3030,9 +3030,9 @@ function CBinaryFileWriter()
 
                 oThis.WriteUChar(g_nodeAttributeStart);
 
-                if (fill.rotateWithShape === false)
+                if (null != fill.rotateWithShape)
                 {
-                    oThis._WriteBool1(1, false);
+                    oThis._WriteBool1(1, fill.rotateWithShape);
                 }
 
                 oThis.WriteUChar(g_nodeAttributeEnd);
@@ -3074,6 +3074,7 @@ function CBinaryFileWriter()
                     oThis.WriteUChar(g_nodeAttributeStart);
                     oThis._WriteUChar1(0, fill.path.path);
                     oThis.WriteUChar(g_nodeAttributeEnd);
+                    oThis.WriteRecord2(0, fill.path.rect, oThis.WriteUniFillRect);
                     oThis.EndRecord();
                 }
 
