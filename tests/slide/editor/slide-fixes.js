@@ -432,6 +432,13 @@ $(function ()
 		received.Read_FromBinary(reader);
 		assert.deepEqual(GetRect({fill : {path : received}}), [20, 50, 80, 100], "Sent to other editors");
 
+		const edited = saved.createDuplicate();
+		AscFormat.CorrectUniFill({type : Asc.c_oAscFill.FILL_TYPE_GRAD, fill : {
+			GradType : Asc.c_oAscFillGradType.GRAD_PATH, Positions : [0, 60000]
+		}}, edited, Asc.editor.getEditorId());
+		assert.strictEqual(edited.fill.colors[1].pos, 60000, "A stop is moved in the fill settings");
+		assert.deepEqual(GetRect(edited), [20, 50, 80, 100], "The center stays there");
+
 		assert.deepEqual(new AscFormat.GradPath().getCircle(0, 0, 40, 20), {x : 20, y : 10, r : 20}, "Without a center it is the middle");
 		copy.fill.path.setRect(new AscFormat.CSrcRect(0, 0, 0, 0));
 		assert.deepEqual(copy.fill.path.getCircle(10, 10, 40, 50), {x : 10, y : 10, r : 50}, "From the corner to the opposite corner");

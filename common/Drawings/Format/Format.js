@@ -16874,7 +16874,9 @@
 							ret.fill.path = null;
 						} else if (c_oAscFillGradType.GRAD_PATH === _grad_type) {
 							ret.fill.lin = null;
-							ret.fill.path = new GradPath();
+							// Changing colors or stops must not move the center
+							if (!ret.fill.path)
+								ret.fill.path = new GradPath();
 						}
 						break;
 					}
