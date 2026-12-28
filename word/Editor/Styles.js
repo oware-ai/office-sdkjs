@@ -10962,6 +10962,7 @@ function CTablePr()
     this.TableLayout           = undefined;
     this.TableDescription      = undefined;
     this.TableCaption          = undefined;
+    this.BidiVisual            = undefined;
     this.PrChange              = undefined;
     this.ReviewInfo            = undefined;
 }
@@ -11019,6 +11020,7 @@ CTablePr.prototype.Copy = function(bCopyPrChange)
 
 	TablePr.TableDescription = this.TableDescription;
 	TablePr.TableCaption     = this.TableCaption;
+	TablePr.BidiVisual       = this.BidiVisual;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -11091,6 +11093,8 @@ CTablePr.prototype.Merge = function(TablePr)
 
 	if (undefined !== TablePr.TableCaption)
 		this.TableCaption = TablePr.TableCaption;
+	if (undefined !== TablePr.BidiVisual)
+		this.BidiVisual = TablePr.BidiVisual;
 };
 CTablePr.prototype.Is_Equal = function(TablePr)
 {
@@ -11110,7 +11114,8 @@ CTablePr.prototype.Is_Equal = function(TablePr)
 		|| this.TableCellSpacing !== TablePr.TableCellSpacing
 		|| this.TableInd !== TablePr.TableInd
 		|| true !== IsEqualStyleObjects(this.TableW, TablePr.TableW)
-		|| this.TableLayout !== TablePr.TableLayout)
+		|| this.TableLayout !== TablePr.TableLayout
+		|| this.BidiVisual !== TablePr.BidiVisual)
 		return false;
 
 	return true;
@@ -11259,6 +11264,7 @@ CTablePr.prototype.Set_FromObject = function(TablePr)
 
 	this.TableDescription = TablePr.TableDescription;
 	this.TableCaption     = TablePr.TableCaption;
+	this.BidiVisual       = TablePr.BidiVisual;
 };
 CTablePr.prototype.Check_PresentationPr = function(Theme)
 {
@@ -11432,6 +11438,12 @@ CTablePr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 1048576;
 	}
 
+	if (undefined !== this.BidiVisual)
+	{
+		Writer.WriteBool(this.BidiVisual);
+		Flags |= 2097152;
+	}
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -11550,6 +11562,8 @@ CTablePr.prototype.Read_FromBinary = function(Reader)
 		this.PrChange.ReadFromBinary(Reader);
 		this.ReviewInfo.ReadFromBinary(Reader);
 	}
+	if (2097152 & Flags)
+		this.BidiVisual = Reader.GetBool();
 };
 CTablePr.prototype.WriteToBinary = function(oWriter)
 {
