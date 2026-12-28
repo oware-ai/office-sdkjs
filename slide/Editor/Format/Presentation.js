@@ -8474,6 +8474,10 @@ CPresentation.prototype.InsertContent = function (Content) {
 			this.needSelectPages.length = 0;
 			for (i = 0; i < Content.SlideObjects.length; ++i) {
 				this.insertSlide(las_slide_index + i + 1, Content.SlideObjects[i]);
+				// The clipboard has no shapes for a SmartArt that was laid out here
+				Content.SlideObjects[i].cSld.spTree.forEach(function (oSp) {
+					oSp.generateSmartArtDrawingPart();
+				});
 				this.needSelectPages.push(las_slide_index + i + 1);
 			}
 			this.CurPage = las_slide_index + 1;

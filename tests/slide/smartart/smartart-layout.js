@@ -11,6 +11,7 @@ $(function ()
 	if (AscBuilder.Slide.init)
 		AscBuilder.Slide.init();
 	logicDocument.addNextSlide(0);
+	logicDocument.DrawingDocument.CheckGuiControlColors = function () {};
 
 	const types = Asc.c_oAscSmartArtTypes;
 	const cache = AscCommon.g_oBinarySmartArts;
@@ -126,6 +127,25 @@ $(function ()
 				substituted.push(name);
 		});
 		assert.ok(substituted.length < 15, "Layouts that are shown as a block list: " + substituted.join(", "));
+	});
+
+	QUnit.test("Pasting a slide", function (assert)
+	{
+		const smartArt = CreatePreset("VerticalBlockList");
+		RemoveDrawing(smartArt);
+		smartArt.generateDrawingPart();
+
+		const slide = logicDocument.Slides[0].createDuplicate();
+		const pasted = slide.cSld.spTree[0];
+		pasted.setDrawing(null);
+		pasted.removeFromSpTreeByPos(0);
+		pasted.setDrawingSource(0);
+
+		const content = new PresentationSelectedContent();
+		content.SlideObjects.push(slide);
+		logicDocument.InsertContent(content);
+		assert.strictEqual(logicDocument.Slides.length, 2, "The slide is there");
+		assert.strictEqual(pasted.drawing.spTree.length, smartArt.drawing.spTree.length, "The SmartArt has its shapes");
 	});
 
 	QUnit.test("Saving and copying", function (assert)

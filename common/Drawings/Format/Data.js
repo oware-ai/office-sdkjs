@@ -8870,7 +8870,8 @@ Because of this, the display is sometimes not correct.
 
     SmartArt.prototype.getShapeMap = function () {
       var result = {};
-      var shapeTree = this.getDrawing().spTree;
+      var drawing = this.getDrawing();
+      var shapeTree = drawing ? drawing.spTree : [];
       shapeTree.forEach(function (shape) {
         result[shape.modelId] = shape;
       });
