@@ -5286,7 +5286,11 @@ function BinaryPPTYLoader()
         s.Seek2(_end_rec);
     };
 
-    this.ReadTextFontTypeface = function()
+    /**
+     * @param {AscWord.KeptValues} [kept] gets the description of the font, which only helps to find a similar one
+     * @param {string} [key]
+     */
+    this.ReadTextFontTypeface = function(kept, key)
     {
         var s = this.stream;
 
@@ -5334,6 +5338,9 @@ function BinaryPPTYLoader()
         }
 
         s.Seek2(_end_rec);
+
+        if (kept && (charset || panose || pitchFamily))
+            kept.Add(key, [typeface, charset, panose, pitchFamily].join("\n"));
 
         return typeface;
     };
@@ -8880,6 +8887,8 @@ function BinaryPPTYLoader()
     this.ReadRunProperties = function()
     {
         var rPr = new CTextPr();
+        // What the editor doesn't use is kept and written back
+        const kept = new AscWord.KeptValues();
 
         var s = this.stream;
         var _end_rec = s.cur + s.GetULong() + 4;
@@ -8896,7 +8905,7 @@ function BinaryPPTYLoader()
             {
                 case 0:
                 {
-                    var altLang = s.GetString2();
+                    kept.Add("p0", s.GetString2()); // altLang
                     break;
                 }
                 case 1:
@@ -8907,6 +8916,7 @@ function BinaryPPTYLoader()
                 case 2:
                 {
                     var baseline = s.GetLong();
+                    kept.Add("p2", baseline);
 
                     if (baseline < 0)
                         rPr.VertAlign = AscCommon.vertalign_SubScript;
@@ -8917,7 +8927,7 @@ function BinaryPPTYLoader()
                 }
                 case 3:
                 {
-                    var bmk = s.GetString2();
+                    kept.Add("p3", s.GetString2()); // bmk
                     break;
                 }
                 case 4:
@@ -8957,12 +8967,12 @@ function BinaryPPTYLoader()
                 }
                 case 8:
                 {
-                    s.Skip2(4); // kern
+                    kept.Add("p8", s.GetLong()); // kern
                     break;
                 }
                 case 9:
                 {
-                    s.Skip2(1); // kumimoji
+                    kept.Add("p9", s.GetUChar()); // kumimoji
                     break;
                 }
                 case 10:
@@ -8978,12 +8988,12 @@ function BinaryPPTYLoader()
                 }
                 case 11:
                 {
-                    s.Skip2(1); // noproof
+                    kept.Add("p11", s.GetUChar()); // noProof
                     break;
                 }
                 case 12:
                 {
-                    s.Skip2(1); // normalizeH
+                    kept.Add("p12", s.GetUChar()); // normalizeH
                     break;
                 }
                 case 13:
@@ -9024,16 +9034,17 @@ function BinaryPPTYLoader()
                 }
                 case 17:
                 {
-                    var _size = s.GetLong() / 100;
-                    _size = ((_size * 2) + 0.5) >> 0;
-                    _size /= 2;
+                    const _size = s.GetLong() / 100;
                     rPr.FontSize = _size;
                     rPr.FontSizeCS = _size;
                     break;
                 }
                 case 18:
                 {
-                    rPr.Underline = (s.GetUChar() != 12);
+                    const underline = s.GetUChar();
+                    rPr.Underline = (underline != 12);
+                    if (rPr.Underline)
+                        kept.Add("p18", underline);
                     break;
                 }
                 default:
@@ -9059,35 +9070,39 @@ function BinaryPPTYLoader()
                     }
                     break;
                 }
-                case 2:
+                case 2: // effectLst
+                case 8: // hlinkMouseOver
+                case 9: // rtl
+                case 10: // uFill
+                case 11: // uFillTx
                 {
-                    s.SkipRecord();
+                    kept.Add("r" + _at, this.ReadKeptRecord());
                     break;
                 }
                 case 3:
                 {
                     //latin
-                    rPr.RFonts.Ascii = { Name: this.ReadTextFontTypeface(), Index : -1 };
+                    rPr.RFonts.Ascii = { Name: this.ReadTextFontTypeface(kept, "f3"), Index : -1 };
                     rPr.RFonts.HAnsi = { Name: rPr.RFonts.Ascii.Name, Index : -1 };
                     break;
                 }
                 case 4:
                 {
                     //ea
-                    rPr.RFonts.EastAsia = { Name: this.ReadTextFontTypeface(), Index : -1 };
+                    rPr.RFonts.EastAsia = { Name: this.ReadTextFontTypeface(kept, "f4"), Index : -1 };
                     break;
                 }
                 case 5:
                 {
                     //cs
-                    rPr.RFonts.CS = { Name: this.ReadTextFontTypeface(), Index : -1 };
+                    rPr.RFonts.CS = { Name: this.ReadTextFontTypeface(kept, "f5"), Index : -1 };
                     break;
                 }
                 case 6:
                 {
                     //sym
 
-                    s.SkipRecord();
+                    kept.Add("r6", this.ReadKeptRecord());
                     //rPr.RFonts.HAnsi = { Name: this.ReadTextFontTypeface(), Index : -1 };
                     break;
                 }
@@ -9096,11 +9111,6 @@ function BinaryPPTYLoader()
                     rPr.hlink = this.ReadHyperlink();
                     if (null == rPr.hlink)
                         delete rPr.hlink;
-                    break;
-                }
-                case 8:
-                {
-                    s.SkipRecord();
                     break;
                 }
                 case 12:
@@ -9144,8 +9154,22 @@ function BinaryPPTYLoader()
         }
 
         s.Seek2(_end_rec);
+        if (kept.GetKeys().length)
+            rPr.Kept = kept;
         //checkTextPr(rPr);
         return rPr;
+    };
+    /**
+     * Read a record that the editor doesn't use, together with its length
+     * @returns {string}
+     */
+    this.ReadKeptRecord = function()
+    {
+        const s = this.stream;
+        const start = s.cur;
+        const length = s.GetULong() + 4;
+        s.Seek2(start);
+        return AscWord.KeptValues.ReadBytes(s, length);
     };
     this.ReadPdfRunFontInfo = function()
     {
@@ -9544,6 +9568,8 @@ function BinaryPPTYLoader()
     {
 
         var para_pr = new CParaPr();
+        // What the editor doesn't use is kept and written back
+        const kept = new AscWord.KeptValues();
         var s = this.stream;
         var _end_rec = s.cur + s.GetULong() + 4;
 
@@ -9560,15 +9586,18 @@ function BinaryPPTYLoader()
                 case 0:
                 {
                     var _align = s.GetUChar();
+                    // There are several kinds of justified and distributed text
+                    if (3 === _align || 6 === _align)
+                        kept.Add("p0", _align);
                     switch (_align)
                     {
                         case 0: { para_pr.Jc = AscCommon.align_Center; break; }
-                        case 1: { para_pr.Jc = AscCommon.align_Justify; break; }
+                        case 1: { para_pr.Jc = AscCommon.align_Distributed; break; }
                         case 2: { para_pr.Jc = AscCommon.align_Justify; break; }
                         case 3: { para_pr.Jc = AscCommon.align_Justify; break; }
                         case 4: { para_pr.Jc = AscCommon.align_Left; break; }
                         case 5: { para_pr.Jc = AscCommon.align_Right; break; }
-                        case 6: { para_pr.Jc = AscCommon.align_Justify; break; }
+                        case 6: { para_pr.Jc = AscCommon.align_Distributed; break; }
                         default:
                             para_pr.Jc = AscCommon.align_Center;
                             break;
@@ -9582,17 +9611,17 @@ function BinaryPPTYLoader()
                 }
                 case 2:
                 {
-                    s.Skip2(1); // eaLnBrk
+                    kept.Add("p2", s.GetUChar()); // eaLnBrk
                     break;
                 }
                 case 3:
                 {
-                    s.Skip2(1); // font align
+                    kept.Add("p3", s.GetUChar()); // fontAlgn
                     break;
                 }
                 case 4:
                 {
-                    s.Skip2(1); // hangingPunct
+                    kept.Add("p4", s.GetUChar()); // hangingPunct
                     break;
                 }
                 case 5:
@@ -9602,7 +9631,7 @@ function BinaryPPTYLoader()
                 }
                 case 6:
                 {
-                    s.Skip2(1); // latinLnBrk
+                    kept.Add("p6", s.GetUChar()); // latinLnBrk
                     break;
                 }
                 case 7:
@@ -9811,7 +9840,7 @@ function BinaryPPTYLoader()
 
                         if (bullet.bulletTypeface.type == AscFormat.BULLET_TYPE_TYPEFACE_BUFONT)
                         {
-                            bullet.bulletTypeface.typeface = this.ReadTextFontTypeface();
+                            bullet.bulletTypeface.typeface = this.ReadTextFontTypeface(kept, "f0");
                         }
                         else
                         {
@@ -10141,6 +10170,8 @@ function BinaryPPTYLoader()
 
         if(b_bullet)
             para_pr.Bullet = bullet;
+        if (kept.GetKeys().length)
+            para_pr.Kept = kept;
         // we do not support records yet
         s.Seek2(_end_rec);
         return para_pr;

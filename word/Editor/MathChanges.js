@@ -595,6 +595,11 @@ CChangesMathContentTextPr.prototype.Merge = function(oChange)
 			this.New.Ligatures = oChange.New;
 			break
 		}
+		case AscDFH.historyitem_ParaRun_KeptValues:
+		{
+			this.New.Kept = oChange.New;
+			break;
+		}
 	}
 
 	return true;

@@ -276,7 +276,7 @@ function CBinaryFileWriter()
     };
     this.WriteDouble = function(val)
     {
-        this.WriteULong((val * 100000) >> 0);
+        this.WriteULong(Math.round(val * 100000));
     };
     var tempHelp = new ArrayBuffer(8);
     var tempHelpUnit = new Uint8Array(tempHelp);
@@ -524,13 +524,13 @@ function CBinaryFileWriter()
 
     this._WriteInt3 = function (type, val, scale)
     {
-        this._WriteInt1(type, val * scale);
+        this._WriteInt1(type, Math.round(val * scale));
     };
 
     this._WriteInt4 = function (type, val, scale)
     {
         if (val != null)
-            this._WriteInt1(type, (val * scale) >> 0);
+            this._WriteInt1(type, Math.round(val * scale));
     };
 
     this._WriteDouble1 = function(type, val)
@@ -1423,8 +1423,8 @@ function CBinaryFileWriter()
                 oThis._WriteInt1(0, _comment.WriteAuthorId);
                 oThis._WriteString1(1, _comment.WriteTime);
                 oThis._WriteInt1(2, _comment.WriteCommentId);
-                oThis._WriteInt1(3, (22.66*_comment.x) >> 0);
-                oThis._WriteInt1(4, (22.66*_comment.y) >> 0);
+                oThis._WriteInt1(3, Math.round(22.66*_comment.x));
+                oThis._WriteInt1(4, Math.round(22.66*_comment.y));
                 oThis._WriteString1(5, _comment.Data.m_sText);
 
                 if (0 != _comment.WriteParentAuthorId)
@@ -1907,6 +1907,7 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeStart);
 
         var pPr = tPr.pPr;
+        const kept = pPr ? pPr.Kept : undefined;
         if (undefined !== pPr && null != pPr)
         {
             switch (pPr.Jc)
@@ -1921,7 +1922,10 @@ function CBinaryFileWriter()
                     oThis._WriteUChar1(0, 5);
                     break;
                 case AscCommon.align_Justify:
-                    oThis._WriteUChar1(0, 2);
+                    oThis._WriteUChar1(0, kept && 3 === kept.Get("p0") ? 3 : 2);
+                    break;
+                case AscCommon.align_Distributed:
+                    oThis._WriteUChar1(0, kept && 6 === kept.Get("p0") ? 6 : 1);
                     break;
                 default:
                     break;
@@ -1931,7 +1935,7 @@ function CBinaryFileWriter()
             var defTab = pPr.DefaultTab;
             if (defTab !== undefined && defTab != null)
             {
-                oThis._WriteInt1(1, defTab * 36000);
+                oThis._WriteInt1(1, Math.round(defTab * 36000));
             }
 
             var ind = pPr.Ind;
@@ -1939,21 +1943,28 @@ function CBinaryFileWriter()
             {
                 if (ind.FirstLine != null)
                 {
-                    oThis._WriteInt2(5, ind.FirstLine * 36000);
+                    oThis._WriteInt2(5, Math.round(ind.FirstLine * 36000));
                 }
                 if (ind.Left != null)
                 {
-                    oThis._WriteInt1(8, ind.Left * 36000);
+                    oThis._WriteInt1(8, Math.round(ind.Left * 36000));
                 }
                 if (ind.Right != null)
                 {
-                    oThis._WriteInt1(9, ind.Right * 36000);
+                    oThis._WriteInt1(9, Math.round(ind.Right * 36000));
                 }
             }
         }
 
         oThis._WriteInt2(7, tPr.lvl);
         oThis._WriteBool2(10, pPr.Bidi);
+        if (kept)
+        {
+            [2, 3, 4, 6].forEach(function(id)
+            {
+                oThis._WriteUChar2(id, kept.Get("p" + id));
+            });
+        }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
 
@@ -1968,14 +1979,14 @@ function CBinaryFileWriter()
                     case Asc.linerule_Auto:
                         oThis.StartRecord(0);
                         oThis.WriteUChar(g_nodeAttributeStart);
-                        oThis._WriteInt1(0, (spacing.Line * 100000) >> 0);
+                        oThis._WriteInt1(0, Math.round(spacing.Line * 100000));
                         oThis.WriteUChar(g_nodeAttributeEnd);
                         oThis.EndRecord();
                         break;
                     case Asc.linerule_Exact:
                         oThis.StartRecord(0);
                         oThis.WriteUChar(g_nodeAttributeStart);
-                        _value = ((spacing.Line / 0.00352777778) >> 0);
+                        _value = Math.round(spacing.Line / 0.00352777778);
                         if(_value < 0){
                             _value = 0;
                         }
@@ -1994,7 +2005,7 @@ function CBinaryFileWriter()
                 {
                     oThis.StartRecord(1);
                     oThis.WriteUChar(g_nodeAttributeStart);
-                    _value = ((spacing.After / 0.00352777778) >> 0);
+                    _value = Math.round(spacing.After / 0.00352777778);
                     if(_value < 0){
                         _value = 0;
                     }
@@ -2018,7 +2029,7 @@ function CBinaryFileWriter()
                 {
                     oThis.StartRecord(2);
                     oThis.WriteUChar(g_nodeAttributeStart);
-                    _value = ((spacing.Before / 0.00352777778) >> 0);
+                    _value = Math.round(spacing.Before / 0.00352777778);
                     if(_value < 0){
                         _value = 0;
                     }
@@ -2200,7 +2211,7 @@ function CBinaryFileWriter()
 
         if (undefined !== rPr.Spacing && null != rPr.Spacing)
         {
-            oThis._WriteInt1(15, (rPr.Spacing * 7200 / 25.4) >> 0);
+            oThis._WriteInt1(15, Math.round(rPr.Spacing * 7200 / 25.4));
         }
 
         if (null != _strike)
@@ -2210,20 +2221,33 @@ function CBinaryFileWriter()
 
         if (undefined !== rPr.Underline && null != rPr.Underline)
         {
-            oThis._WriteUChar1(18, (rPr.Underline === true) ? 13 : 12);
+            oThis._WriteUChar1(18, (rPr.Underline === true) ? (rPr.Kept && rPr.Kept.Get("p18") || 13) : 12);
         }
 
         if (undefined !== rPr.FontSize && null != rPr.FontSize)
         {
-            var nFontSize = rPr.FontSize * 100;
+            var nFontSize = Math.round(rPr.FontSize * 100);
             nFontSize = Math.max(100, nFontSize);
             oThis._WriteInt1(17, nFontSize);
         }
 
+        const kept = rPr.Kept;
+        const baseline = kept && kept.Get("p2") || 0;
         if (AscCommon.vertalign_SubScript == rPr.VertAlign)
-            oThis._WriteInt1(2, -25000);
+            oThis._WriteInt1(2, baseline < 0 ? baseline : -25000);
         else if (AscCommon.vertalign_SuperScript == rPr.VertAlign)
-            oThis._WriteInt1(2, 30000);
+            oThis._WriteInt1(2, baseline > 0 ? baseline : 30000);
+
+        if (kept)
+        {
+            oThis._WriteString2(0, kept.Get("p0"));
+            oThis._WriteString2(3, kept.Get("p3"));
+            oThis._WriteInt2(8, kept.Get("p8"));
+            [9, 11, 12].forEach(function(id)
+            {
+                oThis._WriteUChar2(id, kept.Get("p" + id));
+            });
+        }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
 
@@ -2241,13 +2265,20 @@ function CBinaryFileWriter()
         if (rPr.RFonts)
         {
             if (rPr.RFonts.Ascii)
-                oThis.WriteRecord2(3, rPr.RFonts.Ascii, oThis.WriteTextFontTypeface);
+                oThis.WriteTextFont(3, rPr.RFonts.Ascii, kept);
             if (rPr.RFonts.EastAsia)
-                oThis.WriteRecord2(4, rPr.RFonts.EastAsia, oThis.WriteTextFontTypeface);
+                oThis.WriteTextFont(4, rPr.RFonts.EastAsia, kept);
             if (rPr.RFonts.CS)
-                oThis.WriteRecord2(5, rPr.RFonts.CS, oThis.WriteTextFontTypeface);
+                oThis.WriteTextFont(5, rPr.RFonts.CS, kept);
         }
 
+        if (kept)
+        {
+            [2, 6, 8, 9, 10, 11].forEach(function(id)
+            {
+                oThis.WriteKeptRecord(id, kept.Get("r" + id));
+            });
+        }
 
         if (hlinkObj != null && hlinkObj !== undefined)
         {
@@ -2260,6 +2291,28 @@ function CBinaryFileWriter()
             oThis.WriteRecord1(12, rPr.HighLight.ConvertToUniColor(), oThis.WriteHighlightColor);
         }
 
+    };
+
+    /**
+     * Write a record that the editor doesn't use as it was read
+     */
+    this.WriteKeptRecord = function(id, value)
+    {
+        if (undefined === value)
+            return;
+
+        oThis.WriteUChar(id);
+        AscCommon.Base64.decode(value).forEach(function(byte)
+        {
+            oThis.WriteUChar(byte);
+        });
+    };
+    this.WriteTextFont = function(id, font, kept)
+    {
+        oThis.WriteRecord2(id, font, function(typeface)
+        {
+            oThis.WriteTextFontTypeface(typeface, kept && kept.Get("f" + id));
+        });
     };
 
     this.WriteHighlightColor = function (HighlightColor) {
@@ -2321,7 +2374,7 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeEnd);
     };
 
-    this.WriteTextFontTypeface = function(typeface)
+    this.WriteTextFontTypeface = function(typeface, description)
     {
         oThis.WriteUChar(g_nodeAttributeStart);
 
@@ -2337,6 +2390,17 @@ function CBinaryFileWriter()
             oThis.font_map[typeface.Name] = true;
 
         oThis._WriteString1(3, typeface.Name);
+
+        // The description belongs to the font it was read with: name, charset, panose, pitchFamily
+        const values = description ? description.split("\n") : [];
+        if (values[0] === typeface.Name)
+        {
+            for (let i = 1; i < values.length; ++i)
+            {
+                if (values[i])
+                    oThis._WriteString1(i - 1, values[i]);
+            }
+        }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
     };
@@ -2355,7 +2419,7 @@ function CBinaryFileWriter()
 
         if (tab.Pos != undefined && tab.Pos != null)
         {
-            oThis._WriteInt1(1, tab.Pos * 36000);
+            oThis._WriteInt1(1, Math.round(tab.Pos * 36000));
         }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
@@ -3190,22 +3254,22 @@ function CBinaryFileWriter()
         let val;
         if (rect.l != null)
         {
-            val = (rect.l * 1000) >> 0;
+            val = Math.round(rect.l * 1000);
             oThis._WriteString1(0, "" + val);
         }
         if (rect.t != null)
         {
-            val = (rect.t * 1000) >> 0;
+            val = Math.round(rect.t * 1000);
             oThis._WriteString1(1, "" + val);
         }
         if (rect.r != null)
         {
-            val = ((100 - rect.r) * 1000) >> 0;
+            val = Math.round((100 - rect.r) * 1000);
             oThis._WriteString1(2, "" + val);
         }
         if (rect.b != null)
         {
-            val = ((100 - rect.b) * 1000) >> 0;
+            val = Math.round((100 - rect.b) * 1000);
             oThis._WriteString1(3, "" + val);
         }
 
@@ -4004,7 +4068,7 @@ function CBinaryFileWriter()
         {
             oThis.StartRecord(0);
             oThis.WriteUChar(g_nodeAttributeStart);
-            oThis._WriteInt1(0, (grid[i] * 36000) >> 0);
+            oThis._WriteInt1(0, Math.round(grid[i] * 36000));
             oThis.WriteUChar(g_nodeAttributeEnd);
             oThis.EndRecord();
         }
@@ -4127,38 +4191,38 @@ function CBinaryFileWriter()
 
         if(_marg && _marg.Left && AscFormat.isRealNumber(_marg.Left.W))
         {
-            oThis._WriteInt1(0, (_marg.Left.W * 36000) >> 0);
+            oThis._WriteInt1(0, Math.round(_marg.Left.W * 36000));
         }
         else if(tableMar && tableMar.Left && AscFormat.isRealNumber(tableMar.Left.W))
         {
-            oThis._WriteInt1(0, (tableMar.Left.W * 36000) >> 0);
+            oThis._WriteInt1(0, Math.round(tableMar.Left.W * 36000));
         }
 
         if(_marg && _marg.Top && AscFormat.isRealNumber(_marg.Top.W))
         {
-            oThis._WriteInt1(1, (_marg.Top.W * 36000) >> 0);
+            oThis._WriteInt1(1, Math.round(_marg.Top.W * 36000));
         }
         else if(tableMar && tableMar.Top && AscFormat.isRealNumber(tableMar.Top.W))
         {
-            oThis._WriteInt1(1, (tableMar.Top.W * 36000) >> 0);
+            oThis._WriteInt1(1, Math.round(tableMar.Top.W * 36000));
         }
 
         if(_marg && _marg.Right && AscFormat.isRealNumber(_marg.Right.W))
         {
-            oThis._WriteInt1(2, (_marg.Right.W * 36000) >> 0);
+            oThis._WriteInt1(2, Math.round(_marg.Right.W * 36000));
         }
         else if(tableMar && tableMar.Right && AscFormat.isRealNumber(tableMar.Right.W))
         {
-            oThis._WriteInt1(2, (tableMar.Right.W * 36000) >> 0);
+            oThis._WriteInt1(2, Math.round(tableMar.Right.W * 36000));
         }
 
         if(_marg && _marg.Bottom && AscFormat.isRealNumber(_marg.Bottom.W))
         {
-            oThis._WriteInt1(3, (_marg.Bottom.W * 36000) >> 0);
+            oThis._WriteInt1(3, Math.round(_marg.Bottom.W * 36000));
         }
         else if(tableMar && tableMar.Bottom && AscFormat.isRealNumber(tableMar.Bottom.W))
         {
-            oThis._WriteInt1(3, (tableMar.Bottom.W * 36000) >> 0);
+            oThis._WriteInt1(3, Math.round(tableMar.Bottom.W * 36000));
         }
 
 
@@ -4439,7 +4503,7 @@ function CBinaryFileWriter()
             if (true == xfrm.flipV)
                 nCheckInvert += 1;
 
-            var _rot = (xfrm.rot * 180 * 60000 / Math.PI) >> 0;
+            var _rot = Math.round(xfrm.rot * 180 * 60000 / Math.PI);
             var _n360 = 360 * 60000;
 
             if (_rot > _n360)
@@ -4456,7 +4520,7 @@ function CBinaryFileWriter()
 
             if (nCheckInvert == 1)
             {
-                _rot = _n360 - _rot;
+                _rot = (_n360 - _rot) % _n360;
             }
             oThis._WriteInt1(10, _rot);
         }
@@ -5333,7 +5397,7 @@ function CBinaryFileWriter()
             oThis.WriteUChar(g_nodeAttributeStart);
             if (bIsSize)
             {
-                oThis._WriteInt2(3, (_border.Size * 36000) >> 0);
+                oThis._WriteInt2(3, Math.round(_border.Size * 36000));
             }
             oThis.WriteUChar(g_nodeAttributeEnd);
 
@@ -5416,7 +5480,7 @@ function CBinaryFileWriter()
             oThis.WriteUChar(g_nodeAttributeStart);
             if (bIsSize)
             {
-                oThis._WriteInt2(3, (_border.Size * 36000) >> 0);
+                oThis._WriteInt2(3, Math.round(_border.Size * 36000));
             }
             oThis.WriteUChar(g_nodeAttributeEnd);
 

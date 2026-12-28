@@ -354,6 +354,30 @@ var c_oSerProp_rPrType = {
 	Props3d: 54,
 	Scene3d: 55
 };
+// Items that the editor doesn't use. They are kept with the properties and written back: type -> length type
+const KeptRunItems = {
+	44 : AscWord.KeptValues.LenType.Long,     // CompressText
+	45 : AscWord.KeptValues.LenType.Byte,     // SnapToGrid
+	47 : AscWord.KeptValues.LenType.Byte,     // NumSpacing
+	48 : AscWord.KeptValues.LenType.Byte,     // NumForm
+	50 : AscWord.KeptValues.LenType.Byte,     // CntxtAlts
+	51 : AscWord.KeptValues.LenType.Variable, // ShadowExt
+	52 : AscWord.KeptValues.LenType.Variable, // Reflection
+	53 : AscWord.KeptValues.LenType.Variable, // Glow
+	54 : AscWord.KeptValues.LenType.Variable, // Props3d
+	55 : AscWord.KeptValues.LenType.Variable, // Scene3d
+	56 : AscWord.KeptValues.LenType.Long      // Kern
+};
+const KeptSectionItems = {
+	14 : AscWord.KeptValues.LenType.Variable, // docGrid
+	15 : AscWord.KeptValues.LenType.Byte      // bidi
+};
+const KeptParaItems = {
+	45 : AscWord.KeptValues.LenType.Variable, // CnfStyle
+	46 : AscWord.KeptValues.LenType.Byte      // SnapToGrid
+};
+// Key of the kind of underline: the editor only knows whether there is one
+const KEPT_UNDERLINE = "underline";
 var c_oSerProp_rowPrType = {
     CantSplit:0,
     GridAfter:1,
@@ -2657,6 +2681,7 @@ function Binary_pPrWriter(memory, oNumIdMap, oBinaryHeaderFooterTableWriter, sav
 			this.memory.WriteByte(c_oSerPropLenType.Byte);
 			this.memory.WriteBool(pPr.Bidi);
 		}
+		AscWord.KeptValues.WriteItems(pPr.Kept, KeptParaItems, this.memory);
     };
     this.WriteInd = function(Ind)
     {
@@ -2911,6 +2936,7 @@ function Binary_pPrWriter(memory, oNumIdMap, oBinaryHeaderFooterTableWriter, sav
 			this.bs.WriteItem(c_oSerProp_secPrType.endnotePr, function(){oThis.WriteNotePr(sectPr.EndnotePr, c_oSerNotes.PrEndPos);});
 		if(sectPr.IsGutterRTL())
 			this.bs.WriteItem(c_oSerProp_secPrType.rtlGutter, function(){oThis.memory.WriteBool(true);});
+		AscWord.KeptValues.WriteItemsWithLength(sectPr.Kept, KeptSectionItems, this.memory);
     };
 	this.WriteNotePr = function(notePr, posType)
 	{
@@ -3237,8 +3263,9 @@ function Binary_rPrWriter(memory, saveParams)
             this.memory.WriteByte(c_oSerProp_rPrType.Underline);
             this.memory.WriteByte(c_oSerPropLenType.Byte);
 
+			const underline = rPr.Kept ? rPr.Kept.Get(KEPT_UNDERLINE) : undefined;
 			if (rPr.Underline)
-				this.memory.WriteByte(Asc.UnderlineType.Single);
+				this.memory.WriteByte(undefined === underline ? Asc.UnderlineType.Single : underline);
 			else
 				this.memory.WriteByte(Asc.UnderlineType.None);
         }
@@ -3524,6 +3551,9 @@ function Binary_rPrWriter(memory, saveParams)
 			this.memory.WriteByte(c_oSerPropLenType.Byte);
 			this.memory.WriteByte(rPr.Ligatures);
 		}
+
+		// The color of an underline can't be written without the underline
+		AscWord.KeptValues.WriteItems(rPr.Kept, KeptRunItems, this.memory, key => "xw:u" === key && !rPr.Underline);
     };
 };
 function Binary_oMathWriter(memory, oMathPara, saveParams)
@@ -4847,6 +4877,7 @@ Binary_tblPrWriter.prototype =
             this.memory.WriteByte(c_oSerPropLenType.Byte);
             this.memory.WriteBool(rowPr.TableHeader);
         }
+		AscWord.KeptValues.WriteItems(rowPr.Kept, {}, this.memory);
 		if (rowPr.PrChange && rowPr.ReviewInfo) {
 			this.memory.WriteByte(c_oSerProp_rowPrType.trPrChange);
 			this.memory.WriteByte(c_oSerPropLenType.Variable);
@@ -9546,7 +9577,8 @@ function Binary_pPrReader(doc, oReadResult, stream)
 				pPr.SuppressLineNumbers = this.stream.GetBool();
 				break;
             default:
-                res = c_oSerConstants.ReadUnknown;
+				if (!AscWord.KeptValues.ReadItem(pPr, KeptParaItems, this.stream, type, length))
+					res = c_oSerConstants.ReadUnknown;
                 break;
         }
         return res;
@@ -9919,8 +9951,13 @@ function Binary_pPrReader(doc, oReadResult, stream)
 			}
 		} else if( c_oSerProp_secPrType.rtlGutter === type ) {
 			oSectPr.SetGutterRTL(this.stream.GetBool());
-		} else
-            res = c_oSerConstants.ReadUnknown;
+		} else {
+			const item = {Kept : undefined};
+			if (AscWord.KeptValues.ReadItem(item, KeptSectionItems, this.stream, type, length))
+				oSectPr.SetKeptValues(AscWord.KeptValues.Merge(oSectPr.Kept, item.Kept));
+			else
+				res = c_oSerConstants.ReadUnknown;
+		}
         return res;
     };
 	this.ReadNotePr = function(type, length, props, refs) {
@@ -10293,8 +10330,17 @@ function Binary_rPrReader(doc, oReadResult, stream)
                 rPr.Italic = (this.stream.GetUChar() != 0);
                 break;
             case c_oSerProp_rPrType.Underline:
-                rPr.Underline = (this.stream.GetUChar() !== Asc.UnderlineType.None);
-                break;
+			{
+				const underline = this.stream.GetUChar();
+				rPr.Underline = (underline !== Asc.UnderlineType.None);
+				if (rPr.Underline)
+				{
+					if (!rPr.Kept)
+						rPr.Kept = new AscWord.KeptValues();
+					rPr.Kept.Add(KEPT_UNDERLINE, underline);
+				}
+				break;
+			}
             case c_oSerProp_rPrType.Strikeout:
                 rPr.Strikeout = (this.stream.GetUChar() != 0);
                 break;
@@ -10524,7 +10570,8 @@ function Binary_rPrReader(doc, oReadResult, stream)
 				rPr.Ligatures = this.stream.GetByte();
 				break;
             default:
-                res = c_oSerConstants.ReadUnknown;
+				if (!AscWord.KeptValues.ReadItem(rPr, KeptRunItems, this.stream, type, length))
+					res = c_oSerConstants.ReadUnknown;
                 break;
         }
         return res;
@@ -10908,7 +10955,7 @@ Binary_tblPrReader.prototype =
 			});
 			Pr.SetPrChange(trPr, reviewInfo);
         }
-        else
+        else if (!AscWord.KeptValues.ReadItem(Pr, {}, this.stream, type, length))
             res = c_oSerConstants.ReadUnknown;
         return res;
     },

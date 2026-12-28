@@ -90,6 +90,9 @@ var section_footnote_RestartEachPage   = 0x02;
 		
 		this.LnNumType = undefined;
 		
+		// What the editor doesn't use, see AscWord.KeptValues
+		this.Kept = undefined;
+		
 		// Add this class to the Id table (must be at the end of the constructor)
 		AscCommon.g_oTableId.Add(this, this.Id);
 		
@@ -195,6 +198,8 @@ var section_footnote_RestartEachPage   = 0x02;
 		
 		if (Other.HaveLineNumbers())
 			this.SetLineNumbers(Other.GetLineNumbersCountBy(), Other.GetLineNumbersDistance(), Other.GetLineNumbersStart(), Other.GetLineNumbersRestart());
+		
+		this.SetKeptValues(Other.Kept);
 	};
 	SectPr.prototype.RemoveAllHdrFtr = function()
 	{
@@ -791,6 +796,12 @@ var section_footnote_RestartEachPage   = 0x02;
 		this.Columns.Write_ToBinary(Writer);
 		this.FootnotePr.WriteToBinary(Writer);
 		Writer.WriteBool(this.GutterRTL);
+		
+		// Bool     : is there Kept
+		// Variable : Kept
+		Writer.WriteBool(!!this.Kept);
+		if (this.Kept)
+			this.Kept.Write_ToBinary(Writer);
 	};
 	SectPr.prototype.Read_FromBinary2 = function(Reader)
 	{
@@ -816,6 +827,11 @@ var section_footnote_RestartEachPage   = 0x02;
 		this.Columns.Read_FromBinary(Reader);
 		this.FootnotePr.ReadFromBinary(Reader);
 		this.GutterRTL = Reader.GetBool();
+		
+		// Bool     : is there Kept
+		// Variable : Kept
+		if (Reader.GetBool())
+			this.Kept = AscWord.KeptValues.FromBinary(Reader);
 	};
 	//------------------------------------------------------------------------------------------------------------------
 	/**
@@ -1085,6 +1101,14 @@ var section_footnote_RestartEachPage   = 0x02;
 			AscCommon.History.Add(new AscDFH.CChangesSectionGutterRTL(this, this.GutterRTL, isRTL));
 			this.GutterRTL = isRTL;
 		}
+	};
+	SectPr.prototype.SetKeptValues                    = function(kept)
+	{
+		if (AscWord.KeptValues.IsEqual(this.Kept, kept))
+			return;
+		
+		AscCommon.History.Add(new AscDFH.CChangesSectionKeptValues(this, this.Kept, kept));
+		this.Kept = kept;
 	};
 	SectPr.prototype.IsGutterRTL                      = function()
 	{

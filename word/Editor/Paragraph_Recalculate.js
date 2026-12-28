@@ -2140,6 +2140,14 @@ Paragraph.prototype.private_RecalculateLineAlign       = function(CurLine, CurPa
 						}
 						break;
 					}
+					case AscCommon.align_Distributed:
+					{
+						// All lines are stretched to the full width, the last one too, and all letters are moved apart
+						const free = Math.max(0, RangeWidth - Range.W);
+						X = (bRtlAlign ? Range.X - rtlShift : Range.X) + (PRSC.Letters > 1 ? 0 : free / 2);
+						JustifyWord = PRSC.Letters > 1 ? free / (PRSC.Letters - 1) : 0;
+						break;
+					}
 					default:
 					{
 						if (bRtlAlign)

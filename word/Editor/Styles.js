@@ -11661,6 +11661,7 @@ function CTableRowPr()
     this.WBefore          = undefined;
     this.TableHeader      = undefined;
     this.PrChange         = undefined;
+    this.Kept             = undefined; // What the editor doesn't use, see AscWord.KeptValues
     this.ReviewInfo       = undefined;
 }
 
@@ -11684,6 +11685,7 @@ CTableRowPr.prototype.Copy = function(bCopyPrChange)
 		RowPr.WBefore = this.WBefore.Copy();
 
 	RowPr.TableHeader = this.TableHeader;
+	RowPr.Kept        = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -11721,6 +11723,8 @@ CTableRowPr.prototype.Merge = function(RowPr)
 
 	if (undefined !== RowPr.TableHeader)
 		this.TableHeader = RowPr.TableHeader;
+
+	this.Kept = AscWord.KeptValues.Merge(this.Kept, RowPr.Kept);
 };
 CTableRowPr.prototype.Is_Equal = function(RowPr)
 {
@@ -11732,7 +11736,8 @@ CTableRowPr.prototype.Is_Equal = function(RowPr)
 		|| true !== IsEqualStyleObjects(this.Height, RowPr.Height)
 		|| true !== IsEqualStyleObjects(this.WAfter, RowPr.WAfter)
 		|| true !== IsEqualStyleObjects(this.WBefore, RowPr.WBefore)
-		|| this.TableHeader !== RowPr.TableHeader)
+		|| this.TableHeader !== RowPr.TableHeader
+		|| !AscWord.KeptValues.IsEqual(this.Kept, RowPr.Kept))
 		return false;
 
 	return true;
@@ -11749,6 +11754,7 @@ CTableRowPr.prototype.InitDefault = function(nCompatibilityMode)
 	this.WBefore          = new CTableMeasurement(tblwidth_Auto, 0);
 	this.TableHeader      = false;
 	this.PrChange         = undefined;
+	this.Kept             = undefined;
 	this.ReviewInfo       = undefined;
 };
 CTableRowPr.prototype.Set_FromObject = function(RowPr)
@@ -11775,6 +11781,7 @@ CTableRowPr.prototype.Set_FromObject = function(RowPr)
 		this.WBefore = undefined;
 
 	this.TableHeader = RowPr.TableHeader;
+	this.Kept        = RowPr.Kept;
 };
 CTableRowPr.prototype.Write_ToBinary = function(Writer)
 {
@@ -11850,6 +11857,12 @@ CTableRowPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 512;
 	}
 
+	if (this.Kept)
+	{
+		this.Kept.Write_ToBinary(Writer);
+		Flags |= 1024;
+	}
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -11908,6 +11921,9 @@ CTableRowPr.prototype.Read_FromBinary = function(Reader)
 		this.PrChange.ReadFromBinary(Reader);
 		this.ReviewInfo.ReadFromBinary(Reader);
 	}
+
+	if (1024 & Flags)
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CTableRowPr.prototype.WriteToBinary = function(oWriter)
 {
@@ -13213,6 +13229,7 @@ function CTextPr()
     this.Shd        = undefined;
     this.Vanish     = undefined;
 	this.Ligatures  = undefined;
+	this.Kept       = undefined; // Values of the file that the editor doesn't use
 
     this.TextOutline    = undefined;
     this.TextFill       = undefined;
@@ -13255,6 +13272,7 @@ CTextPr.prototype.Clear = function()
 	this.Shd            = undefined;
 	this.Vanish         = undefined;
 	this.Ligatures      = undefined;
+	this.Kept           = undefined;
 	this.TextOutline    = undefined;
 	this.TextFill       = undefined;
 	this.HighlightColor = undefined;
@@ -13320,6 +13338,7 @@ CTextPr.prototype.Copy = function(bCopyPrChange, oPr)
 
 	TextPr.Vanish    = this.Vanish;
 	TextPr.Ligatures = this.Ligatures;
+	TextPr.Kept      = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -13359,6 +13378,7 @@ CTextPr.prototype.createDuplicateForSmartArt = function(oPr)
 
 	TextPr.Vanish    = this.Vanish;
 	TextPr.Ligatures = this.Ligatures;
+	TextPr.Kept      = this.Kept;
 
 	if (oPr.custT) {
 		TextPr.FontSize = this.FontSize;
@@ -13511,6 +13531,9 @@ CTextPr.prototype.Merge = function(TextPr)
 
 	if (undefined !== TextPr.Ligatures && null !== TextPr.Ligatures)
 		this.Ligatures = TextPr.Ligatures;
+
+	if (TextPr.Kept)
+		this.Kept = AscWord.KeptValues.Merge(this.Kept, TextPr.Kept);
 
 	if (TextPr.TextOutline)
 		this.TextOutline = TextPr.TextOutline.createDuplicate();
@@ -13690,6 +13713,11 @@ CTextPr.prototype.Apply = function(textPr)
 		this.Ligatures = undefined;
 	else if (undefined !== textPr.Ligatures)
 		this.Ligatures = textPr.Ligatures;
+
+	if (null === textPr.Kept)
+		this.Kept = undefined;
+	else if (textPr.Kept)
+		this.Kept = AscWord.KeptValues.Merge(this.Kept, textPr.Kept);
 	
 	if (null === textPr.FontScale)
 		this.FontScale = undefined;
@@ -13807,6 +13835,7 @@ CTextPr.prototype.Set_FromObject = function(TextPr, isUndefinedToNull)
 
 	this.Vanish         = CheckUndefinedToNull(isUndefinedToNull, TextPr.Vanish);
 	this.Ligatures      = CheckUndefinedToNull(isUndefinedToNull, TextPr.Ligatures);
+	this.Kept           = CheckUndefinedToNull(isUndefinedToNull, TextPr.Kept instanceof AscWord.KeptValues ? TextPr.Kept : undefined);
 	this.Unifill        = CheckUndefinedToNull(isUndefinedToNull, TextPr.Unifill);
 	this.FontRef        = CheckUndefinedToNull(isUndefinedToNull, TextPr.FontRef);
 	this.TextFill       = CheckUndefinedToNull(isUndefinedToNull, TextPr.TextFill);
@@ -13923,6 +13952,8 @@ CTextPr.prototype.Compare = function(TextPr)
 
 	if (undefined !== this.Ligatures && this.Ligatures !== TextPr.Ligatures)
 		this.Ligatures = undefined;
+
+	this.Kept = AscWord.KeptValues.GetCommon(this.Kept, TextPr.Kept);
 
 	if (undefined !== this.FontScale && this.FontScale !== TextPr.FontScale)
 		this.FontScale = undefined;
@@ -14301,9 +14332,12 @@ CTextPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 1073741824;
 	}
 
-	if (undefined != this.Ligatures)
+	// This is the last free flag. The upper bits of the byte tell what it is written for
+	if (undefined != this.Ligatures || this.Kept)
 	{
-		Writer.WriteByte(this.Ligatures);
+		Writer.WriteByte((undefined != this.Ligatures ? this.Ligatures : 0x40) | (this.Kept ? 0x80 : 0));
+		if (this.Kept)
+			this.Kept.Write_ToBinary(Writer);
 		Flags |= (1 << 31);
 	}
 
@@ -14473,7 +14507,13 @@ CTextPr.prototype.Read_FromBinary = function(Reader)
 	}
 
 	if (Flags & (1 << 31))
-		this.Ligatures = Reader.GetByte();
+	{
+		const value = Reader.GetByte();
+		if (!(value & 0x40))
+			this.Ligatures = value & 0x3F;
+		if (value & 0x80)
+			this.Kept = AscWord.KeptValues.FromBinary(Reader);
+	}
 };
 CTextPr.prototype.Check_NeedRecalc = function()
 {
@@ -14738,6 +14778,9 @@ CTextPr.prototype.Is_Equal = function(TextPr)
 	if (this.Ligatures !== TextPr.Ligatures)
 		return false;
 
+	if (!AscWord.KeptValues.IsEqual(this.Kept, TextPr.Kept))
+		return false;
+
 	if (!IsEqualStyleObjects(this.Shd, TextPr.Shd))
 		return false;
 	if (undefined != TextPr.AscLine)
@@ -14788,6 +14831,7 @@ CTextPr.prototype.Is_Empty = function()
 		|| undefined !== this.Shd
 		|| undefined !== this.Vanish
 		|| undefined !== this.Ligatures
+		|| undefined !== this.Kept
 		|| undefined !== this.TextOutline
 		|| undefined !== this.TextFill
 		|| undefined !== this.HighlightColor)
@@ -14900,6 +14944,8 @@ CTextPr.prototype.GetDiff = function(oTextPr)
 
 	if (this.Ligatures !== oTextPr.Ligatures)
 		oResultTextPr.Ligatures = this.Ligatures;
+
+	oResultTextPr.Kept = AscWord.KeptValues.GetDiff(this.Kept, oTextPr.Kept);
 
 	if (this.Shd && !this.Shd.IsEqual(oTextPr.Shd))
 		oResultTextPr.Shd = this.Shd.Copy();
@@ -16377,6 +16423,7 @@ function CParaPr()
 	this.ReviewInfo        = undefined;
 
 	this.SuppressLineNumbers = undefined;
+	this.Kept                = undefined; // Values of the file that the editor doesn't use
 }
 
 CParaPr.fromObject = function(obj)
@@ -16484,6 +16531,8 @@ CParaPr.prototype.Copy = function(bCopyPrChange, oPr)
 
 	if (undefined !== this.SuppressLineNumbers)
 		ParaPr.SuppressLineNumbers = this.SuppressLineNumbers;
+
+	ParaPr.Kept = this.Kept;
 
 	return ParaPr;
 };
@@ -16659,6 +16708,9 @@ CParaPr.prototype.Merge = function(ParaPr)
 
 	if (undefined !== ParaPr.SuppressLineNumbers)
 		this.SuppressLineNumbers = ParaPr.SuppressLineNumbers;
+
+	if (ParaPr.Kept)
+		this.Kept = AscWord.KeptValues.Merge(this.Kept, ParaPr.Kept);
 };
 CParaPr.prototype.InitDefault = function(nCompatibilityMode)
 {
@@ -16827,6 +16879,9 @@ CParaPr.prototype.Set_FromObject = function(ParaPr)
 
 	if (undefined !== ParaPr.SuppressLineNumbers)
 		this.SuppressLineNumbers = ParaPr.SuppressLineNumbers;
+
+	if (ParaPr.Kept instanceof AscWord.KeptValues)
+		this.Kept = ParaPr.Kept;
 };
 CParaPr.prototype.SetFromObject = function(oPr)
 {
@@ -16961,6 +17016,8 @@ CParaPr.prototype.Compare = function(ParaPr)
 
 	if (this.SuppressLineNumbers === ParaPr.SuppressLineNumbers)
 		Result_ParaPr.SuppressLineNumbers = this.SuppressLineNumbers;
+
+	Result_ParaPr.Kept = AscWord.KeptValues.GetCommon(this.Kept, ParaPr.Kept);
 
 	return Result_ParaPr;
 };
@@ -17127,6 +17184,12 @@ CParaPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= (1 << 25);
 	}
 
+	if (this.Kept)
+	{
+		this.Kept.Write_ToBinary(Writer);
+		Flags |= (1 << 26);
+	}
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -17261,6 +17324,9 @@ CParaPr.prototype.Read_FromBinary = function(Reader)
 	
 	if (Flags & (1 << 25))
 		this.Bidi = Reader.GetBool();
+
+	if (Flags & (1 << 26))
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CParaPr.prototype.isEqual = function(ParaPrUOld,ParaPrNew)
 {
@@ -17309,6 +17375,7 @@ CParaPr.prototype.Is_Equal = function(ParaPr)
 		|| this.OutlineLvl !== ParaPr.OutlineLvl
 		|| this.SuppressLineNumbers !== ParaPr.SuppressLineNumbers
 		|| this.Bidi !== ParaPr.Bidi
+		|| !AscWord.KeptValues.IsEqual(this.Kept, ParaPr.Kept)
 	);
 };
 CParaPr.prototype.IsEqual = function(paraPr)
@@ -17389,6 +17456,8 @@ CParaPr.prototype.GetDiff = function(oParaPr)
 	
 	if (this.Bidi !== oParaPr.Bidi)
 		oResultParaPr.Bidi = this.Bidi;
+
+	oResultParaPr.Kept = AscWord.KeptValues.GetDiff(this.Kept, oParaPr.Kept);
 
 	return oResultParaPr;
 };
@@ -17522,6 +17591,7 @@ CParaPr.prototype.Is_Empty = function(oPr)
 		|| undefined !== this.OutlineLvl
 		|| undefined !== this.SuppressLineNumbers
 		|| undefined !== this.Bidi
+		|| undefined !== this.Kept
 	);
 };
 CParaPr.prototype.IsEmpty = function()

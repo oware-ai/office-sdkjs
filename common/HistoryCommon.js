@@ -2315,6 +2315,7 @@
 	window['AscDFH'].historyitem_ParaRun_CS                    = window['AscDFH'].historyitem_type_ParaRun | 53;
 	window['AscDFH'].historyitem_ParaRun_RTL                   = window['AscDFH'].historyitem_type_ParaRun | 54;
 	window['AscDFH'].historyitem_ParaRun_MathMetaData          = window['AscDFH'].historyitem_type_ParaRun | 55;
+	window['AscDFH'].historyitem_ParaRun_KeptValues            = window['AscDFH'].historyitem_type_ParaRun | 56;
 	
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the AscCommon.ParaComment class

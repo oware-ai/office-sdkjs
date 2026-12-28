@@ -278,6 +278,98 @@ $(function ()
 		return reader.ReadTextParagraphPr();
 	}
 
+	function ReadBack(value, write, read)
+	{
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.WriteRecord1(0, value, function (pr) {write(writer, pr);});
+		const data = writer.data.subarray ? writer.data.subarray(0, writer.pos) : writer.data.slice(0, writer.pos);
+		const reader = new AscCommon.BinaryPPTYLoader();
+		reader.stream = new AscCommon.FileStream(data, data.length);
+		reader.stream.GetUChar();
+		return read(reader);
+	}
+	function ReadBackTextPr(textPr)
+	{
+		return ReadBack(textPr, function (writer, pr) {writer.WriteRunProperties(pr);}, function (reader) {return reader.ReadRunProperties();});
+	}
+	function CreateKept(values)
+	{
+		const kept = new AscWord.KeptValues();
+		Object.keys(values).forEach(function (key) {kept.Add(key, values[key]);});
+		return kept;
+	}
+
+	QUnit.test("Settings the editor doesn't use stay in the file", function (assert)
+	{
+		const textPr = new AscWord.CTextPr();
+		textPr.FontSize  = 10.55;
+		textPr.Underline = true;
+		textPr.VertAlign = AscCommon.vertalign_SuperScript;
+		textPr.Kept = CreateKept({"p0" : "en-US", "p2" : 12000, "p3" : "mark", "p8" : 1200, "p11" : 1, "p18" : 15});
+		let result = ReadBackTextPr(textPr);
+		assert.strictEqual(result.FontSize, 10.55, "The size isn't rounded");
+		assert.deepEqual(result.Kept.Values, textPr.Kept.Values, "Text settings");
+		assert.deepEqual(ReadBackTextPr(result).Kept.Values, textPr.Kept.Values, "After a second save");
+
+		textPr.VertAlign = AscCommon.vertalign_SubScript;
+		assert.ok(ReadBackTextPr(textPr).Kept.Get("p2") < 0, "Superscript that was changed to subscript doesn't keep its height");
+		textPr.Underline = false;
+		assert.notOk(ReadBackTextPr(textPr).Underline, "A removed underline doesn't come back");
+
+		const paraPr = new AscWord.CParaPr();
+		paraPr.Jc = AscCommon.align_Left;
+		paraPr.Kept = CreateKept({"p2" : 0, "p3" : 2, "p4" : 1, "p6" : 0});
+		const paraResult = ReadBackParaPr(paraPr);
+		assert.deepEqual(paraResult.Kept.Values, paraPr.Kept.Values, "Paragraph settings");
+		assert.strictEqual(ReadBackParaPr(new AscWord.CParaPr()).Kept, undefined, "Nothing is made up");
+	});
+
+	QUnit.test("Kinds of justified text", function (assert)
+	{
+		const paraPr = new AscWord.CParaPr();
+		paraPr.Jc = AscCommon.align_Distributed;
+		assert.strictEqual(ReadBackParaPr(paraPr).Jc, AscCommon.align_Distributed, "Distributed text");
+		paraPr.Jc = AscCommon.align_Justify;
+		assert.strictEqual(ReadBackParaPr(paraPr).Jc, AscCommon.align_Justify, "Justified text");
+		paraPr.Kept = CreateKept({"p0" : 3});
+		assert.strictEqual(ReadBackParaPr(paraPr).Kept.Get("p0"), 3, "Low kashida");
+		paraPr.Jc = AscCommon.align_Right;
+		assert.strictEqual(ReadBackParaPr(paraPr).Kept, undefined, "Not after the alignment was changed");
+	});
+
+	QUnit.test("Positions don't move when a file is saved", function (assert)
+	{
+		function ReadBackXfrm(xfrm)
+		{
+			return ReadBack(xfrm, function (writer, value) {writer.WriteXfrm(value);}, function (reader) {return reader.ReadXfrm();});
+		}
+		// Units of the file that used to lose one with each save
+		[89, 107, 146, 177, 1000001, 12191999].forEach(function (emu)
+		{
+			const xfrm = new AscFormat.CXfrm();
+			xfrm.setOffX(emu / 36000);
+			xfrm.setOffY(-emu / 36000);
+			xfrm.setExtX(emu / 36000);
+			xfrm.setExtY(emu / 36000);
+			xfrm.setRot((emu % 21600000) / 60000 * Math.PI / 180);
+			const result = ReadBackXfrm(ReadBackXfrm(xfrm));
+			assert.strictEqual(Math.round(result.offX * 36000), emu, "Position " + emu);
+			assert.strictEqual(Math.round(result.offY * 36000), -emu, "Negative position " + emu);
+			assert.strictEqual(Math.round(result.extX * 36000), emu, "Size " + emu);
+			assert.strictEqual(Math.round(result.rot * 180 / Math.PI * 60000), emu, "Rotation " + emu);
+		});
+
+		const paraPr = new AscWord.CParaPr();
+		paraPr.Ind.Left = 107 / 36000;
+		paraPr.Spacing.Line = 0.00007;
+		paraPr.Spacing.LineRule = Asc.linerule_Auto;
+		paraPr.Spacing.After = 19 * 0.00352777778;
+		const result = ReadBackParaPr(ReadBackParaPr(paraPr));
+		assert.strictEqual(Math.round(result.Ind.Left * 36000), 107, "Indent");
+		assert.strictEqual(Math.round(result.Spacing.Line * 100000), 7, "Line spacing");
+		assert.strictEqual(Math.round(result.Spacing.After / 0.00352777778), 19, "Spacing after");
+	});
+
 	QUnit.test("Paragraph spacing given in percent", function (assert)
 	{
 		const paraPr = new AscWord.CParaPr();

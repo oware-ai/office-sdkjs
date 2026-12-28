@@ -83,6 +83,7 @@
 	AscDFH.historyitem_Section_PageNumType_Format    = AscDFH.historyitem_type_Section | 39;
 	AscDFH.historyitem_Section_PageNumType_ChapStyle = AscDFH.historyitem_type_Section | 40;
 	AscDFH.historyitem_Section_PageNumType_ChapSep   = AscDFH.historyitem_type_Section | 41;
+	AscDFH.historyitem_Section_KeptValues            = AscDFH.historyitem_type_Section | 42;
 	
 	//------------------------------------------------------------------------------------------------------------------
 	// Map of change dependencies
@@ -128,6 +129,7 @@
 	AscDFH.changesRelationMap[AscDFH.historyitem_Section_PageNumType_Format]    = [AscDFH.historyitem_Section_PageNumType_Format];
 	AscDFH.changesRelationMap[AscDFH.historyitem_Section_PageNumType_ChapStyle] = [AscDFH.historyitem_Section_PageNumType_ChapStyle];
 	AscDFH.changesRelationMap[AscDFH.historyitem_Section_PageNumType_ChapSep]   = [AscDFH.historyitem_Section_PageNumType_ChapSep];
+	AscDFH.changesRelationMap[AscDFH.historyitem_Section_KeptValues]            = [AscDFH.historyitem_Section_KeptValues];
 
 	//------------------------------------------------------------------------------------------------------------------
 	
@@ -1125,6 +1127,29 @@
 		}
 	);
 	AscDFH.CChangesSectionLnNumType = CChangesSectionLnNumType;
+	
+	/**
+	 * @constructor
+	 * @extends {AscDFH.CChangesBaseObjectProperty}
+	 */
+	function CChangesSectionKeptValues(Class, Old, New)
+	{
+		AscDFH.CChangesBaseObjectProperty.call(this, Class, Old, New);
+	}
+	AscDFH.InheritPropertyObjectChange(
+		CChangesSectionKeptValues,
+		AscDFH.CChangesBaseObjectProperty,
+		AscDFH.historyitem_Section_KeptValues,
+		function()
+		{
+			return new AscWord.KeptValues();
+		},
+		function(Value)
+		{
+			this.Class.Kept = Value;
+		}
+	);
+	AscDFH.CChangesSectionKeptValues = CChangesSectionKeptValues;
 	
 	/**
 	 * @constructor

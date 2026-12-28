@@ -7862,6 +7862,7 @@ ParaRun.prototype.Clear_TextFormatting = function(DefHyper, bHighlight)
 	this.Set_Shd(undefined);
 	this.Set_TextFill(undefined);
 	this.Set_TextOutline(undefined);
+	this.SetKeptValues(undefined);
 
 	if(bHighlight)
 	{
@@ -8795,6 +8796,9 @@ ParaRun.prototype.Apply_Pr = function(TextPr)
 	if (undefined !== TextPr.Ligatures)
 		this.SetLigatures(null === TextPr.Ligatures ? undefined : TextPr.Ligatures);
 
+	if (undefined !== TextPr.Kept)
+		this.SetKeptValues(null === TextPr.Kept ? undefined : TextPr.Kept);
+
 	for (var nPos = 0, nCount = this.Content.length; nPos < nCount; ++nPos)
 	{
 		if (para_End === this.Content[nPos].Type)
@@ -9576,6 +9580,19 @@ ParaRun.prototype.Set_Shd = function(Shd)
    AscCommon.History.Add(new CChangesRunShd(this, OldShd, this.Pr.Shd, this.private_IsCollPrChangeMine()));
     this.Recalc_CompiledPr(false);
     this.private_UpdateTrackRevisionOnChangeTextPr(true);
+};
+/**
+ * @param {?AscWord.KeptValues} kept
+ */
+ParaRun.prototype.SetKeptValues = function(kept)
+{
+	if (AscWord.KeptValues.IsEqual(this.Pr.Kept, kept))
+		return;
+
+	AscCommon.History.Add(new CChangesRunKeptValues(this, this.Pr.Kept, kept));
+	this.Pr.Kept = kept;
+	this.Recalc_CompiledPr(true);
+	this.private_UpdateTrackRevisionOnChangeTextPr(true);
 };
 ParaRun.prototype.SetLigatures = function(nType)
 {
