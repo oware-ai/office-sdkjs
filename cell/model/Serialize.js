@@ -16033,18 +16033,24 @@
         var defNameList = this.wb.dependencyFormulas.saveDefName(this.isCopyPaste === false);
         var filterDefName = "_xlnm._FilterDatabase";
         var tempMap = {};
-        var printAreaDefName = "Print_Area";
+        var builtInDefNames = {"Print_Area": 1, "Print_Titles": 1};
         var prefix = "_xlnm.";
+        var aWorksheets = this.wb.aWorksheets;
 
         if(null != defNameList ){
+            // the name of a filter is written below, from the current range of the filter
+            defNameList = defNameList.filter(function (defName) {
+                var ws = null != defName.LocalSheetId && aWorksheets[defName.LocalSheetId];
+                return !(ws && defName.Name === filterDefName && ws.AutoFilter && ws.AutoFilter.Ref);
+            });
             for(var i = 0; i < defNameList.length; i++){
                 if(defNameList[i].Name !== filterDefName) {
                     // TODO temporary fix. _FilterDatabase may come on open. we protect against writing two identical named ranges
                     if(defNameList[i].Name === "_FilterDatabase") {
                         tempMap[defNameList[i].LocalSheetId] = 1;
                     }
-                    // on writing we add a prefix to the print area
-                    if(printAreaDefName === defNameList[i].Name && null != defNameList[i].LocalSheetId && true === defNameList[i].isXLNM) {
+                    // on writing we add a prefix to the built-in names
+                    if(builtInDefNames[defNameList[i].Name] && null != defNameList[i].LocalSheetId && true === defNameList[i].isXLNM) {
                         defNameList[i].Name = prefix + defNameList[i].Name;
                     }
                 }
