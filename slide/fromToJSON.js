@@ -1913,8 +1913,6 @@
 		if (!oGraphicEl)
 			return undefined;
 		
-		let nSpId = this.GetSpIdxId(oGraphicEl.dgmId);
-
 		return {
 			"chart": {
 				"bldStep":     oGraphicEl.chartBuildStep,
@@ -1923,7 +1921,7 @@
 			},
 			"dgm": {
 				"bldStep": oGraphicEl.dgmBuildStep,
-				"id":      nSpId != null ? nSpId : undefined
+				"id":      oGraphicEl.dgmId != null ? oGraphicEl.dgmId : undefined
 			}
 		}
 	};
@@ -3048,7 +3046,6 @@
 
 		oParsedGraphicEl["dgm"]["bldStep"] != undefined && oGraphicEl.setDgmBuildStep(oParsedGraphicEl["dgm"]["bldStep"]);
 		oParsedGraphicEl["dgm"]["id"] != undefined && oGraphicEl.setDgmId(oParsedGraphicEl["dgm"]["id"]);
-		this.AddConnectedObject(oGraphicEl);
 
 		return oGraphicEl;
 	};

@@ -4659,40 +4659,10 @@
     }
 
     InitClass(CGraphicEl, CBaseAnimObject, AscDFH.historyitem_type_GraphicEl);
-    CGraphicEl.prototype.setDgmId = function (pr, pReader) {
-        if (pReader) {
-            pReader.AddConnectedObject(this);
-        }
+    // The id of a SmartArt point (modelId), not of a drawing on the slide
+    CGraphicEl.prototype.setDgmId = function (pr) {
         oHistory.Add(new CChangeString(this, AscDFH.historyitem_GraphicElDgmId, this.dgmId, pr));
         this.dgmId = pr;
-    };
-    CGraphicEl.prototype.assignConnection = function (oObjectsMap) {
-        if (AscCommon.isRealObject(oObjectsMap[this.dgmId])) {
-            this.setDgmId(oObjectsMap[this.dgmId].Id);
-        } else {
-            if (this.parent) {
-                this.parent.onRemoveChild(this);
-            }
-        }
-    };
-
-    CGraphicEl.prototype.assignConnectors = function (aSpTree) {
-        for (let nSp = 0; nSp < aSpTree.length; ++nSp) {
-            let oSp = aSpTree[nSp];
-            if (oSp.getFormatIdString() === this.dgmId) {
-                if(!isDrawingOnSlide(oSp)) {
-                    if (this.parent) {
-                        this.parent.onRemoveChild(this);
-                    }
-                    return;
-                }
-                this.setDgmId(oSp.Id);
-                return;
-            }
-        }
-        if (this.parent) {
-            this.parent.onRemoveChild(this);
-        }
     };
     CGraphicEl.prototype.setDgmBuildStep = function (pr) {
         oHistory.Add(new CChangeLong(this, AscDFH.historyitem_GraphicElDgmBuildStep, this.dgmBuildStep, pr));
@@ -4712,11 +4682,7 @@
     };
     CGraphicEl.prototype.fillObject = function (oCopy, oIdMap) {
         if (this.dgmId !== null && this.dgmId !== undefined) {
-            var sDgmId = this.dgmId;
-            if (oIdMap && oIdMap[this.dgmId]) {
-                sDgmId = oIdMap[this.dgmId];
-            }
-            oCopy.setDgmId(sDgmId);
+            oCopy.setDgmId(this.dgmId);
         }
         if (this.dgmBuildStep !== null && this.dgmBuildStep !== undefined) {
             oCopy.setDgmBuildStep(this.dgmBuildStep);
@@ -4732,10 +4698,7 @@
         }
     };
     CGraphicEl.prototype.privateWriteAttributes = function (pWriter) {
-        var nSpId = pWriter.GetSpIdxId(this.dgmId);
-        if (nSpId !== null) {
-            pWriter._WriteString2(0, nSpId + "");
-        }
+        pWriter._WriteString2(0, this.dgmId);
         pWriter._WriteLimit2(1, this.dgmBuildStep);
         pWriter._WriteLimit2(2, this.chartBuildStep);
         pWriter._WriteInt2(3, this.seriesIdx);
@@ -4745,7 +4708,7 @@
     };
     CGraphicEl.prototype.readAttribute = function (nType, pReader) {
         var oStream = pReader.stream;
-        if (0 === nType) this.setDgmId(oStream.GetString2(), pReader);
+        if (0 === nType) this.setDgmId(oStream.GetString2());
         else if (1 === nType) this.setDgmBuildStep(oStream.GetUChar());
         else if (2 === nType) this.setChartBuildStep(oStream.GetUChar());
         else if (3 === nType) this.setSeriesIdx(oStream.GetLong());
@@ -4756,11 +4719,6 @@
     };
 
     CGraphicEl.prototype.handleRemoveObject = function (sObjectId) {
-        if (this.dgmId === sObjectId) {
-            if (this.parent) {
-                this.parent.onRemoveChild(this);
-            }
-        }
     };
 	CGraphicEl.prototype.handleRemoveContent = function (sObjectId) {
 

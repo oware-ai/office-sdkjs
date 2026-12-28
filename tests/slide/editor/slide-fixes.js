@@ -344,6 +344,33 @@ $(function ()
 		assert.deepEqual(Array.from(gray), [88, 88, 88, 255], "Grayscale");
 	});
 
+	QUnit.test("Animations of SmartArt parts keep their target", function (assert)
+	{
+		const id = "{AFBF704B-0639-4268-9020-F20199E7E4B7}";
+		const slide = AddSlide();
+		const shape = AddTextShape(slide, "q");
+		const spTgt = new AscFormat.CSpTgt();
+		spTgt.setSpid(shape.Id);
+		spTgt.setGraphicEl(new AscFormat.CGraphicEl());
+		spTgt.graphicEl.setDgmId(id);
+
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.WriteRecord1(0, spTgt, function (target) {target.toPPTY(writer);});
+		const reader = new AscCommon.BinaryPPTYLoader();
+		reader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+		reader.stream.GetUChar();
+		const connected = [];
+		reader.AddConnectedObject = function (object) {connected.push(object);};
+		const result = new AscFormat.CSpTgt();
+		result.fromPPTY(reader);
+		assert.strictEqual(result.graphicEl.dgmId, id, "Saved and opened");
+		assert.strictEqual(connected.indexOf(result.graphicEl), -1, "It is not looked up among the drawings of the slide");
+		assert.strictEqual(spTgt.createDuplicate({}).graphicEl.dgmId, id, "Copied");
+
+		const json = new AscJsonConverter.WriterToJSON().SerGraphicEl(spTgt.graphicEl);
+		assert.strictEqual(new AscJsonConverter.ReaderFromJSON().GraphicElFromJSON(json).dgmId, id, "Kept in JSON");
+	});
+
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
 		const master = logicDocument.slideMasters[0];
