@@ -666,7 +666,35 @@
         MapId: 16,
         Xpath: 17,
         Denormalized: 18,
-        XmlDataType: 19
+        XmlDataType: 19,
+        CalculatedColumnFormulaArray: 20,
+        TotalsRowFormulaArray: 21
+    };
+    // Table properties that the editor doesn't use but writes back as they were
+    const c_oPreservedKind = {Text: 0, Bool: 1, Long: 2, Dxf: 3};
+    const c_oPreservedTable = {
+        11: ["comment", c_oPreservedKind.Text],
+        12: ["connectionId", c_oPreservedKind.Long],
+        14: ["dataCellStyle", c_oPreservedKind.Text],
+        15: ["dataDxf", c_oPreservedKind.Dxf],
+        16: ["headerRowBorderDxf", c_oPreservedKind.Dxf],
+        17: ["headerRowCellStyle", c_oPreservedKind.Text],
+        18: ["headerRowDxf", c_oPreservedKind.Dxf],
+        21: ["published", c_oPreservedKind.Bool],
+        22: ["tableBorderDxf", c_oPreservedKind.Dxf],
+        24: ["totalsRowBorderDxf", c_oPreservedKind.Dxf],
+        25: ["totalsRowCellStyle", c_oPreservedKind.Text],
+        26: ["totalsRowDxf", c_oPreservedKind.Dxf],
+        27: ["totalsRowShown", c_oPreservedKind.Bool]
+    };
+    const c_oPreservedTableColumn = {
+        7: ["dataCellStyle", c_oPreservedKind.Text],
+        8: ["headerRowCellStyle", c_oPreservedKind.Text],
+        9: ["headerRowDxf", c_oPreservedKind.Dxf],
+        12: ["totalsRowCellStyle", c_oPreservedKind.Text],
+        13: ["totalsRowDxf", c_oPreservedKind.Dxf],
+        20: ["calculatedColumnArray", c_oPreservedKind.Bool],
+        21: ["totalsRowArray", c_oPreservedKind.Bool]
     };
     /** @enum */
     var c_oSer_SortState =
@@ -2229,9 +2257,36 @@
                     this.bs.WriteItem(c_oSer_TablePart.Table, function(){oThis.WriteTable(aTables[i], ws);});
             }
         };
+        this.WritePreserved = function(preserved, map)
+        {
+            if (!preserved)
+                return;
+            const oThis = this;
+            Object.keys(map).forEach(function(key) {
+                const type = parseInt(key), value = preserved[map[key][0]], kind = map[key][1];
+                if (undefined === value)
+                    return;
+                if (c_oPreservedKind.Text === kind) {
+                    oThis.memory.WriteByte(type);
+                    oThis.memory.WriteString2(value);
+                    return;
+                }
+                oThis.bs.WriteItem(type, function() {
+                    if (c_oPreservedKind.Bool === kind) {
+                        oThis.memory.WriteBool(value);
+                    } else if (c_oPreservedKind.Dxf === kind) {
+                        oThis.memory.WriteLong(oThis.InitSaveManager.aDxfs.length);
+                        oThis.InitSaveManager.aDxfs.push(value);
+                    } else {
+                        oThis.memory.WriteLong(value);
+                    }
+                });
+            });
+        };
         this.WriteTable = function(table, ws)
         {
             var oThis = this;
+            this.WritePreserved(table.preserved, c_oPreservedTable);
             //Ref
             if(null != table.Ref)
             {
@@ -2249,6 +2304,8 @@
             {
                 this.memory.WriteByte(c_oSer_TablePart.DisplayName);
                 this.memory.WriteString2(table.DisplayName);
+                this.memory.WriteByte(c_oSer_TablePart.Name);
+                this.memory.WriteString2(table.preserved && table.preserved.name || table.DisplayName);
 
                 if (this.tableIds) {
                     var elem = this.tableIds[table.DisplayName];
@@ -2621,8 +2678,9 @@
             if(null != tableColumn.CalculatedColumnFormula)
             {
                 this.memory.WriteByte(c_oSer_TableColumns.CalculatedColumnFormula);
-                this.memory.WriteString2(tableColumn.CalculatedColumnFormula);
+                this.memory.WriteString2(tableColumn.CalculatedColumnFormula.getFormula());
             }
+            this.WritePreserved(tableColumn.preserved, c_oPreservedTableColumn);
 			if(null != tableColumn.uniqueName)
 			{
 				this.memory.WriteByte(c_oSer_TableColumns.UniqueName);
@@ -8001,6 +8059,26 @@
                 res = c_oSerConstants.ReadUnknown;
             return res;
         };
+        this.ReadPreserved = function(type, length, map, owner)
+        {
+            const key = map[type][0], kind = map[type][1];
+            let value;
+            if (c_oPreservedKind.Text === kind) {
+                value = this.stream.GetString2LE(length);
+            } else if (c_oPreservedKind.Bool === kind) {
+                value = this.stream.GetBool();
+            } else {
+                value = this.stream.GetULongLE();
+                if (c_oPreservedKind.Dxf === kind) {
+                    value = this.initOpenManager.Dxfs && this.initOpenManager.Dxfs[value];
+                }
+            }
+            if (undefined !== value && null !== value) {
+                owner.preserved = owner.preserved || {};
+                owner.preserved[key] = value;
+            }
+            return c_oSerConstants.ReadOk;
+        };
         this.ReadTable = function(type, length, oTable)
         {
             var res = c_oSerConstants.ReadOk;
@@ -8063,6 +8141,17 @@
 			}
 			else if (c_oSer_TablePart.TableType == type) {
 				oTable.tableType = this.stream.GetULongLE();
+            }
+            else if (c_oSer_TablePart.Name == type) {
+                const name = this.stream.GetString2LE(length);
+                // the same name follows the display name when a person changes it
+                if (name !== oTable.DisplayName) {
+                    oTable.preserved = oTable.preserved || {};
+                    oTable.preserved.name = name;
+                }
+            }
+            else if (c_oPreservedTable[type]) {
+                res = this.ReadPreserved(type, length, c_oPreservedTable, oTable);
             }
             else
                 res = c_oSerConstants.ReadUnknown;
@@ -8412,11 +8501,13 @@
             } else if (c_oSer_TableColumns.DataDxfId === type) {
                 var DxfId = this.stream.GetULongLE();
                 oTableColumn.dxf = this.initOpenManager.Dxfs[DxfId];
-            }
-            /*else if ( c_oSer_TableColumns.CalculatedColumnFormula == type )
-			{
-				oTableColumn.CalculatedColumnFormula = this.stream.GetString2LE(length);
-			}*/ else if (c_oSer_TableColumns.QueryTableFieldId === type) {
+            } else if (c_oSer_TableColumns.CalculatedColumnFormula === type) {
+                this.initOpenManager.oReadResult.tableCustomFunc.push({
+                    formula: this.stream.GetString2LE(length), column: oTableColumn, ws: this.ws, isCalculatedColumn: true
+                });
+            } else if (c_oPreservedTableColumn[type]) {
+                res = this.ReadPreserved(type, length, c_oPreservedTableColumn, oTableColumn);
+            } else if (c_oSer_TableColumns.QueryTableFieldId === type) {
                 oTableColumn.queryTableFieldId = this.stream.GetULongLE();
             } else if (c_oSer_TableColumns.UniqueName === type) {
                 oTableColumn.uniqueName = this.stream.GetString2LE(length);

@@ -8510,6 +8510,9 @@ function RangeDataManagerElem(bbox, data)
 		this.altText = null;
 		this.altTextSummary = null;
 
+		// properties from the file that the editor doesn't use but writes back
+		this.preserved = null;
+
 		this.result = null;
 		this.handlers = handlers;
 	}
@@ -8551,6 +8554,7 @@ function RangeDataManagerElem(bbox, data)
 
 		res.altText = this.altText;
 		res.altTextSummary = this.altTextSummary;
+		res.preserved = this.preserved;
 
 		return res;
 	};
@@ -8581,6 +8585,43 @@ function RangeDataManagerElem(bbox, data)
 		for (let i = 0; i < this.TableColumns.length; ++i) {
 			this.TableColumns[i].forEachFormula(callback);
 		}
+	};
+	/**
+	 * Puts the column formulas into the empty cells of rows that were just added.
+	 * @param {Worksheet} ws
+	 * @param {number} r1 first added row
+	 * @param {number} r2 last added row
+	 */
+	TablePart.prototype.fillCalculatedColumns = function (ws, r1, r2) {
+		const data = this.getRangeWithoutHeaderFooter();
+		if (!data || !this.TableColumns) {
+			return;
+		}
+		r1 = Math.max(r1, data.r1);
+		r2 = Math.min(r2, data.r2);
+		for (let i = 0; i < this.TableColumns.length && r1 <= r2; ++i) {
+			const column = this.TableColumns[i];
+			if (column.canFillCalculatedColumn(ws, data, data.c1 + i, r1, r2)) {
+				ws.getRange3(r1, data.c1 + i, r2, data.c1 + i)._foreach(function (cell) {
+					if (cell.isNullText()) {
+						cell.setFormula(column.getCalculatedColumnFormula(cell.nRow - data.r1));
+					}
+				});
+			}
+		}
+	};
+	/**
+	 * Column formulas are written for the first data row: moves them when that row changes.
+	 * @param {number} count
+	 */
+	TablePart.prototype.moveCalculatedColumnsBase = function (count) {
+		this.TableColumns && this.TableColumns.forEach(function (column) {
+			const oldFormula = column.getCalculatedColumnFormula();
+			const newFormula = column.getCalculatedColumnFormula(count);
+			if (null !== newFormula && oldFormula !== newFormula && -1 === newFormula.indexOf("#REF!")) {
+				column.changeCalculatedColumnFormula(newFormula);
+			}
+		});
 	};
 	TablePart.prototype.moveRef = function (col, row) {
 		let ref = this.Ref.clone();
@@ -10026,6 +10067,9 @@ function RangeDataManagerElem(bbox, data)
 		this.dxf = null;
 		this.CalculatedColumnFormula = null;
 
+		// properties from the file that the editor doesn't use but writes back
+		this.preserved = null;
+
 		// formed on save
 		this.queryTableFieldId = null;
 		this.uniqueName = null;
@@ -10045,33 +10089,67 @@ function RangeDataManagerElem(bbox, data)
 	}
 
 	TableColumn.prototype.onFormulaEvent = function (type, eventData) {
+		if (AscCommon.c_oNotifyParentType.ChangeFormula !== type || eventData.formula !== this.CalculatedColumnFormula) {
+			return;
+		}
+		// Undo of a new name renames the formula by itself, undo of a move can't bring lost references back
+		const notifyData = eventData.notifyData;
+		const types = AscCommon.c_oNotifyType;
+		if (types.Shift === notifyData.type || types.Move === notifyData.type || types.Delete === notifyData.type ||
+			(types.ChangeSheet === notifyData.type && notifyData.data && notifyData.data.remove)) {
+			this._addCalculatedColumnHistory(eventData.formula.getFormula(), eventData.assemble);
+		}
+	};
+	TableColumn.prototype._addCalculatedColumnHistory = function (from, to) {
+		// Only for undo: when the change is applied again, the formula follows the same events
+		const ws = this.CalculatedColumnFormula && this.CalculatedColumnFormula.ws;
+		const table = ws && from !== to && ws.TableParts && ws.TableParts.find(function (elem) {
+			return elem.TableColumns && -1 !== elem.TableColumns.indexOf(this);
+		}, this);
+		if (table) {
+			const data = new AscCommonExcel.UndoRedoData_AutoFilter();
+			data.displayName = table.DisplayName;
+			data.nCol = table.TableColumns.indexOf(this);
+			data.undo = {formula: from};
+			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoAutoFilters, AscCH.historyitem_AutoFilter_ChangeColumnFormulaUndo,
+				ws.getId(), null, data, true);
+		}
 	};
 	TableColumn.prototype.renameSheetCopy = function (ws, renameParams) {
-		if (this.TotalsRowFormula) {
+		if (this.TotalsRowFormula || this.CalculatedColumnFormula) {
 			this.buildDependencies();
+		}
+		if (this.TotalsRowFormula) {
 			this.TotalsRowFormula.renameSheetCopy(renameParams);
 			this.applyTotalRowFormula(this.TotalsRowFormula.assemble(true), ws, true);
 		}
+		if (this.CalculatedColumnFormula) {
+			this.CalculatedColumnFormula.renameSheetCopy(renameParams);
+			this.applyCalculatedColumnFormula(this.CalculatedColumnFormula.assemble(true), ws, true);
+		}
 	};
 	TableColumn.prototype.buildDependencies = function () {
-		if (this.TotalsRowFormula) {
-			this.TotalsRowFormula.parse();
-			this.TotalsRowFormula.buildDependencies();
-		}
+		this.forEachFormula(function (formula) {
+			formula.parse();
+			formula.buildDependencies();
+		});
 	};
 	TableColumn.prototype.removeDependencies = function () {
-		if (this.TotalsRowFormula) {
-			this.TotalsRowFormula.removeDependencies();
-		}
+		this.forEachFormula(function (formula) {
+			formula.removeDependencies();
+		});
 	};
 	TableColumn.prototype.getAllFormulas = function (formulas) {
-		if (this.TotalsRowFormula) {
-			formulas.push(this.TotalsRowFormula);
-		}
+		this.forEachFormula(function (formula) {
+			formulas.push(formula);
+		});
 	};
 	TableColumn.prototype.forEachFormula = function (callback) {
 		if (this.TotalsRowFormula) {
 			callback(this.TotalsRowFormula);
+		}
+		if (this.CalculatedColumnFormula) {
+			callback(this.CalculatedColumnFormula);
 		}
 	};
 	TableColumn.prototype.clone = function () {
@@ -10084,9 +10162,12 @@ function RangeDataManagerElem(bbox, data)
 		res.applyTotalRowFormula(this.TotalsRowFormula.getFormula(), this.TotalsRowFormula.ws, false);
 		}
 		if (this.dxf) {
-			res.dxf = this.dxf.clone;
+			res.dxf = this.dxf.clone();
 		}
-		res.CalculatedColumnFormula = this.CalculatedColumnFormula;
+		if (this.CalculatedColumnFormula) {
+			res.applyCalculatedColumnFormula(this.CalculatedColumnFormula.getFormula(), this.CalculatedColumnFormula.ws, false);
+		}
+		res.preserved = this.preserved;
 
 		res.uniqueName = this.uniqueName;
 		res.clipped = this.clipped;
@@ -10186,7 +10267,6 @@ function RangeDataManagerElem(bbox, data)
 	};
 
 	TableColumn.prototype.cleanTotalsData = function () {
-		this.CalculatedColumnFormula = null;
 		this.applyTotalRowFormula(null, null, false);
 		this.TotalsRowFunction = null;
 		this.TotalsRowLabel = null;
@@ -10232,15 +10312,78 @@ function RangeDataManagerElem(bbox, data)
 		}
 	};
 	TableColumn.prototype.applyTotalRowFormula = function (val, opt_ws, opt_buildDep) {
-		this.removeDependencies();
-		if (val) {
-			this.TotalsRowFormula = new AscCommonExcel.parserFormula(val, this, opt_ws);
-			if (opt_buildDep) {
-				this.buildDependencies();
-			}
-		} else {
-			this.TotalsRowFormula = null;
+		this.TotalsRowFormula = this._createFormula(this.TotalsRowFormula, val, opt_ws, opt_buildDep);
+	};
+	TableColumn.prototype.applyCalculatedColumnFormula = function (val, opt_ws, opt_buildDep) {
+		this.CalculatedColumnFormula = this._createFormula(this.CalculatedColumnFormula, val, opt_ws, opt_buildDep);
+	};
+	TableColumn.prototype._createFormula = function (oldFormula, val, opt_ws, opt_buildDep) {
+		if (oldFormula) {
+			oldFormula.removeDependencies();
 		}
+		if (!val) {
+			return null;
+		}
+		const formula = new AscCommonExcel.parserFormula(val, this, opt_ws);
+		if (opt_buildDep) {
+			formula.parse();
+			formula.buildDependencies();
+		}
+		return formula;
+	};
+	TableColumn.prototype.changeCalculatedColumnFormula = function (val) {
+		this._addCalculatedColumnHistory(this.getCalculatedColumnFormula(), val);
+		this.applyCalculatedColumnFormula(val, this.CalculatedColumnFormula.ws, true);
+	};
+	/**
+	 * @param {number} [opt_row] row from the first data row; the formula itself is returned when it is omitted
+	 * @returns {?string}
+	 */
+	TableColumn.prototype.getCalculatedColumnFormula = function (opt_row) {
+		const formula = this.CalculatedColumnFormula;
+		if (!formula) {
+			return null;
+		}
+		if (!opt_row) {
+			return formula.getFormula();
+		}
+		const moved = new AscCommonExcel.parserFormula(formula.getFormula(), this, formula.ws);
+		if (!moved.parse()) {
+			return formula.getFormula();
+		}
+		const before = moved.assemble(true);
+		const after = moved.changeOffset(new AscCommon.CellBase(opt_row, 0)).assemble(true);
+		// the text of the file is kept when nothing in it depends on the row
+		return before === after ? formula.getFormula() : after;
+	};
+	/**
+	 * A column formula is not used any more when no cell outside the added rows has it.
+	 */
+	TableColumn.prototype.canFillCalculatedColumn = function (ws, data, col, r1, r2) {
+		// Array formulas are kept in the file, but not filled down
+		if (!this.CalculatedColumnFormula || (this.preserved && this.preserved.calculatedColumnArray)) {
+			return false;
+		}
+		const base = this.getCalculatedColumnFormula(0);
+		const isRelative = base !== this.getCalculatedColumnFormula(1);
+		const normalize = function (formula) {
+			return formula.replace(/\s+/g, "").toLowerCase();
+		};
+		let isEmpty = true, isUsed = false;
+		for (let row = data.r1; row <= data.r2 && !isUsed; ++row) {
+			if (row >= r1 && row <= r2) {
+				continue;
+			}
+			const t = this;
+			ws._getCellNoEmpty(row, col, function (cell) {
+				if (cell && !cell.isNullText()) {
+					isEmpty = false;
+					isUsed = cell.isFormula() && normalize(cell.getFormula()) ===
+						normalize(isRelative ? t.getCalculatedColumnFormula(row - data.r1) : base);
+				}
+			});
+		}
+		return isUsed || isEmpty;
 	};
 
 	TableColumn.prototype.getRange = function (tablePart, includeHeader, includeTotal) {

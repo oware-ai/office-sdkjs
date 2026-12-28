@@ -2360,6 +2360,15 @@ function (window, undefined) {
 					var res = oBinaryTableReader.bcr.Read1(dstLen, function (t, l) {
 						return oBinaryTableReader.ReadTable(t, l, table);
 					});
+					const formulaWb = window["Asc"]["editor"].wbModel;
+					const formulaWs = formulaWb && formulaWb.getActiveWs();
+					formulaWs && initOpenManager.oReadResult.tableCustomFunc.forEach(function (elem) {
+						if (elem.isCalculatedColumn) {
+							elem.column.applyCalculatedColumnFormula(elem.formula, formulaWs, false);
+						} else {
+							elem.column.applyTotalRowFormula(elem.formula, formulaWs, false);
+						}
+					});
 				}
 
 				if (table) {

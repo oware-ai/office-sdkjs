@@ -2448,5 +2448,131 @@ $(function () {
 		ws.getRange3(120, 20, 130, 35).cleanAll();
 	});
 
+	QUnit.module("Calculated table columns");
+
+	// Table AC201:AE204 (Qty, Price, Total), Total is calculated
+	const TABLE = {c1 : 28, r1 : 200};
+	const createCalculatedTable = function (formula) {
+		ws.getRange2("AC201").fillData([["Qty", "Price", "Total"], ["1", "10"], ["2", "20"], ["3", "30"]]);
+		ws.autoFilters.addAutoFilter("TableStyleLight9", getRange(TABLE.c1, TABLE.r1, TABLE.c1 + 2, TABLE.r1 + 3));
+		const table = ws.autoFilters.getTablesIntersectionRange(getRange(TABLE.c1, TABLE.r1, TABLE.c1, TABLE.r1))[0];
+		const text = formula(table.DisplayName);
+		const column = table.TableColumns[2];
+		column.applyCalculatedColumnFormula(text, ws, true);
+		[0, 1, 2].forEach(function (row) {
+			ws.getRange3(TABLE.r1 + 1 + row, TABLE.c1 + 2, TABLE.r1 + 1 + row, TABLE.c1 + 2).setValue("=" + column.getCalculatedColumnFormula(row));
+		});
+		return getTable(table.DisplayName);
+	};
+	const getTable = function (name) {
+		return ws.TableParts.find(function (table) {return name === table.DisplayName;});
+	};
+	const columnFormula = function (name) {
+		return getTable(name).TableColumns[2].getCalculatedColumnFormula();
+	};
+	// The test editor can't recalculate drawings
+	const withoutDrawings = function (action) {
+		const recalculateDrawingObjects = api.wb.recalculateDrawingObjects;
+		api.wb.recalculateDrawingObjects = function () {};
+		action();
+		api.wb.recalculateDrawingObjects = recalculateDrawingObjects;
+	};
+	const undo = function () {withoutDrawings(function () {AscCommon.History.Undo();});};
+	const redo = function () {withoutDrawings(function () {AscCommon.History.Redo();});};
+	const removeCalculatedTable = function () {
+		ws.autoFilters.isEmptyAutoFilters(getRange(26, 190, 40, 230));
+		ws.getRange3(190, 26, 230, 40).cleanAll();
+	};
+	const structured = function (name) {
+		return name + "[[#This Row],[Qty]]*" + name + "[[#This Row],[Price]]";
+	};
+	const readBackTable = function (table) {
+		const data = new AscCommonExcel.UndoRedoData_AutoFilter();
+		data.tablePart = table;
+		const copy = new AscCommonExcel.UndoRedoData_AutoFilter();
+		copy.setProperty(copy.Properties.tablePart, data.getProperty(data.Properties.tablePart, ws.getId()));
+		return copy.tablePart;
+	};
+
+	QUnit.test("The formula is saved and follows new names", function (assert) {
+		const table = createCalculatedTable(structured);
+		const name = table.DisplayName;
+		table.preserved = {name : "Other", comment : "Note", headerRowCellStyle : "Good", totalsRowShown : false};
+		table.TableColumns[0].preserved = {dataCellStyle : "Bad"};
+
+		const copy = readBackTable(table);
+		assert.strictEqual(copy.TableColumns[2].getCalculatedColumnFormula(), structured(name), "Written and read");
+		assert.deepEqual(copy.preserved, table.preserved, "Other table properties are written and read");
+		assert.deepEqual(copy.TableColumns[0].preserved, {dataCellStyle : "Bad"}, "Column properties are written and read");
+
+		ws.getRange2("AC201").setValue("Count");
+		ws.checkChangeTablesContent(getRange(TABLE.c1, TABLE.r1, TABLE.c1, TABLE.r1));
+		assert.strictEqual(columnFormula(name), name + "[[#This Row],[Count]]*" + name + "[[#This Row],[Price]]", "Column has a new name");
+
+		ws.autoFilters.changeDisplayNameTable(name, "Sales");
+		assert.strictEqual(columnFormula("Sales"), "Sales[[#This Row],[Count]]*Sales[[#This Row],[Price]]", "Table has a new name");
+		assert.strictEqual(ws.getRange2("AE202").getFormula(), "Sales[[#This Row],[Count]]*Sales[[#This Row],[Price]]", "Cells follow the new table name");
+
+		ws._moveRange(getRange(TABLE.c1, TABLE.r1, TABLE.c1 + 2, TABLE.r1 + 3), getRange(TABLE.c1 + 3, TABLE.r1 + 5, TABLE.c1 + 5, TABLE.r1 + 8));
+		assert.strictEqual(columnFormula("Sales"), "Sales[[#This Row],[Count]]*Sales[[#This Row],[Price]]", "Table is at a new place");
+		removeCalculatedTable();
+	});
+
+	QUnit.test("New rows get the formula", function (assert) {
+		const name = createCalculatedTable(structured).DisplayName;
+		ws.getRange2("AC205").setValue("4");
+		ws.getRange2("AD205").setValue("40");
+		AscCommon.History.Create_NewPoint();
+		AscCommon.History.StartTransaction();
+		ws.autoFilters.changeTableRange(name, getRange(TABLE.c1, TABLE.r1, TABLE.c1 + 2, TABLE.r1 + 4));
+		AscCommon.History.EndTransaction();
+		assert.strictEqual(ws.getRange2("AE205").getFormula(), structured(name), "Row added by a larger table");
+		assert.strictEqual(ws.getRange2("AE205").getValue(), "160", "Its value");
+
+		ws.insertRowsBefore(202, 2);
+		assert.strictEqual(ws.getRange2("AE203").getFormula(), structured(name), "First inserted row");
+		assert.strictEqual(ws.getRange2("AE204").getFormula(), structured(name), "Second inserted row");
+		assert.strictEqual(ws.getRange2("AC203").getValue(), "", "Other columns stay empty");
+		undo();
+		assert.strictEqual(ws.getRange2("AE203").getValue(), "40", "Undo removes the rows");
+		assert.strictEqual(ws.getRange2("AC203").getValue(), "2", "Undo moves the values back");
+		redo();
+		assert.strictEqual(ws.getRange2("AC203").getValue(), "", "Redo adds the rows again");
+		assert.strictEqual(ws.getRange2("AE203").getFormula(), structured(name), "Redo brings the formula back");
+
+		["AE202", "AE203", "AE204", "AE205", "AE206", "AE207"].forEach(function (ref) {ws.getRange2(ref).setValue("7");});
+		ws.insertRowsBefore(202, 1);
+		assert.strictEqual(ws.getRange2("AE203").getValue(), "", "A column that a person replaced with values is left alone");
+		assert.strictEqual(columnFormula(name), structured(name), "The formula stays in the file");
+		removeCalculatedTable();
+	});
+
+	QUnit.test("Formulas with cell references", function (assert) {
+		const name = createCalculatedTable(function () {return "AC202*$AG$210";}).DisplayName;
+		ws.getRange2("AG210").setValue("2");
+		assert.strictEqual(ws.getRange2("AE204").getFormula(), "AC204*$AG$210");
+
+		ws.insertRowsBefore(203, 1);
+		assert.strictEqual(ws.getRange2("AE204").getFormula(), "AC204*$AG$211", "Row in the middle");
+		assert.strictEqual(columnFormula(name), "AC202*$AG$211", "The formula is for the first row");
+		undo();
+		assert.strictEqual(columnFormula(name), "AC202*$AG$210", "Undo");
+
+		ws.insertRowsBefore(201, 1);
+		assert.strictEqual(ws.getRange2("AE202").getFormula(), "AC202*$AG$211", "Row at the top");
+		assert.strictEqual(columnFormula(name), "AC202*$AG$211", "The formula is for the new first row");
+		undo();
+		assert.strictEqual(columnFormula(name), "AC202*$AG$210", "Undo of the row at the top");
+		redo();
+		assert.strictEqual(columnFormula(name), "AC202*$AG$211", "Redo of the row at the top");
+		undo();
+
+		ws.removeRows(201, 201);
+		assert.strictEqual(columnFormula(name), "AC202*$AG$209", "The first row is deleted");
+		undo();
+		assert.strictEqual(columnFormula(name), "AC202*$AG$210", "Undo of the deleted row");
+		removeCalculatedTable();
+	});
+
 	QUnit.module("Filters");
 });

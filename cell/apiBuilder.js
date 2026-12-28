@@ -29568,6 +29568,7 @@
 						null, null, false
 					);
 				}
+				ws.autoFilters.fillCalculatedColumns(tablePart, rowIndex, rowIndex);
 				return new ApiListRow(nPosition, this);
 			}
 		}

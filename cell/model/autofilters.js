@@ -1866,6 +1866,13 @@
 						// an object with the fields val, formula, nCol, nRow (undoData) is used
 						this.renameTableColumn(null, null, undoData);
 						break;
+					case AscCH.historyitem_AutoFilter_ChangeColumnFormulaUndo:
+						const formulaTable = this._getFilterByDisplayName(data.displayName);
+						const formulaColumn = formulaTable && formulaTable.TableColumns[data.nCol];
+						if (formulaColumn) {
+							formulaColumn.applyCalculatedColumnFormula(undoData.formula, worksheet, true);
+						}
+						break;
 					default:
 						if (cloneData.FilterColumns || cloneData.AutoFilter || cloneData.TableColumns || (cloneData.Ref && (cloneData instanceof AscCommonExcel.AutoFilter || cloneData instanceof AscCommonExcel.TablePart))) {
 							// we enter for the cases type === AscCH.historyitem_AutoFilter_Apply
@@ -3426,6 +3433,44 @@
 				this._cleanStyleTable(oldFilter.Ref);
 				this._setColorStyleTable(tablePart.Ref, tablePart, null, true);
 				this.updateSlicer(tableName);
+				if (oldFilter.Ref.r1 === tablePart.Ref.r1) {
+					this.fillCalculatedColumns(tablePart, oldFilter.getRangeWithoutHeaderFooter().r2 + 1, tablePart.Ref.r2);
+				}
+			},
+
+			/**
+			 * Puts the column formulas into rows that a person added to a table.
+			 * Without a table, the tables that hold all given columns of these rows are filled.
+			 */
+			fillCalculatedColumns: function (tablePart, r1, r2, opt_c1, opt_c2) {
+				const worksheet = this.worksheet;
+				const wb = worksheet.workbook;
+				if (wb.bUndoChanges || wb.bRedoChanges) {
+					return;
+				}
+				(tablePart ? [tablePart] : worksheet.TableParts).forEach(function (table) {
+					if (tablePart || (opt_c1 <= table.Ref.c1 && opt_c2 >= table.Ref.c2)) {
+						table.fillCalculatedColumns(worksheet, r1, r2);
+					}
+				});
+			},
+
+			/**
+			 * Called around a change of rows, because column formulas are written for the first data row.
+			 */
+			moveCalculatedColumnsBase: function (r1, r2, c1, c2, count) {
+				this.worksheet.TableParts.forEach(function (table) {
+					const data = table.getRangeWithoutHeaderFooter();
+					if (!data || c1 > table.Ref.c1 || c2 < table.Ref.c2) {
+						return;
+					}
+					if (count < 0 && r1 === data.r1) {
+						// the added rows are already part of the table
+						table.moveCalculatedColumnsBase(count);
+					} else if (count > 0 && r1 <= data.r1 && r2 >= data.r1 && r2 < data.r2) {
+						table.moveCalculatedColumnsBase(r2 + 1 - data.r1);
+					}
+				});
 			},
 
 			changeDisplayNameTable: function (tableName, newName) {

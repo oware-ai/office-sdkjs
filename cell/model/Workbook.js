@@ -1981,6 +1981,10 @@
 			let nameIndex = getDefNameIndex(name);
 			let container = this.defNameListeners[nameIndex];
 			let defNameObj = this.getDefNameByName(nameIndex);
+			if (!defNameObj && notifyData.type === c_oNotifyType.ChangeDefName && notifyData.to) {
+				// the name is already changed here, but the table still has the old one
+				defNameObj = this.getDefNameByName(notifyData.to.name, notifyData.to.sheetId);
+			}
 			if (container) {
 				for (let listenerId in container.listeners) {
 					container.listeners[listenerId].notify(notifyData);
@@ -3431,7 +3435,11 @@
 		} );
 		for(var i = 0, length = tableCustomFunc.length; i < length; ++i) {
 			var elem = tableCustomFunc[i];
-			elem.column.applyTotalRowFormula(elem.formula, elem.ws, !bNoBuildDep);
+			if (elem.isCalculatedColumn) {
+				elem.column.applyCalculatedColumnFormula(elem.formula, elem.ws, !bNoBuildDep);
+			} else {
+				elem.column.applyTotalRowFormula(elem.formula, elem.ws, !bNoBuildDep);
+			}
 		}
 		//ws
 		this.forEach(function (ws) {
@@ -8356,6 +8364,7 @@
 		var oActualRange = new Asc.Range(0, start, gc_nMaxCol0, stop);
 		var offset = new AscCommon.CellBase(nDif, 0);
 		//renameDependencyNodes before move cells to store current location in history
+		this.autoFilters.moveCalculatedColumnsBase(start, stop, 0, gc_nMaxCol0, stop - start + 1);
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertRows("delCell", oActualRange, c_oAscDeleteOptions.DeleteRows);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
@@ -8460,6 +8469,7 @@
 		//renameDependencyNodes before move cells to store current location in history
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertRows("insCell", oActualRange, c_oAscInsertOptions.InsertColumns);
+		this.autoFilters.moveCalculatedColumnsBase(index, index + count - 1, 0, gc_nMaxCol0, -count);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
 			this.updatePivotOffset(oActualRange, offset);
 			this.updateUserProtectedRangesOffset(oActualRange, offset);
@@ -8506,6 +8516,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_AddRows, this.getId(), new Asc.Range(0, index, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(true, index, index + count - 1));
+		this.autoFilters.fillCalculatedColumns(null, index, index + count - 1, 0, gc_nMaxCol0);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -10050,6 +10061,7 @@
 		var oActualRange = new Asc.Range(oBBox.c1, oBBox.r1, oBBox.c2, gc_nMaxRow0);
 		var offset = new AscCommon.CellBase(dif, 0);
 		//renameDependencyNodes before move cells to store current location in history
+		this.autoFilters.moveCalculatedColumnsBase(nTop, nBottom, oBBox.c1, oBBox.c2, nBottom - nTop + 1);
 		var renameRes = this.renameDependencyNodes(offset, oBBox);
 		var redrawTablesArr = this.autoFilters.insertRows("delCell", oBBox, c_oAscDeleteOptions.DeleteCellsAndShiftTop);
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
@@ -10162,6 +10174,7 @@
 		if (!this.workbook.bUndoChanges && undefined === displayNameFormatTable) {
 			redrawTablesArr = this.autoFilters.insertRows("insCell", oBBox, c_oAscInsertOptions.InsertCellsAndShiftDown,
 				displayNameFormatTable);
+			this.autoFilters.moveCalculatedColumnsBase(nTop, nBottom, oBBox.c1, oBBox.c2, -dif);
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
 			this.updatePivotOffset(oBBox, offset);
@@ -10216,6 +10229,7 @@
 			redrawTablesArr = this.autoFilters.insertRows("insCell", oBBox, c_oAscInsertOptions.InsertCellsAndShiftDown,
 				displayNameFormatTable);
 		}
+		this.autoFilters.fillCalculatedColumns(null, nTop, nBottom, oBBox.c1, oBBox.c2);
 
 		if(!this.workbook.bUndoChanges)
 		{
