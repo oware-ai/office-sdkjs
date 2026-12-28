@@ -183,6 +183,7 @@ const allTests = [
 	'slide/editor/charts.html',
 	'slide/editor/slide-fixes.html',
 	'slide/editor/slide-transitions.html',
+	'slide/smartart/smartart-layout.html',
 
 	//related ooxml tests
 	'oform/xml/oformXml.html',
