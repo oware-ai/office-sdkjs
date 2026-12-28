@@ -2718,55 +2718,7 @@ function BinaryPPTYLoader()
             }
             case 24:
             {
-                s.GetLong();
-                s.GetUChar();
-                nRecStart = s.cur;
-                nRecLen = s.GetLong();
-                nRecEnd = nRecStart + nRecLen + 4;
-                oEffect = new AscFormat.CEffectContainer();
-                s.Skip2(1);
-
-                while (true)
-                {
-                    var _at = s.GetUChar();
-                    if (_at == g_nodeAttributeEnd)
-                        break;
-
-                    switch (_at)
-                    {
-                        case 0:
-                            oEffect.name = s.GetString2(); break;
-                        case 1:
-                        {
-                            oEffect.type = (s.GetUChar());
-                        }break;
-                    }
-                }
-                while (s.cur < nRecEnd)
-                {
-                    var _at = s.GetUChar();
-                    switch (_at)
-                    {
-                        case 0:
-                        {
-                            var count_effects2 = s.GetULong();
-                            for (var _eff2 = 0; _eff2 < count_effects2; ++_eff2)
-                            {
-                                s.Skip2(1); // type
-                                var eff2 = this.ReadEffect();
-                                if(!eff2)
-                                {
-                                    oEffect.effectList.push(eff2);
-                                }
-                            }
-                        }break;
-                        default:
-                            break;
-                    }
-                }
-
-
-                s.Seek2(nRecEnd);
+                oEffect = this.ReadEffectDag();
                 break;//var  EFFECT_TYPE_DAG			=
             }
             case 25:
@@ -2777,14 +2729,7 @@ function BinaryPPTYLoader()
                 nRecLen = s.GetLong();
                 nRecEnd = nRecStart + nRecLen + 4;
                 oEffect = new AscFormat.CFillEffect();
-                s.Skip2(1); // start attributes
-
-                while (true)
-                {
-                    var _at = s.GetUChar();
-                    if (_at == g_nodeAttributeEnd)
-                        break;
-                }
+                this.SkipEmptyEffectAttributes();
 
                 while (s.cur < nRecEnd)
                 {
@@ -2812,14 +2757,7 @@ function BinaryPPTYLoader()
                 nRecLen = s.GetLong();
                 nRecEnd = nRecStart + nRecLen + 4;
                 oEffect = new AscFormat.CClrRepl();
-                s.Skip2(1);
-
-                while (true)
-                {
-                    var _at = s.GetUChar();
-                    if (_at == g_nodeAttributeEnd)
-                        break;
-                }
+                this.SkipEmptyEffectAttributes();
                 while (s.cur < nRecEnd)
                 {
                     var _at = s.GetUChar();
@@ -2890,14 +2828,7 @@ function BinaryPPTYLoader()
                 nRecLen = s.GetLong();
                 nRecEnd = nRecStart + nRecLen + 4;
                 oEffect = new AscFormat.CAlphaInv();
-                s.Skip2(1);
-
-                while (true)
-                {
-                    var _at = s.GetUChar();
-                    if (_at == g_nodeAttributeEnd)
-                        break;
-                }
+                this.SkipEmptyEffectAttributes();
                 while (s.cur < nRecEnd)
                 {
                     var _at = s.GetUChar();
@@ -2924,14 +2855,7 @@ function BinaryPPTYLoader()
                 nRecLen = s.GetLong();
                 nRecEnd = nRecStart + nRecLen + 4;
                 oEffect = new AscFormat.CAlphaMod();
-                s.Skip2(1);
-
-                while (true)
-                {
-                    var _at = s.GetUChar();
-                    if (_at == g_nodeAttributeEnd)
-                        break;
-                }
+                this.SkipEmptyEffectAttributes();
                 while (s.cur < nRecEnd)
                 {
                     var _at = s.GetUChar();
@@ -2998,6 +2922,26 @@ function BinaryPPTYLoader()
         return oEffect;
     };
 
+    // Older core and sdkjs versions wrote these effects without the (always empty) attribute block
+    this.SkipEmptyEffectAttributes = function()
+    {
+        var s = this.stream;
+        if (s.data[s.cur] === AscCommon.g_nodeAttributeStart)
+            s.Skip2(2);
+    };
+
+    // Core writes the effects as a nested record: the record size comes first, then an id and the count
+    this.ReadEffectDagCount = function(nDagEnd)
+    {
+        var s = this.stream;
+        var nCount = s.GetULong();
+        if (nCount === 0 || nCount !== nDagEnd - s.cur)
+            return nCount;
+
+        s.Skip2(1);
+        return s.GetULong();
+    };
+
     this.ReadEffectDag = function ()
     {
         var s = this.stream;
@@ -3005,12 +2949,12 @@ function BinaryPPTYLoader()
         s.GetUChar();
         var _start_pos = s.cur;
         var _end_rec = _start_pos + s.GetLong() + 4;
-        s.Skip(1);
+        s.Skip2(1);
 
         var ret = new AscFormat.CEffectContainer();
         while (true)
         {
-            var _at = s.GetUChar();
+            var _at = s.GetUChar_TypeNode();
             if (_at == g_nodeAttributeEnd)
                 break;
 
@@ -3033,8 +2977,8 @@ function BinaryPPTYLoader()
             {
                 case 0:
                 {
-                    var count_effects = s.GetULong();
-                    for (var _eff = 0; _eff < count_effects; ++_eff)
+                    var count_effects = this.ReadEffectDagCount(_end_rec);
+                    for (var _eff = 0; _eff < count_effects && s.cur < _end_rec; ++_eff)
                     {
                         s.Skip2(1); // type
                         var effect = this.ReadEffect();
@@ -3049,7 +2993,7 @@ function BinaryPPTYLoader()
             }
         }
 
-        s.Seek(_end_rec);
+        s.Seek2(_end_rec);
         return ret;
     };
 
