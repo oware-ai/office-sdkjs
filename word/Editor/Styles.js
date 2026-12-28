@@ -11937,7 +11937,9 @@ function CTableCellPr()
         Bottom : undefined,
         Left   : undefined,
         Right  : undefined,
-        Top    : undefined
+        Top    : undefined,
+        InsideH : undefined,
+        InsideV : undefined
     };
     this.TableCellW       = undefined;
     this.VAlign           = undefined;
@@ -11982,6 +11984,12 @@ CTableCellPr.prototype.Copy = function(bCopyPrChange)
 
 	if (undefined != this.TableCellBorders.Top)
 		CellPr.TableCellBorders.Top = this.TableCellBorders.Top.Copy();
+
+	if (undefined != this.TableCellBorders.InsideH)
+		CellPr.TableCellBorders.InsideH = this.TableCellBorders.InsideH.Copy();
+
+	if (undefined != this.TableCellBorders.InsideV)
+		CellPr.TableCellBorders.InsideV = this.TableCellBorders.InsideV.Copy();
 
 	if (undefined != this.TableCellW)
 		CellPr.TableCellW = this.TableCellW.Copy();
@@ -12034,6 +12042,12 @@ CTableCellPr.prototype.Merge = function(CellPr)
 	if (undefined != CellPr.TableCellBorders.Top)
 		this.TableCellBorders.Top = CellPr.TableCellBorders.Top.Copy();
 
+	if (undefined != CellPr.TableCellBorders.InsideH)
+		this.TableCellBorders.InsideH = CellPr.TableCellBorders.InsideH.Copy();
+
+	if (undefined != CellPr.TableCellBorders.InsideV)
+		this.TableCellBorders.InsideV = CellPr.TableCellBorders.InsideV.Copy();
+
 	if (undefined != CellPr.TableCellW)
 		this.TableCellW = CellPr.TableCellW.Copy();
 
@@ -12051,6 +12065,42 @@ CTableCellPr.prototype.Merge = function(CellPr)
 
 	if (undefined != CellPr.HMerge)
 		this.HMerge = CellPr.HMerge;
+};
+/**
+ * Merge the settings of a part of a table style (the first row, a band...)
+ * The inner borders of the part are the borders between its cells, so the borders of the cell
+ * depend on the sides where the next cell belongs to the same part
+ * @param {CTableCellPr} CellPr
+ * @param {{Left: boolean, Right: boolean, Top: boolean, Bottom: boolean}} inner
+ */
+CTableCellPr.prototype.MergeTableStylePart = function(CellPr, inner)
+{
+	let borders = CellPr.TableCellBorders;
+	if (undefined == borders.InsideH && undefined == borders.InsideV)
+	{
+		this.Merge(CellPr);
+		return;
+	}
+
+	let cellPr = CellPr.Copy();
+	let result = cellPr.TableCellBorders;
+	if (undefined != borders.InsideV)
+	{
+		if (inner.Left)
+			result.Left = borders.InsideV;
+		if (inner.Right)
+			result.Right = borders.InsideV;
+	}
+	if (undefined != borders.InsideH)
+	{
+		if (inner.Top)
+			result.Top = borders.InsideH;
+		if (inner.Bottom)
+			result.Bottom = borders.InsideH;
+	}
+	result.InsideH = undefined;
+	result.InsideV = undefined;
+	this.Merge(cellPr);
 };
 CTableCellPr.prototype.Is_Equal = function(CellPr)
 {
@@ -12074,6 +12124,8 @@ CTableCellPr.prototype.Is_Equal = function(CellPr)
 		|| true !== IsEqualStyleObjects(this.TableCellBorders.Left, CellPr.TableCellBorders.Left)
 		|| true !== IsEqualStyleObjects(this.TableCellBorders.Right, CellPr.TableCellBorders.Right)
 		|| true !== IsEqualStyleObjects(this.TableCellBorders.Top, CellPr.TableCellBorders.Top)
+		|| true !== IsEqualStyleObjects(this.TableCellBorders.InsideH, CellPr.TableCellBorders.InsideH)
+		|| true !== IsEqualStyleObjects(this.TableCellBorders.InsideV, CellPr.TableCellBorders.InsideV)
 		|| true !== IsEqualStyleObjects(this.TableCellW, CellPr.TableCellW)
 		|| this.VAlign !== CellPr.VAlign
 		|| this.VMerge !== CellPr.VMerge
@@ -12093,6 +12145,8 @@ CTableCellPr.prototype.InitDefault = function(nCompatibilityMode)
 	this.TableCellBorders.Left   = undefined;
 	this.TableCellBorders.Right  = undefined;
 	this.TableCellBorders.Top    = undefined;
+	this.TableCellBorders.InsideH = undefined;
+	this.TableCellBorders.InsideV = undefined;
 	this.TableCellW              = new CTableMeasurement(tblwidth_Auto, 0);
 	this.VAlign                  = vertalignjc_Top;
 	this.VMerge                  = vmerge_Restart;
@@ -12176,6 +12230,22 @@ CTableCellPr.prototype.Set_FromObject = function(CellPr)
 		}
 		else
 			this.TableCellBorders.Top = undefined;
+
+		if (undefined != CellPr.TableCellBorders.InsideH)
+		{
+			this.TableCellBorders.InsideH = new CDocumentBorder();
+			this.TableCellBorders.InsideH.Set_FromObject(CellPr.TableCellBorders.InsideH);
+		}
+		else
+			this.TableCellBorders.InsideH = undefined;
+
+		if (undefined != CellPr.TableCellBorders.InsideV)
+		{
+			this.TableCellBorders.InsideV = new CDocumentBorder();
+			this.TableCellBorders.InsideV.Set_FromObject(CellPr.TableCellBorders.InsideV);
+		}
+		else
+			this.TableCellBorders.InsideV = undefined;
 	}
 	else
 	{
@@ -12183,6 +12253,8 @@ CTableCellPr.prototype.Set_FromObject = function(CellPr)
 		this.TableCellBorders.Left   = undefined;
 		this.TableCellBorders.Right  = undefined;
 		this.TableCellBorders.Top    = undefined;
+		this.TableCellBorders.InsideH = undefined;
+		this.TableCellBorders.InsideV = undefined;
 	}
 
 	if (undefined != CellPr.TableCellW)
@@ -12342,6 +12414,18 @@ CTableCellPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 262144;
 	}
 
+	if (undefined != this.TableCellBorders.InsideH)
+	{
+		this.TableCellBorders.InsideH.Write_ToBinary(Writer);
+		Flags |= 524288;
+	}
+
+	if (undefined != this.TableCellBorders.InsideV)
+	{
+		this.TableCellBorders.InsideV.Write_ToBinary(Writer);
+		Flags |= 1048576;
+	}
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -12443,6 +12527,18 @@ CTableCellPr.prototype.Read_FromBinary = function(Reader)
 		this.PrChange.ReadFromBinary(Reader);
 		this.ReviewInfo.ReadFromBinary(Reader);
 	}
+
+	if (524288 & Flags)
+	{
+		this.TableCellBorders.InsideH = new CDocumentBorder();
+		this.TableCellBorders.InsideH.Read_FromBinary(Reader);
+	}
+
+	if (1048576 & Flags)
+	{
+		this.TableCellBorders.InsideV = new CDocumentBorder();
+		this.TableCellBorders.InsideV.Read_FromBinary(Reader);
+	}
 };
 CTableCellPr.prototype.WriteToBinary = function(oWriter)
 {
@@ -12461,6 +12557,8 @@ CTableCellPr.prototype.Is_Empty = function()
 		|| undefined !== this.TableCellBorders.Left
 		|| undefined !== this.TableCellBorders.Right
 		|| undefined !== this.TableCellBorders.Top
+		|| undefined !== this.TableCellBorders.InsideH
+		|| undefined !== this.TableCellBorders.InsideV
 		|| undefined !== this.TableCellW
 		|| undefined !== this.VAlign
 		|| undefined !== this.VMerge

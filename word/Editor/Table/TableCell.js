@@ -324,6 +324,12 @@ CTableCell.prototype =
             TextPr = TablePr.TableWholeTable.TextPr.Copy();
         }
 
+        // Sides of the cell where there is a next cell
+        var hasLeft   = CellIndex > 0;
+        var hasRight  = CellIndex < this.Row.Get_CellsCount() - 1;
+        var hasTop    = RowIndex > 0;
+        var hasBottom = RowIndex < Table.Content.length - 1;
+
         // Combine the settings with the settings for row groups. First the row groups, then the column groups.
         if ( true === TableLook.IsBandHor() )
         {
@@ -336,7 +342,12 @@ CTableCell.prototype =
             else
                 TableBandStyle = TablePr.TableBand2Horz;
 
-            CellPr.Merge( TableBandStyle.TableCellPr );
+            CellPr.MergeTableStylePart( TableBandStyle.TableCellPr, {
+                Left   : hasLeft,
+                Right  : hasRight,
+                Top    : __RowIndex > 0 && 0 !== __RowIndex % RowBandSize,
+                Bottom : hasBottom && 0 !== (__RowIndex + 1) % RowBandSize
+            } );
             TextPr.Merge( TableBandStyle.TextPr );
             ParaPr.Merge( TableBandStyle.ParaPr );
         }
@@ -372,7 +383,12 @@ CTableCell.prototype =
 			else
 				TableBandStyle = TablePr.TableBand2Vert;
 
-			CellPr.Merge(TableBandStyle.TableCellPr);
+			CellPr.MergeTableStylePart(TableBandStyle.TableCellPr, {
+				Left   : _ColIndex > 0 && 0 !== _ColIndex % ColBandSize,
+				Right  : hasRight && 0 !== (_ColIndex + 1) % ColBandSize,
+				Top    : hasTop,
+				Bottom : hasBottom
+			});
 			TextPr.Merge(TableBandStyle.TextPr);
 			ParaPr.Merge(TableBandStyle.ParaPr);
 		}
@@ -381,7 +397,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the last column
         if ( true === TableLook.IsLastCol() && this.Row.Get_CellsCount() - 1 === CellIndex )
         {
-            CellPr.Merge( TablePr.TableLastCol.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableLastCol.TableCellPr, { Left : false, Right : false, Top : hasTop, Bottom : hasBottom } );
             TextPr.Merge( TablePr.TableLastCol.TextPr );
             ParaPr.Merge( TablePr.TableLastCol.ParaPr );
         }
@@ -389,7 +405,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the first column
         if ( true === TableLook.IsFirstCol() && 0 === CellIndex )
         {
-            CellPr.Merge( TablePr.TableFirstCol.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableFirstCol.TableCellPr, { Left : false, Right : false, Top : hasTop, Bottom : hasBottom } );
             TextPr.Merge( TablePr.TableFirstCol.TextPr );
             ParaPr.Merge( TablePr.TableFirstCol.ParaPr );
         }
@@ -397,7 +413,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the last row
         if ( true === TableLook.IsLastRow() && Table.Content.length - 1 === RowIndex )
         {
-            CellPr.Merge( TablePr.TableLastRow.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableLastRow.TableCellPr, { Left : hasLeft, Right : hasRight, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableLastRow.TextPr );
             ParaPr.Merge( TablePr.TableLastRow.ParaPr );
         }
@@ -405,7 +421,12 @@ CTableCell.prototype =
         // Combine the settings with the settings for the first row
         if ( true === TableLook.IsFirstRow() && ( 0 === RowIndex || true === this.Row.Pr.TableHeader )  )
         {
-            CellPr.Merge( TablePr.TableFirstRow.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableFirstRow.TableCellPr, {
+                Left   : hasLeft,
+                Right  : hasRight,
+                Top    : hasTop,
+                Bottom : hasBottom && true === Table.Content[RowIndex + 1].Pr.TableHeader
+            } );
             TextPr.Merge( TablePr.TableFirstRow.TextPr );
             ParaPr.Merge( TablePr.TableFirstRow.ParaPr );
         }
@@ -413,7 +434,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the bottom-right cell
         if ( this.Row.Get_CellsCount() - 1 === CellIndex && Table.Content.length - 1 === RowIndex && (!Table.bPresentation || true === TableLook.IsLastRow() && true === TableLook.IsLastCol()))
         {
-            CellPr.Merge( TablePr.TableBRCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableBRCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableBRCell.TextPr );
             ParaPr.Merge( TablePr.TableBRCell.ParaPr );
         }
@@ -421,7 +442,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the bottom-left cell
         if ( 0 === CellIndex && Table.Content.length - 1 === RowIndex && (!Table.bPresentation || true === TableLook.IsLastRow() && true === TableLook.IsFirstCol()))
         {
-            CellPr.Merge( TablePr.TableBLCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableBLCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableBLCell.TextPr );
             ParaPr.Merge( TablePr.TableBLCell.ParaPr );
         }
@@ -429,7 +450,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the top-right cell
         if ( this.Row.Get_CellsCount() - 1 === CellIndex && 0 === RowIndex && (!Table.bPresentation || true === TableLook.IsFirstRow() && true === TableLook.IsLastCol()) )
         {
-            CellPr.Merge( TablePr.TableTRCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableTRCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableTRCell.TextPr );
             ParaPr.Merge( TablePr.TableTRCell.ParaPr );
         }
@@ -437,7 +458,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the top-left cell
         if ( 0 === CellIndex && 0 === RowIndex && (!Table.bPresentation || true === TableLook.IsFirstRow() && true === TableLook.IsFirstCol()))
         {
-            CellPr.Merge( TablePr.TableTLCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableTLCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableTLCell.TextPr );
             ParaPr.Merge( TablePr.TableTLCell.ParaPr );
         }
