@@ -101,13 +101,14 @@
 		if ( undefined != Spacing.AfterAutoSpacing )
 			this.AfterAutoSpacing = Spacing.AfterAutoSpacing;
 
-		if ( undefined != Spacing.BeforePct )
+		// An explicit distance wins over a percentage, so a person can set the spacing to 0
+		if ( undefined != Spacing.BeforePct && undefined == Spacing.Before )
 		{
 			this.BeforePct = Spacing.BeforePct;
 			this.Before = 0;
 		}
 
-		if ( undefined != Spacing.AfterPct )
+		if ( undefined != Spacing.AfterPct && undefined == Spacing.After )
 		{
 			this.AfterPct = Spacing.AfterPct;
 			this.After = 0;

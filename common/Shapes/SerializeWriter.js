@@ -2005,6 +2005,14 @@ function CBinaryFileWriter()
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }
+                else if (spacing.AfterPct !== undefined && spacing.AfterPct !== null)
+                {
+                    oThis.StartRecord(1);
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis._WriteInt1(0, spacing.AfterPct);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
+                    oThis.EndRecord();
+                }
 
                 if (spacing.Before !== undefined && spacing.Before !== null)
                 {
@@ -2018,6 +2026,14 @@ function CBinaryFileWriter()
                         _value = 158400;
                     }
                     oThis._WriteInt1(1, _value);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
+                    oThis.EndRecord();
+                }
+                else if (spacing.BeforePct !== undefined && spacing.BeforePct !== null)
+                {
+                    oThis.StartRecord(2);
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis._WriteInt1(0, spacing.BeforePct);
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }

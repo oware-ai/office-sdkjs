@@ -16713,7 +16713,6 @@
 				oSpc = ReaderFromJSON.prototype.ParaSpacingDrawingFromJSON(oParsedJson["spcAft"]);
 				if(oSpc.valPct !== null) {
 					this.Spacing.AfterPct = oSpc.valPct;
-					this.Spacing.After = 0;
 				}
 				else if(oSpc.val !== null) {
 					this.Spacing.After = oSpc.val;
@@ -16724,7 +16723,6 @@
 				oSpc = ReaderFromJSON.prototype.ParaSpacingDrawingFromJSON(oParsedJson["spcBef"]);
 				if(oSpc.valPct !== null) {
 					this.Spacing.BeforePct = oSpc.valPct;
-					this.Spacing.Before = 0;
 				}
 				else if(oSpc.val !== null) {
 					this.Spacing.Before = oSpc.val;

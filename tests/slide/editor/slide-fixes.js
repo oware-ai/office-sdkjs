@@ -267,6 +267,49 @@ $(function ()
 		assert.deepEqual(docContent.Content.map(AscTest.GetParagraphText), ["second"], "Text after the deletion");
 	});
 
+	function ReadBackParaPr(paraPr)
+	{
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.WriteRecord1(0, paraPr, function (pr) {writer.WriteTextParagraphPr({pPr : pr, lvl : 0});});
+		const data = writer.data.subarray ? writer.data.subarray(0, writer.pos) : writer.data.slice(0, writer.pos);
+		const reader = new AscCommon.BinaryPPTYLoader();
+		reader.stream = new AscCommon.FileStream(data, data.length);
+		reader.stream.GetUChar();
+		return reader.ReadTextParagraphPr();
+	}
+
+	QUnit.test("Paragraph spacing given in percent", function (assert)
+	{
+		const paraPr = new AscWord.CParaPr();
+		paraPr.Spacing.BeforePct = 20000;
+		paraPr.Spacing.AfterPct = 35000;
+		let result = ReadBackParaPr(paraPr).Spacing;
+		assert.strictEqual(result.BeforePct, 20000, "Spacing before stays a percentage");
+		assert.strictEqual(result.AfterPct, 35000, "Spacing after stays a percentage");
+		assert.strictEqual(result.Before, undefined, "No distance before is made up");
+		assert.strictEqual(result.After, undefined, "No distance after is made up");
+
+		const slide = AddSlide();
+		const paragraph = PutCursorAtStart(slide, AddTextShape(slide, "abc"));
+		const pr = paragraph.Pr.Copy();
+		pr.Spacing.BeforePct = 50000;
+		pr.Spacing.AfterPct = 50000;
+		paragraph.Set_Pr(pr);
+		let compiled = paragraph.Get_CompiledPr2(false).ParaPr.Spacing;
+		assert.strictEqual(compiled.BeforePct, 50000, "The percentage reaches the layout");
+
+		logicDocument.StartAction(0);
+		paragraph.Set_Spacing({Before : 0, After : 0}, false);
+		logicDocument.FinalizeAction();
+		compiled = paragraph.Get_CompiledPr2(false).ParaPr.Spacing;
+		assert.strictEqual(compiled.Before, 0, "A person can set the spacing to 0");
+		assert.strictEqual(compiled.BeforePct, undefined, "The 0 replaces the percentage before");
+		assert.strictEqual(compiled.AfterPct, undefined, "The 0 replaces the percentage after");
+		result = ReadBackParaPr(paragraph.Pr).Spacing;
+		assert.strictEqual(result.Before, 0, "The 0 is saved");
+		assert.strictEqual(result.BeforePct, undefined, "The old percentage is not saved");
+	});
+
 	// Keep last:the layout added here can't be recalculated by the test editor
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
