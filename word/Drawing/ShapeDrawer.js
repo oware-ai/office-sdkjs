@@ -1878,7 +1878,7 @@ CShapeDrawer.prototype =
 			offsetX + alignOffsetX,
 			offsetY + alignOffsetY,
 			flipH, flipV,
-			this.UniFill.fill.canvas
+			this.UniFill.fill.canvas || this.UniFill.fill.getEffectCanvas(imageData)
 		);
 
 		graphics.m_bPenColorInit = false;
@@ -1941,7 +1941,7 @@ CShapeDrawer.prototype =
 			alpha,
 			dstRect.l, dstRect.t, dstRect.r - dstRect.l, dstRect.b - dstRect.t,
 			srcRect,
-			this.UniFill.fill.canvas
+			this.UniFill.fill.canvas || this.UniFill.fill.getEffectCanvas(imageData)
 		);
 	},
 
@@ -2436,7 +2436,7 @@ CShapeDrawer.prototype =
                         this.Graphics.put_PathOffset(tx + alignOffsetX, ty + alignOffsetY);
                         this.Graphics.put_PathScale(sx, sy);
                     }
-                    this.Graphics.put_BrushTextureAlpha(this.UniFill.transparent);
+                    this.Graphics.put_BrushTextureAlpha(this.UniFill.fill.getTransparentWithLum(this.UniFill.transparent));
                     if (!rotWithShape)
                         this.Graphics.ResetRotation();
                 }

@@ -3847,6 +3847,83 @@
 				}
 			}
 		};
+		/**
+		 * Brightness and contrast (a:lum) as Office applies them: result = value * gain + offset, with values from 0 to 1
+		 * @returns {?{gain: number, offset: number}}
+		 */
+		CBlipFill.prototype.getLumTransform = function() {
+			const effect = this.Effects.find(function (item) {return item && EFFECT_TYPE_LUM === item.Type;});
+			const bright = effect ? effect.bright / 100000 : 0;
+			const contrast = effect ? Math.min(effect.contrast / 100000, 0.9999) : 0;
+			if (!bright && !contrast) {
+				return null;
+			}
+			const gain = contrast > 0 ? 1 / (1 - contrast) : 1 + contrast;
+			return {gain: gain, offset: 0.5 - 0.5 * gain + bright / 2};
+		};
+		CBlipFill.prototype.isGrayscale = function() {
+			return this.Effects.some(function (item) {return item && EFFECT_TYPE_GRAYSCL === item.Type;});
+		};
+		/**
+		 * The picture with its color effects, or null if it has none
+		 * @param {{Image: (HTMLImageElement|HTMLCanvasElement)}} imageData - entry of the image loader, keeps the result
+		 * @returns {?HTMLCanvasElement}
+		 */
+		CBlipFill.prototype.getEffectCanvas = function(imageData) {
+			const lum = this.getLumTransform();
+			const isGrayscale = this.isGrayscale();
+			const image = imageData.Image;
+			if ((!lum && !isGrayscale) || window["NATIVE_EDITOR_ENJINE"] || !image.width || !image.height) {
+				return null;
+			}
+			const key = [isGrayscale, lum && lum.gain, lum && lum.offset].join();
+			const cache = imageData.effectCanvas;
+			if (cache && cache.key === key && cache.image === image) {
+				return cache.canvas;
+			}
+			const canvas = document.createElement("canvas");
+			canvas.width = image.width;
+			canvas.height = image.height;
+			const ctx = canvas.getContext("2d");
+			let result = canvas;
+			try {
+				ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+				const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+				applyColorEffects(pixels.data, lum, isGrayscale);
+				ctx.putImageData(pixels, 0, 0);
+			} catch (err) {
+				// the browser doesn't give the pixels of a picture from another site
+				result = null;
+			}
+			imageData.effectCanvas = {key: key, image: image, canvas: result};
+			return result;
+		};
+		/**
+		 * PDF has no brightness for pictures. A faded picture (a watermark) looks the same on white if it is transparent.
+		 * @param {?number} transparent - from 0 to 255
+		 * @returns {?number}
+		 */
+		CBlipFill.prototype.getTransparentWithLum = function(transparent) {
+			const lum = this.getLumTransform();
+			if (!lum || lum.gain >= 1 || Math.abs(lum.gain + lum.offset - 1) > 0.02) {
+				return transparent;
+			}
+			return (AscFormat.isRealNumber(transparent) ? transparent : 255) * lum.gain;
+		};
+		function applyColorEffects(data, lum, isGrayscale) {
+			const table = new Uint8ClampedArray(256);
+			for (let i = 0; i < 256; ++i) {
+				table[i] = lum ? i * lum.gain + lum.offset * 255 : i;
+			}
+			for (let i = 0; i < data.length; i += 4) {
+				if (isGrayscale) {
+					data[i] = data[i + 1] = data[i + 2] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+				}
+				data[i] = table[data[i]];
+				data[i + 1] = table[data[i + 1]];
+				data[i + 2] = table[data[i + 2]];
+			}
+		}
 		CBlipFill.prototype.createDuplicateNoRaster = function(transparent) {
 			let sId = this.RasterImageId;
 			this.RasterImageId = null;

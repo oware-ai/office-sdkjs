@@ -311,6 +311,39 @@ $(function ()
 	});
 
 	// Keep last:the layout added here can't be recalculated by the test editor
+	QUnit.test("Brightness and contrast of pictures", function (assert)
+	{
+		const fill = new AscFormat.CBlipFill();
+		const image = document.createElement("canvas");
+		image.width = 2;
+		image.height = 1;
+		const ctx = image.getContext("2d");
+		ctx.fillStyle = "rgb(0,100,255)";
+		ctx.fillRect(0, 0, 1, 1);
+		const imageData = {Image: image};
+		assert.strictEqual(fill.getEffectCanvas(imageData), null, "Nothing to do without effects");
+		assert.strictEqual(fill.getTransparentWithLum(null), null, "The opacity is kept without effects");
+
+		const lum = new AscFormat.CLumEffect();
+		lum.bright = 70000;
+		lum.contrast = -70000;
+		fill.Effects.push(lum);
+		const canvas = fill.getEffectCanvas(imageData);
+		const pixels = canvas.getContext("2d").getImageData(0, 0, 2, 1).data;
+		assert.deepEqual(Array.from(pixels), [178, 208, 255, 255, 0, 0, 0, 0], "A watermark is faded, transparent pixels stay");
+		assert.strictEqual(fill.getEffectCanvas(imageData), canvas, "The result is kept");
+		assert.ok(Math.abs(fill.getTransparentWithLum(null) - 76.5) < 0.01, "A faded picture is transparent in PDF");
+
+		lum.contrast = 50000;
+		lum.bright = 0;
+		assert.deepEqual(fill.getLumTransform(), {gain: 2, offset: -0.5}, "More contrast");
+		assert.strictEqual(fill.getTransparentWithLum(200), 200, "Other settings don't change the opacity");
+
+		fill.Effects = [new AscFormat.CGrayscl()];
+		const gray = fill.getEffectCanvas(imageData).getContext("2d").getImageData(0, 0, 1, 1).data;
+		assert.deepEqual(Array.from(gray), [88, 88, 88, 255], "Grayscale");
+	});
+
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
 		const master = logicDocument.slideMasters[0];
