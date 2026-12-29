@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Euro-Office contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 "use strict";
 
 // Regression test for the "invisible first column" bug in continuous multi-column

@@ -302,7 +302,11 @@ $(function () {
 		const api = logicDocument.DrawingDocument.m_oWordControl.m_oApi;
 		if (!api.macros)
 			api.macros = { GetData : function () { return null; } };
+		// With the forms add-on the document has a forms part, which needs the zip engine of the app
+		const getOForm = logicDocument.GetOFormDocument;
+		logicDocument.GetOFormDocument = function () { return null; };
 		const data = new AscCommonWord.BinaryFileWriter(logicDocument).Write();
+		logicDocument.GetOFormDocument = getOForm;
 		new AscCommonWord.BinaryFileReader(logicDocument, {}).Read(data);
 	}
 
