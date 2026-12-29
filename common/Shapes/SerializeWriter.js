@@ -1191,6 +1191,14 @@ function CBinaryFileWriter()
         });
     };
 
+    // Ink, a 3D model or an add-in that the picture stands for. Not if there is another picture now
+    this.WriteKeptObject = function(image)
+    {
+        const getName = function(url) {return String(url || "").split("?")[0].split("/").pop();};
+        if (image.keptRecords && getName(image.keptImage) === getName(image.getImageUrl()))
+            oThis.WriteKeptRecords(image);
+    };
+
     this.WriteCustomShows = function(presentation)
     {
         // A show without slides can't be played
@@ -4046,6 +4054,7 @@ function CBinaryFileWriter()
         oThis.WriteRecord2(3, image.style, oThis.WriteShapeStyle);
         image.writeMacro(oThis);
         image.spPr.WriteXfrm = null;
+        oThis.WriteKeptObject(image);
 
         if (Asc.editor.isPdfEditor()) {
             image.WriteRedactIds(oThis);

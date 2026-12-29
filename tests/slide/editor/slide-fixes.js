@@ -637,6 +637,38 @@ $(function ()
 		assert.deepEqual(getTypes(copy.nvSpPr.nvPr), [200], "And has the tags");
 	});
 
+	QUnit.test("Objects that are shown as a picture", function (assert)
+	{
+		const slide = AddSlide();
+		const image = AscFormat.ExecuteNoHistory(function ()
+		{
+			const result = AscFormat.DrawingObjectsController.prototype.createImage("media/image1.png", 0, 0, 20, 20);
+			result.setParent(slide);
+			return result;
+		}, this, []);
+		image.keptRecords = [{type : 200, data : new Uint8Array([1, 2])}];
+		image.keptImage = "media/image1.png";
+		const save = function (value)
+		{
+			const writer = new AscCommon.CBinaryFileWriter();
+			writer.WriteImage(value);
+			const reader = new AscCommon.BinaryPPTYLoader();
+			reader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+			reader.TempMainObject = slide;
+			return reader.ReadPic(reader.stream.GetUChar());
+		};
+
+		const result = save(image);
+		assert.deepEqual(Array.from(result.keptRecords[0].data), [1, 2], "The object is saved with its picture");
+		assert.ok(save(result).keptRecords, "Again");
+		assert.ok(save(image.copy()).keptRecords, "And with a copy");
+
+		image.blipFill.RasterImageId = "https://host/media/image1.png?md5=1";
+		assert.ok(save(image).keptRecords, "The address of the picture doesn't matter");
+		image.blipFill.RasterImageId = "media/image2.png";
+		assert.strictEqual(save(image).keptRecords, undefined, "Another picture doesn't stand for the object");
+	});
+
 	QUnit.test("Animations of SmartArt parts keep their target", function (assert)
 	{
 		const id = "{AFBF704B-0639-4268-9020-F20199E7E4B7}";
