@@ -1034,4 +1034,37 @@ $(function () {
 			return dxf.font.b;
 		}), [true], "Only the first one is among the formats of the workbook, the other one has to be in the extensions of the sheet");
 	});
+
+	QUnit.test("XML maps", function (assert) {
+		const wb = reopen(function (wb) {
+			const maps = new AscCommonExcel.CMapInfo();
+			maps.SelectionNamespaces = "xmlns:ns1='urn:test'";
+			const schema = new AscCommonExcel.CSchema();
+			schema.ID = "Schema1";
+			schema.Namespace = "urn:test";
+			schema.content = "<xs:schema/>";
+			const map = new AscCommonExcel.CMap();
+			map.ID = 1;
+			map.Name = "order_Map";
+			map.RootElement = "order";
+			map.SchemaID = "Schema1";
+			map.AutoFit = true;
+			map.Append = false;
+			map.DataBinding = new AscCommonExcel.CDataBinding();
+			map.DataBinding.FileBinding = true;
+			map.DataBinding.ConnectionID = 3;
+			map.DataBinding.DataBindingLoadMode = 1;
+			map.DataBinding.DataBindingName = "Binding1";
+			maps.arrItems.push(schema, map);
+			wb.xmlMaps = [maps];
+		});
+		const maps = wb.xmlMaps[0];
+		const schema = maps.arrItems[0];
+		const map = maps.arrItems[1];
+		const binding = map.DataBinding;
+		assert.strictEqual(maps.SelectionNamespaces, "xmlns:ns1='urn:test'", "Namespaces");
+		assert.deepEqual([schema.ID, schema.Namespace, schema.content], ["Schema1", "urn:test", "<xs:schema/>"], "Schema");
+		assert.deepEqual([map.ID, map.Name, map.RootElement, map.SchemaID, map.AutoFit, map.Append], [1, "order_Map", "order", "Schema1", true, false], "Map");
+		assert.deepEqual([binding.FileBinding, binding.ConnectionID, binding.DataBindingLoadMode, binding.DataBindingName], [true, 3, 1, "Binding1"], "Data binding");
+	});
 });

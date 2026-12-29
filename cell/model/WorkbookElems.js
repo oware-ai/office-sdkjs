@@ -20991,7 +20991,7 @@ function RangeDataManagerElem(bbox, data)
 
 			switch (_at) {
 				case 0:
-					this.SelectionNamespaces = reader.GetString2();
+					this.SelectionNamespaces = reader.GetString();
 					break;
 			}
 		}
@@ -22944,6 +22944,9 @@ function RangeDataManagerElem(bbox, data)
 	prot["asc_getIndex"] = prot.asc_getIndex;
 
 	window['AscCommonExcel'].CMapInfo = CMapInfo;
+	window['AscCommonExcel'].CMap = CMap;
+	window['AscCommonExcel'].CSchema = CSchema;
+	window['AscCommonExcel'].CDataBinding = CDataBinding;
 	window['AscCommonExcel'].CXmlColumnPr = CXmlColumnPr;
 	window['AscCommonExcel'].CSingleXmlCells = CSingleXmlCells;
 
