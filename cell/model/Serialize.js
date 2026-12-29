@@ -362,7 +362,9 @@
         // Euro-Office extension, next to SourceFileType: sheets the editor cannot show (Excel 4.0
         // macro sheets). Opaque here; core writes and parses the payload. The next Euro-Office
         // record takes 102, here and in core (OOXML/Binary/Sheets/Common/BinReaderWriterDefines.h).
-        PreservedSheets: 101
+        PreservedSheets: 101,
+        // Euro-Office extension: elements the editor doesn't use, opaque here (CKeptItems in core). Same in a sheet
+        KeptItems: 200
     };
     /** @enum */
     var c_oSerWorkbookPrTypes =
@@ -397,7 +399,8 @@
         Name: 0,
         Ref: 1,
         LocalSheetId: 2,
-        Hidden: 3
+        Hidden: 3,
+        Comment: 4
     };
 	/** @enum */
 	var c_oSerCalcPrTypes = {
@@ -469,7 +472,8 @@
         TimelinesList: 48,
         Timelines: 49,
         Timeline: 50,
-        TableSingleCells: 51
+        TableSingleCells: 51,
+        KeptItems: 200 // see c_oSerWorkbookTypes.KeptItems
     };
     /** @enum */
     var c_oSerWorksheetPropTypes =
@@ -3978,6 +3982,7 @@
 				this.bs.WriteItem(c_oSerWorkbookTypes.ExternalReferences, function() {oThis.WriteExternalReferences();});
 			}
 			if (!this.isCopyPaste) {
+                this.bs.WriteKeptItems(c_oSerWorkbookTypes.KeptItems, this.wb.keptItems);
                 if (this.wb.preservedSheets) {
                     this.bs.WriteItem(c_oSerWorkbookTypes.PreservedSheets, function() {
                         oThis.memory.WriteBuffer(oThis.wb.preservedSheets, 0, oThis.wb.preservedSheets.length);
@@ -4178,6 +4183,14 @@
             }
             if (null != oDefinedName.Hidden) {
                 this.bs.WriteItem(c_oSerDefinedNameTypes.Hidden, function(){oThis.memory.WriteBool(oDefinedName.Hidden);});
+            }
+            this.WriteDefinedNameComment(oDefinedName);
+        };
+        this.WriteDefinedNameComment = function(oDefinedName)
+        {
+            if (oDefinedName.comment) {
+                this.memory.WriteByte(c_oSerDefinedNameTypes.Comment);
+                this.memory.WriteString2(oDefinedName.comment);
             }
         };
 		this.WriteCalcPr = function(calcPr)
@@ -5475,6 +5488,18 @@
                 dxfs.push(new AscCommonExcel.CellXfs());
 			}
         };
+        // What the editor doesn't use. Not for sheets that go to another workbook
+        this.WriteKeptContent = function(ws)
+        {
+            if (this.isCopyPaste || false === this.isCopyPaste) {
+                return;
+            }
+            if (ws.picture) {
+                this.memory.WriteByte(c_oSerWorksheetsTypes.Picture);
+                this.memory.WriteString2(ws.picture);
+            }
+            this.bs.WriteKeptItems(c_oSerWorksheetsTypes.KeptItems, ws.keptItems);
+        };
         this.WriteWorksheet = function(ws)
         {
             var i;
@@ -5602,10 +5627,7 @@
             if (null !== ws.legacyDrawingHF) {
                 this.bs.WriteItem(c_oSerWorksheetsTypes.LegacyDrawingHF, function () {oThis.WriteLegacyDrawingHF(ws.legacyDrawingHF);});
             }
-            if (null !== ws.picture) {
-                this.memory.WriteByte(c_oSerWorksheetsTypes.Picture);
-                this.memory.WriteString2(ws.picture);
-            }
+            this.WriteKeptContent(ws);
 			if (null !== ws.dataValidations) {
 				this.bs.WriteItem(c_oSerWorksheetsTypes.DataValidations, function () {oThis.WriteDataValidations(ws.dataValidations);});
 			}
@@ -9903,6 +9925,16 @@
                 return oThis.ReadWorkbookContent(t,l);
             });
         };
+        this.ReadKeptContent = function(type, length)
+        {
+            if (c_oSerWorkbookTypes.KeptItems === type)
+                this.InitOpenManager.oReadResult.keptItems = this.stream.GetBufferUint8(length);
+            else if (c_oSerWorkbookTypes.PreservedSheets === type)
+                this.InitOpenManager.oReadResult.preservedSheets = this.stream.GetBufferUint8(length);
+            else
+                return c_oSerConstants.ReadUnknown;
+            return c_oSerConstants.ReadOk;
+        };
         this.ReadWorkbookContent = function(type, length)
         {
             var res = c_oSerConstants.ReadOk;
@@ -9945,10 +9977,6 @@
 					this.oWorkbook.setOleSize(new AscCommonExcel.OleSizeSelectionRange(null, parsedRange));
 				}
 			}
-            else if (c_oSerWorkbookTypes.PreservedSheets === type)
-            {
-                this.InitOpenManager.oReadResult.preservedSheets = this.stream.GetBufferUint8(length);
-            }
             else if (c_oSerWorkbookTypes.VbaProject === type)
             {
                 let _end_rec = this.stream.cur + length;
@@ -10116,7 +10144,7 @@
                 });
             }
             else
-                res = c_oSerConstants.ReadUnknown;
+                res = this.ReadKeptContent(type, length);
             return res;
         };
         this.ReadSlicerCaches = function(type, length)
@@ -11059,6 +11087,8 @@
                 oDefinedName.LocalSheetId = this.stream.GetULongLE();
             else if ( c_oSerDefinedNameTypes.Hidden == type )
                 oDefinedName.Hidden = this.stream.GetBool();
+            else if ( c_oSerDefinedNameTypes.Comment == type )
+                oDefinedName.comment = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -11595,8 +11625,6 @@
 				res = this.bcr.Read1(length, function (t, l) {
 					return oThis.ReadLegacyDrawingHF(t, l, oWorksheet.legacyDrawingHF);
 				});
-			// } else if (c_oSerWorksheetsTypes.Picture === type) {
-			//     oWorksheet.picture = this.stream.GetString2LE(length);
 			} else if (c_oSerWorksheetsTypes.DataValidations === type && typeof AscCommonExcel.CDataValidations != "undefined") {
 				oWorksheet.dataValidations = new AscCommonExcel.CDataValidations();
 				res = this.bcr.Read1(length, function(t, l) {
@@ -11694,8 +11722,19 @@
                     oWorksheet.oTableSingleCells.push(oTableSingleCells);
                 }
             } else
-				res = c_oSerConstants.ReadUnknown;
+				res = this.ReadKeptContent(type, length, oWorksheet);
 			return res;
+		};
+		// What the editor doesn't use, see WriteKeptContent
+		this.ReadKeptContent = function (type, length, oWorksheet) {
+			if (c_oSerWorksheetsTypes.Picture === type) {
+				oWorksheet.picture = this.stream.GetString2LE(length);
+			} else if (c_oSerWorksheetsTypes.KeptItems === type) {
+				oWorksheet.keptItems = this.stream.GetBufferUint8(length);
+			} else {
+				return c_oSerConstants.ReadUnknown;
+			}
+			return c_oSerConstants.ReadOk;
 		};
 		this.ReadControls = function (type, length, oWorksheet) {
 			let res = c_oSerConstants.ReadOk;
@@ -14613,7 +14652,7 @@
 					if (wb.getSlicerCacheByName(defName.Name)) {
 						_type = Asc.c_oAscDefNameType.slicer;
 					}
-					wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type);
+					wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type, defName.comment);
 				}
 			});
 		};
@@ -15420,6 +15459,7 @@
             vbaMacros: null,
             vbaProject: null,
             preservedSheets: null,
+            keptItems: null,
             macros: null,
             slicerCaches: {},
             tableIds: {},
@@ -15474,6 +15514,7 @@
             wb.oApi.vbaProject = this.oReadResult.vbaProject;
         }
         wb.preservedSheets = this.oReadResult.preservedSheets;
+        wb.keptItems = this.oReadResult.keptItems;
         this.PostLoadPrepareConditionalFormatting(wb);
 
         if (opt_backgroundReader) {
@@ -15492,7 +15533,7 @@
                 if (wb.getSlicerCacheByName(defName.Name)) {
                     _type = Asc.c_oAscDefNameType.slicer;
                 }
-                wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type);
+                wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type, defName.comment);
             }
         });
     };

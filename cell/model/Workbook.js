@@ -471,6 +471,7 @@
 		this.type = type;
 
 		this.isXLNM = isXLNM;
+		this.comment = null;
 
 		this.isLock = null;
 		this.parsedRef = null;
@@ -478,7 +479,9 @@
 
 	DefName.prototype = {
 		clone: function(wb){
-			return new DefName(wb, this.name, this.ref, this.sheetId, this.hidden, this.type, this.isXLNM);
+			var res = new DefName(wb, this.name, this.ref, this.sheetId, this.hidden, this.type, this.isXLNM);
+			res.comment = this.comment;
+			return res;
 		},
 		removeDependencies: function() {
 			if (this.parsedRef) {
@@ -547,7 +550,9 @@
 			if (!this.type && this.wb && this.wb.getSlicerCacheByName(this.name)) {
 				this.type = Asc.c_oAscDefNameType.slicer;
 			}
-			return new Asc.asc_CDefName(this.name, this.getRef(bLocale), index, this.type, this.hidden, this.isLock, this.isXLNM);
+			var res = new Asc.asc_CDefName(this.name, this.getRef(bLocale), index, this.type, this.hidden, this.isLock, this.isXLNM);
+			res.comment = this.comment;
+			return res;
 		},
 		getUndoDefName: function() {
 			return new UndoRedoData_DefinedNames(this.name, this.ref, this.sheetId, this.type, this.isXLNM, this.hidden);
@@ -1166,7 +1171,7 @@
 			this._foreachDefNameSheet(sheetId, getNames);
 			return names;
 		},
-		addDefNameOpen: function(name, ref, sheetIndex, hidden, type) {
+		addDefNameOpen: function(name, ref, sheetIndex, hidden, type, comment) {
 			var sheetId = this.wb.getSheetIdByIndex(sheetIndex);
 			var isXLNM = null;
 			var XLNMName = this._checkXlnmName(name);
@@ -1176,6 +1181,7 @@
 			}
 
 			var defName = new DefName(this.wb, name, ref, sheetId, hidden, type, isXLNM);
+			defName.comment = comment || null;
 			this._addDefName(defName);
 			return defName;
 		},
@@ -3347,6 +3353,8 @@
 		// Sheets the editor cannot show (Excel 4.0 macro sheets), as an opaque Uint8Array
 		// that is written back unchanged on save.
 		this.preservedSheets = null;
+		// The same for elements of the workbook that the editor doesn't use (custom views and others)
+		this.keptItems = null;
 
 		AscFormat.ExecuteNoHistory(function () {
 			this.CustomProperties = new AscCommon.CCustomProperties();
@@ -7183,6 +7191,7 @@
 		this.colBreaks = null;
 		this.legacyDrawingHF = null;
 		this.picture = null;
+		this.keptItems = null; // see Workbook.keptItems
 
 		this.PagePrintOptions = new Asc.asc_CPageOptions(this);
 		//***array-formula***

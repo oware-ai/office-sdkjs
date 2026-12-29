@@ -187,6 +187,13 @@ BinaryCommonWriter.prototype.WriteItemEnd = function(nStart)
 {
 	this.WriteItemWithLengthEnd(nStart);
 };
+// data: Uint8Array of an item that is only read by the converter
+BinaryCommonWriter.prototype.WriteKeptItems = function(type, data)
+{
+    var memory = this.memory;
+    if (data)
+        this.WriteItem(type, function(){memory.WriteBuffer(data, 0, data.length);});
+};
 BinaryCommonWriter.prototype.WriteItemWithLength = function(fWrite)
 {
     var nStart = this.WriteItemWithLengthStart();

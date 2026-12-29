@@ -270,6 +270,38 @@ $(function () {
 		}
 	});
 
+	QUnit.test("content the editor doesn't use survives binary write and read", function (assert) {
+		var bytes = new Uint8Array([0, 2, 0, 0, 0, 60, 0]);
+		var names = api.wbModel.dependencyFormulas;
+		var readBack = function () {
+			var wb = new AscCommonExcel.Workbook(undefined, undefined, false);
+			wb.DrawingDocument = api.wbModel.DrawingDocument;
+			var data = new AscCommonExcel.BinaryFileWriter(api.wbModel).Write();
+			AscFormat.ExecuteNoHistory(function () {
+				new AscCommonExcel.BinaryFileReader().Read(data, wb);
+			});
+			return wb;
+		};
+		api.wbModel.keptItems = bytes;
+		ws.keptItems = bytes;
+		ws.picture = "image1.png";
+		var defName = names.addDefNameOpen("KeptName", ws.getName() + "!$A$1", null, false, Asc.c_oAscDefNameType.none, "What it is for");
+		defName.setRef(defName.ref, true, true, true);
+		try {
+			var wb = readBack();
+			assert.deepEqual(Array.from(wb.keptItems || []), Array.from(bytes), "of the workbook");
+			assert.deepEqual(Array.from(wb.aWorksheets[ws.getIndex()].keptItems || []), Array.from(bytes), "of the sheet");
+			assert.strictEqual(wb.aWorksheets[ws.getIndex()].picture, "image1.png", "background of the sheet");
+			assert.strictEqual(wb.getDefineNameWb("KeptName").comment, "What it is for", "comment of a name");
+			assert.strictEqual(defName.clone(wb).comment, "What it is for", "comment of a copied name");
+		} finally {
+			api.wbModel.keptItems = null;
+			ws.keptItems = null;
+			ws.picture = null;
+			names.removeDefName(null, "KeptName");
+		}
+	});
+
 	QUnit.test("toggle is blocked on a protected sheet for locked cells", function (assert) {
 		reset();
 		select("A1");
