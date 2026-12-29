@@ -180,6 +180,7 @@
 			"cell/model/Workbook.js",
 			"cell/model/Serialize.js",
 			"cell/model/CalculatedColumnFormula.js",
+			"cell/model/KeptItems.js",
 			"cell/model/ConditionalFormatting.js",
 			"cell/model/DataValidation.js",
 			"cell/model/HeaderFooter.js",

@@ -144,6 +144,9 @@ function (window, undefined) {
 
 	window['AscCH'].historyitem_Worksheet_TimelineDelete = 65;
 
+	// Euro-Office extension, far away from the numbers that are given one after another
+	window['AscCH'].historyitem_Worksheet_ChangeKeptItems = 200;
+
 
 	window['AscCH'].historyitem_RowCol_Fontname = 1;
 	window['AscCH'].historyitem_RowCol_Fontsize = 2;

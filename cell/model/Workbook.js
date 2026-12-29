@@ -8254,6 +8254,7 @@
 			var prepared = this.workbook.dependencyFormulas.prepareChangeSheet(this.getId(), {rename: {from: lastName, to: name}});
 			this.sName = name;
 			this.workbook.dependencyFormulas.changeSheet(prepared);
+			AscCommonExcel.KeptItems.renameSheet(this.workbook, lastName, name);
 
 			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_Rename, this.getId(), null, new UndoRedoData_FromTo(lastName, name));
 
@@ -8529,6 +8530,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
@@ -8632,6 +8634,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
@@ -8714,6 +8717,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
@@ -8792,6 +8796,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
@@ -10147,6 +10152,7 @@
 		this.moveSparklineGroup(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
 		this.moveProtectedRange(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
 		this._moveUserProtectedRange(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
+		AscCommonExcel.KeptItems.move(this, oBBoxFrom, copyRange, offset, wsTo);
 
 
 		if(true == this.workbook.bUndoChanges || true == this.workbook.bRedoChanges) {
@@ -10175,6 +10181,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
@@ -10222,6 +10229,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
@@ -10264,6 +10272,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
@@ -10340,6 +10349,7 @@
 		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
