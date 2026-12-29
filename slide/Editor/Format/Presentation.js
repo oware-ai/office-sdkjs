@@ -10573,15 +10573,16 @@ CPresentation.prototype.addComment = function (comment) {
 };
 
 
-CPresentation.prototype.AddComment = function (CommentData, bAll) {
-	let oCurSlide = this.GetCurrentSlide();
+// oSlide is the slide the comment is for, the current one if it is missing
+CPresentation.prototype.AddComment = function (CommentData, bAll, oSlide) {
+	let oCurSlide = oSlide || this.GetCurrentSlide();
 	var oSlideComments = bAll ? this.comments : (oCurSlide ? oCurSlide.slideComments : null);
 	if (oSlideComments) {
 		this.StartAction(AscDFH.historydescription_Presentation_AddComment)
 		var Comment = new AscCommon.CComment(oSlideComments, CommentData);
 		if (this.Document_Is_SelectionLocked(AscCommon.changestype_AddComment, Comment, this.IsEditCommentsMode()) === false) {
 			if (!bAll) {
-				var oSlide = oCurSlide;
+				oSlide = oCurSlide;
 				var aComments = oSlideComments.comments;
 				Comment.selected = true;
 				var selected_objects = oSlide.graphicObjects.selection.groupSelection ? oSlide.graphicObjects.selection.groupSelection.selectedObjects : oSlide.graphicObjects.selectedObjects;
@@ -10631,7 +10632,7 @@ CPresentation.prototype.AddComment = function (CommentData, bAll) {
 			oSlideComments.addComment(Comment);
 			CommentData.bDocument = bAll;
 			this.Api.sync_AddComment(Comment.Get_Id(), CommentData);
-			if (!bAll) {
+			if (!bAll && oCurSlide === this.GetCurrentSlide()) {
 				this.DrawingDocument.OnRecalculateSlide(this.CurPage);
 				this.DrawingDocument.OnEndRecalculate();
 				var Coords = this.Api.WordControl.m_oDrawingDocument.ConvertCoordsToCursorWR_Comment(Comment.x, Comment.y, this.CurPage);

@@ -1718,6 +1718,34 @@
     };
 
 	/**
+	 * Returns the paragraphs of all slides and of their notes that contain the text.
+	 * @memberof ApiPresentation
+	 * @typeofeditors ["CPE"]
+	 * @param {string} sText - Search string.
+	 * @param {boolean} [isMatchCase=false] - Case sensitive or not.
+	 * @returns {ApiParagraph[]}
+	 */
+	ApiPresentation.prototype.Search = function(sText, isMatchCase)
+	{
+		return private_SearchInSlides(this.Presentation.Slides, sText, isMatchCase);
+	};
+
+	/**
+	 * Finds and replaces text on all slides and in their notes. The new text gets the formatting of the old one.
+	 * @memberof ApiPresentation
+	 * @typeofeditors ["CPE"]
+	 * @param {Object} oProperties - The properties to find and replace.
+	 * @param {string} oProperties.searchString - Search string.
+	 * @param {string} oProperties.replaceString - Replacement string.
+	 * @param {boolean} [oProperties.matchCase=true] - Case sensitive or not.
+	 * @returns {boolean} - returns false if the text was not found.
+	 */
+	ApiPresentation.prototype.SearchAndReplace = function(oProperties)
+	{
+		return private_ReplaceInSlides(this.Presentation.Slides, oProperties);
+	};
+
+	/**
 	 * Returns all comments from the current presentation.
 	 * @memberof ApiPresentation
 	 * @typeofeditors ["CPE"]
@@ -3743,18 +3771,7 @@
 	ApiSlide.prototype.AddComment = function (posX, posY, text, author, userId) {
 		if (!text || typeof text !== 'string') return false;
 
-		const currentDate = new Date();
-
-		const commentData = new AscCommon.CCommentData();
-		commentData.m_sText = text;
-		commentData.m_sUserName = author || AscCommon.UserInfoParser.getCurrentName();
-		commentData.m_sUserId = userId || Asc.editor.documentUserId;
-		commentData.m_sOOTime = currentDate.getTime().toString();
-		commentData.m_nTimeZoneBias = currentDate.getTimezoneOffset();
-		commentData.m_sTime = (currentDate.getTime() - currentDate.getTimezoneOffset() * 60 * 1000).toString();
-		commentData.m_sGuid = AscCommon.CreateGUID();
-
-		const comment = this.Slide.presentation.AddComment(commentData);
+		const comment = this.Slide.presentation.AddComment(private_CreateCommentData(text, author, userId), false, this.Slide);
 		if (!comment) return false;
 
 		if (!AscFormat.isRealNumber(posX)) posX = 0;
@@ -3764,6 +3781,32 @@
 		comment.setPosition(xMm, yMm);
 
 		return true;
+	};
+
+	/**
+	 * Returns the paragraphs of the slide and of its notes that contain the text.
+	 * @typeofeditors ["CPE"]
+	 * @memberof ApiSlide
+	 * @param {string} sText - Search string.
+	 * @param {boolean} [isMatchCase=false] - Case sensitive or not.
+	 * @returns {ApiParagraph[]}
+	 */
+	ApiSlide.prototype.Search = function (sText, isMatchCase) {
+		return private_SearchInSlides([this.Slide], sText, isMatchCase);
+	};
+
+	/**
+	 * Finds and replaces text on the slide and in its notes. The new text gets the formatting of the old one.
+	 * @typeofeditors ["CPE"]
+	 * @memberof ApiSlide
+	 * @param {Object} oProperties - The properties to find and replace.
+	 * @param {string} oProperties.searchString - Search string.
+	 * @param {string} oProperties.replaceString - Replacement string.
+	 * @param {boolean} [oProperties.matchCase=true] - Case sensitive or not.
+	 * @returns {boolean} - returns false if the text was not found.
+	 */
+	ApiSlide.prototype.SearchAndReplace = function (oProperties) {
+		return private_ReplaceInSlides([this.Slide], oProperties);
 	};
 
     /**
@@ -6441,6 +6484,27 @@
 		return this.Drawing.getObjectName();
 	};
 	/**
+	 * Adds a comment to the slide at the top right corner of the drawing.
+	 * @memberof ApiDrawing
+	 * @typeofeditors ["CPE"]
+	 * @param {string} text - The comment text.
+	 * @param {string} [author] - The author's name (defaults to the current user name).
+	 * @param {string} [userId] - The user ID of the comment author (defaults to the current user ID).
+	 * @returns {boolean} - returns false if the drawing is not on a slide or the text is empty.
+	 */
+	ApiDrawing.prototype.AddComment = function(text, author, userId)
+	{
+		const slide = this.GetParentSlide();
+		if (!slide)
+			return false;
+
+		let drawing = this.Drawing;
+		while (drawing.group)
+			drawing = drawing.group;
+
+		return slide.AddComment(private_MM2EMU(drawing.GetPosX() + drawing.GetWidth()), private_MM2EMU(drawing.GetPosY()), text, author, userId);
+	};
+	/**
 	 * Sets the name of the current drawing.
 	 * If another drawing with the same name already exists, that drawing's name will be reset to a default auto-generated name.
 	 * @memberof ApiDrawing
@@ -8136,6 +8200,8 @@
     ApiPresentation.prototype["GetWidth"]                 = ApiPresentation.prototype.GetWidth;
     ApiPresentation.prototype["GetHeight"]                = ApiPresentation.prototype.GetHeight;
     ApiPresentation.prototype["GetAllComments"]           = ApiPresentation.prototype.GetAllComments;
+    ApiPresentation.prototype["Search"] = ApiPresentation.prototype.Search;
+    ApiPresentation.prototype["SearchAndReplace"] = ApiPresentation.prototype.SearchAndReplace;
     ApiPresentation.prototype["GetDocumentInfo"]          = ApiPresentation.prototype.GetDocumentInfo;
     ApiPresentation.prototype["AddMathEquation"]          = ApiPresentation.prototype.AddMathEquation;
     ApiPresentation.prototype["SlidesToJSON"]             = ApiPresentation.prototype.SlidesToJSON;
@@ -8244,6 +8310,8 @@
     ApiSlide.prototype["RemoveAllObjects"]                = ApiSlide.prototype.RemoveAllObjects;
     ApiSlide.prototype["AddObject"]                       = ApiSlide.prototype.AddObject;
     ApiSlide.prototype["AddComment"]                      = ApiSlide.prototype.AddComment;
+    ApiSlide.prototype["Search"] = ApiSlide.prototype.Search;
+    ApiSlide.prototype["SearchAndReplace"] = ApiSlide.prototype.SearchAndReplace;
     ApiSlide.prototype["RemoveObject"]                    = ApiSlide.prototype.RemoveObject;
     ApiSlide.prototype["SetBackground"]                   = ApiSlide.prototype.SetBackground;
     ApiSlide.prototype["GetVisible"]                      = ApiSlide.prototype.GetVisible;
@@ -8339,6 +8407,7 @@
 	ApiDrawing.prototype["GetHeight"]                     = ApiDrawing.prototype.GetHeight;
 	ApiDrawing.prototype["GetName"]                       = ApiDrawing.prototype.GetName;
 	ApiDrawing.prototype["SetName"]                       = ApiDrawing.prototype.SetName;
+    ApiDrawing.prototype["AddComment"] = ApiDrawing.prototype.AddComment;
     ApiDrawing.prototype["GetLockValue"]                  = ApiDrawing.prototype.GetLockValue;
     ApiDrawing.prototype["SetLockValue"]                  = ApiDrawing.prototype.SetLockValue;
     ApiDrawing.prototype["Select"]                        = ApiDrawing.prototype.Select;
@@ -8603,6 +8672,67 @@
 
     function private_GetPresentation(){
         return Asc.editor.WordControl.m_oLogicDocument;
+    }
+
+    function private_CreateCommentData(text, author, userId)
+    {
+		const currentDate = new Date();
+
+		const commentData = new AscCommon.CCommentData();
+		commentData.m_sText = text;
+		commentData.m_sUserName = author || AscCommon.UserInfoParser.getCurrentName();
+		commentData.m_sUserId = userId || Asc.editor.documentUserId;
+		commentData.m_sOOTime = currentDate.getTime().toString();
+		commentData.m_nTimeZoneBias = currentDate.getTimezoneOffset();
+		commentData.m_sTime = (currentDate.getTime() - currentDate.getTimezoneOffset() * 60 * 1000).toString();
+		commentData.m_sGuid = AscCommon.CreateGUID();
+		return commentData;
+    }
+
+    // Leaves the results in the search engine of the presentation
+    function private_FindInSlides(slides, text, isMatchCase)
+    {
+        const props = new AscCommon.CSearchSettings();
+        props.SetText(text);
+        props.SetMatchCase(isMatchCase);
+
+        const engine = Asc.editor.getLogicDocument().SearchEngine;
+        engine.Clear();
+        engine.Set(props);
+        slides.forEach(function(slide)
+        {
+            slide.Search(engine, search_Common);
+        });
+        return engine;
+    }
+
+    function private_SearchInSlides(slides, text, isMatchCase)
+    {
+        if (!text)
+            return [];
+
+        const engine = private_FindInSlides(slides, text, true === isMatchCase);
+        const paragraphs = engine.GetElementsMap();
+        const result = Object.keys(paragraphs).map(function(id)
+        {
+            return Api.private_CreateApiParagraph(paragraphs[id]);
+        });
+        engine.Clear();
+        return result;
+    }
+
+    function private_ReplaceInSlides(slides, properties)
+    {
+        const text = properties["searchString"];
+        if (!text)
+            return false;
+
+        const isMatchCase = false !== properties["matchCase"];
+        if (0 === private_FindInSlides(slides, text, isMatchCase).GetCount())
+            return false;
+
+        const newText = String(properties["replaceString"] || "").replaceAll("\t", "^t").replaceAll("\v", "^l");
+        return Asc.editor.getLogicDocument().ReplaceSearchElement(newText, true, null, false);
     }
 
     function private_EMU2MM(EMU)

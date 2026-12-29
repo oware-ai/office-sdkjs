@@ -236,7 +236,6 @@ const skippedTests = {
 	'common/charts/chartEx-serialize.html'                 : 'loads the cell, slide and word scripts.js on one page: "Identifier has already been declared" SyntaxErrors, never finishes',
 	'common/color-mods/color-mods.html'                    : '257 of 10023 assertions fail (satOff, satMod, lumOff colour results differ)',
 	'pdf/forms/actions.html'                               : 'font init throws in AscFonts.initEmbeddedFonts, then "AscTest.CreatePdfDocument is not a function"',
-	'slide/js-api/js-api.html'                             : 'all tests die with "Cannot read properties of undefined (reading \'GetPresentation\')" (Builder API not loaded)',
 	'visio/api/api-test.html'                              : 'font init throws without common/AllFonts.js before QUnit loads (times out)',
 	'visio/serialize/sax-serialize.html'                   : 'font init throws without common/AllFonts.js, QUnit.start() is never reached (times out)',
 	'word/image-smartart-placeholder/smartartImagePlaceholders.html' : 'loads SmartArt data by XHR, which Chromium blocks on file://, so QUnit never starts (times out)',
