@@ -144,7 +144,8 @@ var c_oSerNumTypes = {
 	LegacyIndent: 35,
 	LegacySpace: 36,
 	lvl_Jc: 37,
-	Nsid: 38
+	Nsid: 38,
+	Tmpl: 39
 };
 var c_oSerOtherTableTypes = {
     ImageMap:0,
@@ -371,6 +372,10 @@ const KeptRunItems = {
 const KeptSectionItems = {
 	14 : AscWord.KeptValues.LenType.Variable, // docGrid
 	15 : AscWord.KeptValues.LenType.Byte      // bidi
+};
+const KeptNumItems = {
+	3  : AscWord.KeptValues.LenType.Byte,     // AbstractNum_Type
+	39 : AscWord.KeptValues.LenType.Long      // Tmpl
 };
 const KeptParaItems = {
 	45 : AscWord.KeptValues.LenType.Variable, // CnfStyle
@@ -2070,7 +2075,7 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
 		var oBinaryOtherTableWriter = new BinaryOtherTableWriter(this.memory, this.Document)
         this.WriteTable(c_oSerTableTypes.Other, oBinaryOtherTableWriter);
 
-		this.WriteGlossary(docParts);
+		this.WriteGlossary(true);
     }
 	this.WriteMainTableEnd = function()
     {
@@ -2081,16 +2086,19 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
         // seek to the end, because GetBase64Memory finishes writing at the current position.
         this.memory.Seek(this.nLastFilePos);
     }
-	this.WriteGlossary = function()
+	this.WriteGlossary = function(isWholeFile)
 	{
 		var t = this;
 		var docParts = [];
 		var glossaryDocument = this.Document.GetGlossaryDocument();
 		if (glossaryDocument) {
+			// The building blocks of the file, used or not
+			if (isWholeFile)
+				docParts = glossaryDocument.GetFileDocParts();
 			for (var placeholderId in this.saveParams.placeholders) {
 				if (this.saveParams.placeholders.hasOwnProperty(placeholderId)) {
 					var docPart = glossaryDocument.GetDocPartByName(placeholderId);
-					if(docPart) {
+					if(docPart && -1 === docParts.indexOf(docPart)) {
 						docParts.push(docPart);
 					}
 				}
@@ -2105,6 +2113,8 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
 						doc.Styles = glossaryDocument.GetStyles();
 						doc.Footnotes = glossaryDocument.GetFootnotes();
 						doc.Endnotes = glossaryDocument.GetEndnotes();
+						if (glossaryDocument.GetFileSettings())
+							doc.Settings = glossaryDocument.GetFileSettings();
 						var oBinaryFileWriter = new AscCommonWord.BinaryFileWriter(doc, undefined, undefined, t.saveParams.isCompatible, t.memory, docParts);
 						oBinaryFileWriter.WriteToMemory(false);
 					}});
@@ -2182,7 +2192,7 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
         this.WriteTable(c_oSerTableTypes.Numbering, new BinaryNumberingTableWriter(this.memory, this.Document, {}, this.copyParams.oUsedNumIdMap, this.saveParams));
         this.WriteTable(c_oSerTableTypes.Style, new BinaryStyleTableWriter(this.memory, this.Document, this.copyParams.oUsedNumIdMap, this.copyParams, this.saveParams));
 
-		this.WriteGlossary(docParts);
+		this.WriteGlossary(false);
 
 		this.WriteMainTableEnd();
 		pptx_content_writer._End();
@@ -5141,6 +5151,7 @@ function BinaryNumberingTableWriter(memory, doc, oNumIdMap, oUsedNumIdMap, saveP
     this.Document = doc;
 	this.oNumIdMap = oNumIdMap;
 	this.oUsedNumIdMap = oUsedNumIdMap;
+	this.saveParams = saveParams;
 	this.oANumIdToBin = {};
     this.bs = new BinaryCommonWriter(this.memory);
     this.bpPrs = new Binary_pPrWriter(this.memory, null != this.oUsedNumIdMap ? this.oUsedNumIdMap : this.oNumIdMap, null, saveParams);
@@ -5275,6 +5286,7 @@ function BinaryNumberingTableWriter(memory, doc, oNumIdMap, oUsedNumIdMap, saveP
 		{
 			this.bs.WriteItem(c_oSerNumTypes.Nsid, function (){oThis.memory.WriteLong(nsid);});
 		}
+		AscWord.KeptValues.WriteItemsWithLength(num.Kept, KeptNumItems, this.memory);
         //Lvl
         if(null != num.Lvl)
             this.bs.WriteItem(c_oSerNumTypes.AbstractNum_Lvls, function(){oThis.WriteLevels(num.Lvl);});
@@ -7527,6 +7539,7 @@ function BinarySettingsTableWriter(memory, doc, saveParams)
 			}
 		}
 		this.bs.WriteItem(c_oSer_SettingsType.Compat, function (){oThis.WriteCompat();});
+		AscWord.KeptValues.WriteItemsWithLength(settings.Kept, {}, this.memory);
     }
 	this.WriteCompat = function()
 	{
@@ -8344,6 +8357,8 @@ function BinaryFileReader(doc, openParams)
 							doc.Endnotes = doc.GlossaryDocument.GetEndnotes();
 							oBinaryFileReader = new AscCommonWord.BinaryFileReader(doc, openParams);
 							oBinaryFileReader.ReadFromStream(this.stream, true);
+							if (!this.oReadResult.bCopyPaste)
+								doc.GlossaryDocument.SetFileSettings(doc.Settings);
 							editor.WordControl.m_oDrawingDocument.m_oLogicDocument = oldDoc;
 							editor.WordControl.m_oLogicDocument = oldDoc;
 						}, this, []);
@@ -11355,7 +11370,7 @@ function Binary_NumberingTableReader(doc, oReadResult, stream)
             //oNewNum.Id = this.stream.GetULongLE();
         } else if (c_oSerNumTypes.Nsid === type) {
 			oNewNum.SetNsid(this.stream.GetLongLE());
-		} else {
+		} else if (!AscWord.KeptValues.ReadItem(oNewNum, KeptNumItems, this.stream, type, length)) {
 			res = c_oSerConstants.ReadUnknown;
 		}
         return res;
@@ -11749,6 +11764,8 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 				return oThis.ReadDocPart(t, l, docPart);
 			});
 			glossary.AddDocPart(docPart);
+			if (!this.oReadResult.bCopyPaste)
+				glossary.AddFileDocPart(docPart);
 		} else
 			res = c_oSerConstants.ReadUnknown;
 		return res;
@@ -16906,7 +16923,7 @@ function Binary_SettingsTableReader(doc, oReadResult, stream)
 		{
 			Settings.setHyphenateCaps(!this.stream.GetBool());
 		}
-        else
+		else if (!AscWord.KeptValues.ReadItem(Settings, {}, this.stream, type, length))
             res = c_oSerConstants.ReadUnknown;
         return res;
     };

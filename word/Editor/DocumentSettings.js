@@ -86,6 +86,9 @@
 		// Raw flag words (w:compat legacy switches) as read from the file: [flags1, flags2, flags3] or null. The bits the
 		// editor does not model are written back unchanged
 		this.CompatFlags                      = null;
+
+		// Settings and descriptions of fonts that the editor doesn't use, see AscWord.KeptValues
+		this.Kept                             = undefined;
 	}
 	DocumentSettings.prototype.getCompatibilityMode = function()
 	{

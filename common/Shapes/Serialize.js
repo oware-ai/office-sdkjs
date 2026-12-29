@@ -5245,6 +5245,7 @@ function BinaryPPTYLoader()
     this.ReadFontCollection = function(fontcolls)
     {
         var s = this.stream;
+        const kept = new AscWord.KeptValues();
 
         var _rec_start = s.cur;
         var _end_rec = _rec_start + s.GetULong() + 4;
@@ -5256,23 +5257,23 @@ function BinaryPPTYLoader()
             {
                 case 0:
                 {
-                    fontcolls.setLatin(this.ReadTextFontTypeface());
+                    fontcolls.setLatin(this.ReadTextFontTypeface(kept, "f0"));
                     break;
                 }
                 case 1:
                 {
-                    fontcolls.setEA(this.ReadTextFontTypeface());
+                    fontcolls.setEA(this.ReadTextFontTypeface(kept, "f1"));
                     break;
                 }
                 case 2:
                 {
-                    fontcolls.setCS(this.ReadTextFontTypeface());
+                    fontcolls.setCS(this.ReadTextFontTypeface(kept, "f2"));
                     break;
                 }
                 case 3:
                 {
-                    var _len = s.GetULong();
-                    s.Skip2(_len);
+                    // fonts for other scripts
+                    kept.Add("fonts", AscWord.KeptValues.ReadBytes(s, s.GetULong()));
                     break;
                 }
                 default:
@@ -5284,6 +5285,9 @@ function BinaryPPTYLoader()
         }
 
         s.Seek2(_end_rec);
+
+        if (kept.GetKeys().length)
+            fontcolls.setKept(kept);
     };
 
     /**

@@ -10100,6 +10100,7 @@
 			this.latin = null;
 			this.ea = null;
 			this.cs = null;
+			this.kept = null; // What the editor doesn't use, see AscWord.KeptValues
 			if (fontScheme) {
 				this.setFontScheme(fontScheme);
 			}
@@ -10110,6 +10111,9 @@
 		};
 		FontCollection.prototype.setFontScheme = function (fontScheme) {
 			this.fontScheme = fontScheme;
+		};
+		FontCollection.prototype.setKept = function (pr) {
+			this.kept = pr;
 		};
 		FontCollection.prototype.setLatin = function (pr) {
 			this.latin = pr;
@@ -10130,11 +10134,15 @@
 			writeString(w, this.latin);
 			writeString(w, this.ea);
 			writeString(w, this.cs);
+			w.WriteBool(!!this.kept);
+			if (this.kept)
+				this.kept.Write_ToBinary(w);
 		};
 		FontCollection.prototype.Read_FromBinary = function (r) {
 			this.latin = readString(r);
 			this.ea = readString(r);
 			this.cs = readString(r);
+			this.kept = r.GetBool() ? AscWord.KeptValues.FromBinary(r) : null;
 
 			if (this.fontScheme) {
 				this.fontScheme.checkFromFontCollection(this.latin, this, FONT_REGION_LT);
@@ -10185,6 +10193,10 @@
 			oCopy.minorFont.setLatin(this.minorFont.latin);
 			oCopy.minorFont.setEA(this.minorFont.ea);
 			oCopy.minorFont.setCS(this.minorFont.cs);
+
+			oCopy.setName(this.name);
+			oCopy.majorFont.setKept(this.majorFont.kept);
+			oCopy.minorFont.setKept(this.minorFont.kept);
 			return oCopy;
 		};
 		FontScheme.prototype.Refresh_RecalcData = function () {

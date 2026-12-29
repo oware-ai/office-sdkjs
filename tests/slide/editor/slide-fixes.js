@@ -536,6 +536,33 @@ $(function ()
 		assert.deepEqual(copy.fill.path.getCircle(10, 10, 40, 50), {x : 10, y : 10, r : 50}, "From the corner to the opposite corner");
 	});
 
+	QUnit.test("Fonts of a theme for other scripts", function (assert)
+	{
+		const scheme = new AscFormat.FontScheme();
+		scheme.setName("Office");
+		scheme.majorFont.setLatin("Calibri");
+		scheme.majorFont.setEA("");
+		scheme.majorFont.setCS("");
+		const kept = new AscWord.KeptValues();
+		kept.Add("f0", "Calibri\n\n020F0302020204030204\n");
+		kept.Add("fonts", AscCommon.Base64.encode(new Uint8Array([1, 2, 3])));
+		scheme.majorFont.setKept(kept);
+
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.StartRecord(0);
+		writer.WriteFontCollection(scheme.majorFont);
+		writer.EndRecord();
+		const loader = new AscCommon.BinaryPPTYLoader();
+		loader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+		loader.stream.GetUChar();
+		const result = new AscFormat.FontScheme();
+		loader.ReadFontCollection(result.majorFont);
+		assert.strictEqual(result.majorFont.latin, "Calibri", "Latin font");
+		assert.ok(kept.IsEqual(result.majorFont.kept), "Fonts and descriptions come back");
+		assert.ok(kept.IsEqual(scheme.createDuplicate().majorFont.kept), "Also in a copy");
+		assert.strictEqual(scheme.createDuplicate().name, "Office", "The copy has the name");
+	});
+
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
 		const master = logicDocument.slideMasters[0];

@@ -1630,9 +1630,21 @@ function CBinaryFileWriter()
     };
     this.WriteFontCollection = function(coll)
     {
-        oThis.WriteRecord1(0, { Name: coll.latin, Index : -1 }, oThis.WriteTextFontTypeface);
-        oThis.WriteRecord1(1, { Name: coll.ea, Index : -1 }, oThis.WriteTextFontTypeface);
-        oThis.WriteRecord1(2, { Name: coll.cs, Index : -1 }, oThis.WriteTextFontTypeface);
+        const kept = coll.kept;
+        [coll.latin, coll.ea, coll.cs].forEach(function(name, id)
+        {
+            oThis.WriteTextFont(id, {Name : name, Index : -1}, kept);
+        });
+
+        if (kept && kept.Get("fonts"))
+        {
+            oThis.StartRecord(3);
+            AscCommon.Base64.decode(kept.Get("fonts")).forEach(function(byte)
+            {
+                oThis.WriteUChar(byte);
+            });
+            oThis.EndRecord();
+        }
     };
     this.WriteFmtScheme = function(fmt)
     {

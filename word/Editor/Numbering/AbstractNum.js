@@ -65,6 +65,7 @@ function CAbstractNum()
 	this.NumStyleLink = undefined;
 	this.StyleLink    = undefined;
 	this.nsid         = undefined;
+	this.Kept         = undefined; // What the editor doesn't use, see AscWord.KeptValues
 	
 	this.Lvl = [];
 	for (var nLvl = 0; nLvl < 9; ++nLvl)
@@ -416,6 +417,8 @@ CAbstractNum.prototype.Write_ToBinary2 = function(Writer)
 	// String          : NumStyleLink
 	// Variable[9 Lvl] : 9 levels
 	// Long            : nsid
+	// Bool            : is there Kept
+	// Variable        : Kept
 
 	Writer.WriteString2(this.Id);
 
@@ -426,6 +429,10 @@ CAbstractNum.prototype.Write_ToBinary2 = function(Writer)
 		this.Lvl[nLvl].WriteToBinary(Writer);
 	
 	Writer.WriteLong(this.nsid ? this.nsid : 0);
+
+	Writer.WriteBool(!!this.Kept);
+	if (this.Kept)
+		this.Kept.Write_ToBinary(Writer);
 };
 CAbstractNum.prototype.Read_FromBinary2 = function(Reader)
 {
@@ -454,6 +461,8 @@ CAbstractNum.prototype.Read_FromBinary2 = function(Reader)
 	this.nsid = Reader.GetLong();
 	if (0 === this.nsid)
 		this.nsid = undefined;
+
+	this.Kept = Reader.GetBool() ? AscWord.KeptValues.FromBinary(Reader) : undefined;
 	
 	// If we created a numbering with an nsid that was already taken, then we then change it to a free one
 	// Here, on adding, this nsid must already be taken as well

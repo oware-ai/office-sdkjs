@@ -67,6 +67,10 @@ function CGlossaryDocument(oLogicDocument)
 
 	this.DocParts = {};
 
+	// What was in the file: all its building blocks are saved again, also those that nothing refers to
+	this.FileDocParts = [];
+	this.FileSettings = null;
+
 	// It must be initialized right away, to avoid problems with co-editing
 	this.DefaultPlaceholder = {
 		Text           : this.private_CreateDefaultPlaceholder(c_oAscDefaultPlaceholderName.Text, AscCommon.translateManager.getValue("Your text here")),
@@ -162,6 +166,34 @@ CGlossaryDocument.prototype.AddDocPart = function(oDocPart)
 {
 	this.DocParts[oDocPart.GetId()] = oDocPart;
 	this.LogicDocument.GetHistory().Add(new CChangesGlossaryAddDocPart(this, oDocPart.GetId()));
+};
+/**
+ * @param {CDocPart} docPart
+ */
+CGlossaryDocument.prototype.AddFileDocPart = function(docPart)
+{
+	this.FileDocParts.push(docPart);
+};
+/**
+ * @returns {CDocPart[]}
+ */
+CGlossaryDocument.prototype.GetFileDocParts = function()
+{
+	return this.FileDocParts.filter(docPart => docPart === this.DocParts[docPart.GetId()]);
+};
+/**
+ * @param {AscWord.DocumentSettings} settings
+ */
+CGlossaryDocument.prototype.SetFileSettings = function(settings)
+{
+	this.FileSettings = settings;
+};
+/**
+ * @returns {?AscWord.DocumentSettings}
+ */
+CGlossaryDocument.prototype.GetFileSettings = function()
+{
+	return this.FileSettings;
 };
 /**
  * Look for a content by name

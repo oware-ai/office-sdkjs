@@ -230,4 +230,60 @@ $(function ()
 		AscCommon.History.Undo();
 		assert.strictEqual(Find().Pr.Kept.Get("type"), 1, "Back after undo");
 	});
+
+	QUnit.test("Lists", function (assert)
+	{
+		const style = AddStyle("My list", "MyList");
+		const num = logicDocument.GetNumbering().CreateNum();
+		const abstractNum = logicDocument.GetNumbering().GetAbstractNum(num.GetAbstractNumId());
+		abstractNum.SetLvlPStyle(0, style.GetId());
+		abstractNum.Kept = new AscWord.KeptValues();
+		abstractNum.Kept.Add("w3", 2);
+		abstractNum.Kept.Add("w39", 0x7310EC42);
+		logicDocument.GetElement(0).SetNumPr(num.GetId(), 0);
+		const data = Save();
+		logicDocument.Numbering = new AscWord.CNumbering();
+		Open(data);
+
+		const numPr  = logicDocument.GetElement(0).GetNumPr();
+		const result = logicDocument.GetNumbering().GetAbstractNum(logicDocument.GetNumbering().GetNum(numPr.NumId).GetAbstractNumId());
+		assert.strictEqual(result.GetLvl(0).GetPStyle(), GetStyle("My list").GetId(), "A level finds its style by the id of the file");
+		assert.strictEqual(result.Kept.Get("w3"), 2, "Kind of list");
+		assert.strictEqual(result.Kept.Get("w39"), 0x7310EC42, "Template");
+	});
+
+	QUnit.test("Settings", function (assert)
+	{
+		const xml = '<w:kept><w:content><w:settings><w:updateFields w:val="true"/></w:settings></w:content></w:kept>';
+		logicDocument.Settings.Kept = new AscWord.KeptValues();
+		logicDocument.Settings.Kept.Add("xw:content", xml);
+		const data = Save();
+		logicDocument.Settings.Kept = undefined;
+		Open(data);
+		assert.strictEqual(logicDocument.Settings.Kept.Get("xw:content"), xml, "They come back");
+		logicDocument.Settings.Kept = undefined;
+	});
+
+	QUnit.test("Building blocks", function (assert)
+	{
+		const glossary = logicDocument.GetGlossaryDocument();
+		const docPart  = glossary.CreateDocPart("My block");
+		docPart.SetDocPartCategory("General", 1);
+		const run = new AscWord.CRun();
+		run.AddText("Text of the block");
+		docPart.GetFirstParagraph().AddToContent(0, run);
+		glossary.AddFileDocPart(docPart);
+		const settings = new AscWord.DocumentSettings(null);
+		settings.ListSeparator = ";";
+		glossary.SetFileSettings(settings);
+		const data = Save();
+
+		logicDocument.GlossaryDocument = new CGlossaryDocument(logicDocument);
+		Open(data);
+		const result = logicDocument.GetGlossaryDocument();
+		assert.strictEqual(result.GetFileDocParts().length, 1, "Nothing refers to it, but it is saved. The default ones are not");
+		assert.strictEqual(result.GetFileDocParts()[0].GetDocPartName(), "My block", "Name");
+		assert.strictEqual(result.GetFileDocParts()[0].GetText().trim(), "Text of the block", "Content");
+		assert.strictEqual(result.GetFileSettings().ListSeparator, ";", "Its settings");
+	});
 });
