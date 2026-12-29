@@ -7633,6 +7633,16 @@
 	};
 
 	/**
+	 * Returns the names of the cell styles: the built-in ones and those of the active workbook.
+	 * @memberof Api
+	 * @typeofeditors ["CSE"]
+	 * @returns {string[]}
+	 */
+	Api.GetCellStyles = function () {
+		return private_GetCellStyleNames(Asc.editor.wbModel);
+	};
+
+	/**
 	 * Recalculates all formulas in the active workbook.
 	 * @memberof Api
 	 * @typeofeditors ["CSE"]
@@ -8674,7 +8684,7 @@
 			r1 = Math.min(Range1.bbox.r1, Range2.bbox.r1);
 			c1 = Math.min(Range1.bbox.c1, Range2.bbox.c1);
 			r2 = Math.max(Range1.bbox.r2, Range2.bbox.r2);
-			c2 = Math.max(Range1.bbox.c1, Range2.bbox.c2);
+			c2 = Math.max(Range1.bbox.c2, Range2.bbox.c2);
 		} else {
 			r1 = Range1.bbox.r1;
 			c1 = Range1.bbox.c1;
@@ -9110,6 +9120,168 @@
 		}
 
 		return null;
+	};
+
+	/**
+	 * The pages a header or footer is for: all pages without an own one, the first page or the even pages.
+	 * @typedef {("default" | "first" | "even")} HeaderFooterPages
+	 */
+
+	/**
+	 * Sets the header of the printed pages. The texts can contain the codes of the file format, for example &P (page number),
+	 * &N (number of pages), &D (date), &F (file name), &A (sheet name) and &B (bold); && is a plain ampersand.
+	 * A header for the first or the even pages also switches on that they differ.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {string} [sLeft=""] - The left part.
+	 * @param {string} [sCenter=""] - The middle part.
+	 * @param {string} [sRight=""] - The right part.
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {boolean} - returns false if the pages are not valid. Without any text the header is removed.
+	 */
+	ApiWorksheet.prototype.SetHeader = function (sLeft, sCenter, sRight, sPages) {
+		return private_SetHeaderFooter(this.worksheet, true, [sLeft, sCenter, sRight], sPages);
+	};
+	/**
+	 * Returns the left, middle and right part of the header of the printed pages.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {string[]}
+	 */
+	ApiWorksheet.prototype.GetHeader = function (sPages) {
+		return private_GetHeaderFooter(this.worksheet, true, sPages);
+	};
+	/**
+	 * Sets the footer of the printed pages, see {@link ApiWorksheet#SetHeader}.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {string} [sLeft=""] - The left part.
+	 * @param {string} [sCenter=""] - The middle part.
+	 * @param {string} [sRight=""] - The right part.
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {boolean} - returns false if the pages are not valid. Without any text the footer is removed.
+	 */
+	ApiWorksheet.prototype.SetFooter = function (sLeft, sCenter, sRight, sPages) {
+		return private_SetHeaderFooter(this.worksheet, false, [sLeft, sCenter, sRight], sPages);
+	};
+	/**
+	 * Returns the left, middle and right part of the footer of the printed pages.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {string[]}
+	 */
+	ApiWorksheet.prototype.GetFooter = function (sPages) {
+		return private_GetHeaderFooter(this.worksheet, false, sPages);
+	};
+
+	/**
+	 * Sets the cells that are printed.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {?string} sRange - One or more ranges of this sheet, for example "A1:F40" or "A1:F40,H1:K40".
+	 * null or an empty string removes the print area, so the whole sheet is printed.
+	 * @returns {boolean} - returns false if a range is not valid.
+	 */
+	ApiWorksheet.prototype.SetPrintArea = function (sRange) {
+		let worksheet = this.worksheet;
+		let workbook  = worksheet.workbook;
+		let current   = private_GetPrintArea(worksheet);
+		if (!sRange) {
+			current && workbook.delDefinesNames(current.getAscCDefName());
+			return true;
+		}
+
+		let ranges = sRange.split(",").map(function (address) {
+			let range = worksheet.getRange2(address.trim());
+			return range && range.bbox;
+		});
+		if (!ranges.every(Boolean)) {
+			return false;
+		}
+
+		let ref = null;
+		AscCommonExcel.executeInR1C1Mode(false, function () {
+			ref = ranges.map(function (bbox) {
+				return AscCommon.parserHelp.get3DRef(worksheet.getName(), bbox.getAbsName());
+			}).join(",");
+		});
+		workbook.editDefinesNames(current ? current.getAscCDefName() : null,
+			new Asc.asc_CDefName("Print_Area", ref, worksheet.getIndex(), null, null, null, true));
+		return true;
+	};
+	/**
+	 * Returns the cells that are printed.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @returns {string} - The ranges with the sheet name, for example "Sheet1!$A$1:$F$40", or an empty string if the whole sheet is printed.
+	 */
+	ApiWorksheet.prototype.GetPrintArea = function () {
+		let printArea = private_GetPrintArea(this.worksheet);
+		return printArea ? printArea.getAscCDefName().asc_getRef() : "";
+	};
+
+	/**
+	 * What users may still do on a protected sheet. Everything that is not named stays forbidden, except for selecting cells.
+	 * @typedef {Object} SheetProtectionOptions
+	 * @property {boolean} [FormatCells=false]
+	 * @property {boolean} [FormatColumns=false]
+	 * @property {boolean} [FormatRows=false]
+	 * @property {boolean} [InsertColumns=false]
+	 * @property {boolean} [InsertRows=false]
+	 * @property {boolean} [InsertHyperlinks=false]
+	 * @property {boolean} [DeleteColumns=false]
+	 * @property {boolean} [DeleteRows=false]
+	 * @property {boolean} [Sort=false]
+	 * @property {boolean} [AutoFilter=false]
+	 * @property {boolean} [PivotTables=false]
+	 * @property {boolean} [SelectLockedCells=true]
+	 * @property {boolean} [SelectUnlockedCells=true]
+	 */
+
+	/**
+	 * Protects the sheet without a password: locked cells can't be changed any more.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {SheetProtectionOptions} [oAllowed] - What is still allowed.
+	 * @returns {boolean} - returns false if the sheet is protected already.
+	 */
+	ApiWorksheet.prototype.Protect = function (oAllowed) {
+		if (this.IsProtected()) {
+			return false;
+		}
+		let protection = new Asc.CSheetProtection();
+		protection.setDefaultInterface();
+		protection.setSheet(true);
+		private_AllowOnProtectedSheet(protection, oAllowed || {});
+		return private_SetSheetProtection(this.worksheet, protection);
+	};
+	/**
+	 * Removes the protection of the sheet.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean} - returns false if the protection has a password: it can only be removed in the editor.
+	 */
+	ApiWorksheet.prototype.Unprotect = function () {
+		if (!this.IsProtected()) {
+			return true;
+		}
+		if (this.worksheet.sheetProtection.asc_isPassword()) {
+			return false;
+		}
+		let protection = this.worksheet.sheetProtection.clone();
+		protection.setSheet(false);
+		return private_SetSheetProtection(this.worksheet, protection);
+	};
+	/**
+	 * Checks if the sheet is protected.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean}
+	 */
+	ApiWorksheet.prototype.IsProtected = function () {
+		return !!this.worksheet.getSheetProtection();
 	};
 
 	/**
@@ -10853,6 +11025,82 @@
 			return this.SetReadingOrder(direction);
 		}
 	});
+
+	/**
+	 * Sets the cell style, for example "Heading 1", "Good" or a style of the workbook, see {@link Api#GetCellStyles}.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @param {string} sStyle - The name of the style.
+	 * @returns {boolean} - returns false if there is no such style or the cells are protected.
+	 */
+	ApiRange.prototype.SetStyle = function (sStyle) {
+		if (!this._checkProtection(Asc.c_oAscSheetProtectType.formatCells)) {
+			return false;
+		}
+		if (-1 === private_GetCellStyleNames(this.range.worksheet.workbook).indexOf(sStyle)) {
+			return false;
+		}
+		private_ForEachArea(this, function (range) {
+			range.setCellStyle(sStyle);
+		});
+		return true;
+	};
+	/**
+	 * Returns the name of the cell style of the first cell.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {string}
+	 */
+	ApiRange.prototype.GetStyle = function () {
+		return this.range.getStyleName();
+	};
+	Object.defineProperty(ApiRange.prototype, "Style", {
+		get: function () {
+			return this.GetStyle();
+		},
+		set: function (sStyle) {
+			this.SetStyle(sStyle);
+		}
+	});
+
+	/**
+	 * Groups the rows or columns of the range one level deeper, so they can be collapsed. The range must span entire rows or columns.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean} - returns false for other ranges and for protected sheets.
+	 */
+	ApiRange.prototype.Group = function () {
+		return private_GroupRange(this, false);
+	};
+	/**
+	 * Takes the rows or columns of the range out of their innermost group. The range must span entire rows or columns.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean} - returns false for other ranges and for protected sheets.
+	 */
+	ApiRange.prototype.Ungroup = function () {
+		return private_GroupRange(this, true);
+	};
+	/**
+	 * Returns in how many groups the first row or column of the range lies. The range must span entire rows or columns.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {number} - from 0 to 7
+	 */
+	ApiRange.prototype.GetOutlineLevel = function () {
+		let worksheet = this.range.worksheet;
+		let bbox      = this.range.bbox;
+		let level     = 0;
+		if (Asc.c_oAscSelectionType.RangeCol === bbox.getType()) {
+			let col = worksheet._getColNoEmptyWithAll(bbox.c1);
+			level = col && col.getOutlineLevel();
+		} else if (Asc.c_oAscSelectionType.RangeRow === bbox.getType()) {
+			worksheet._getRowNoEmptyWithAll(bbox.r1, function (row) {
+				level = row && row.getOutlineLevel();
+			});
+		}
+		return level || 0;
+	};
 
 	/**
 	 * Sets the bold property to the text characters in the current cell or cell range.
@@ -30459,6 +30707,7 @@
 	Api["GetRange"] = Api.GetRange;
 
 	Api["RecalculateAllFormulas"] = Api.RecalculateAllFormulas;
+	Api["GetCellStyles"] = Api.GetCellStyles;
 	Api["AddComment"]  = Api.AddComment;
 	Api["GetComments"] = Api.GetComments;
 	Api["GetAllComments"] = Api.GetAllComments;
@@ -30530,6 +30779,15 @@
 	ApiWorksheet.prototype["GetPageOrientation"] = ApiWorksheet.prototype.GetPageOrientation;
 	ApiWorksheet.prototype["GetPrintHeadings"] = ApiWorksheet.prototype.GetPrintHeadings;
 	ApiWorksheet.prototype["SetPrintHeadings"] = ApiWorksheet.prototype.SetPrintHeadings;
+	ApiWorksheet.prototype["SetHeader"] = ApiWorksheet.prototype.SetHeader;
+	ApiWorksheet.prototype["GetHeader"] = ApiWorksheet.prototype.GetHeader;
+	ApiWorksheet.prototype["SetFooter"] = ApiWorksheet.prototype.SetFooter;
+	ApiWorksheet.prototype["GetFooter"] = ApiWorksheet.prototype.GetFooter;
+	ApiWorksheet.prototype["SetPrintArea"] = ApiWorksheet.prototype.SetPrintArea;
+	ApiWorksheet.prototype["GetPrintArea"] = ApiWorksheet.prototype.GetPrintArea;
+	ApiWorksheet.prototype["Protect"] = ApiWorksheet.prototype.Protect;
+	ApiWorksheet.prototype["Unprotect"] = ApiWorksheet.prototype.Unprotect;
+	ApiWorksheet.prototype["IsProtected"] = ApiWorksheet.prototype.IsProtected;
 	ApiWorksheet.prototype["GetPrintGridlines"] = ApiWorksheet.prototype.GetPrintGridlines;
 	ApiWorksheet.prototype["SetPrintGridlines"] = ApiWorksheet.prototype.SetPrintGridlines;
 	ApiWorksheet.prototype["GetDefNames"] = ApiWorksheet.prototype.GetDefNames;
@@ -30716,6 +30974,11 @@
 	ApiRange.prototype["SetAlignHorizontal"] = ApiRange.prototype.SetAlignHorizontal;
 	ApiRange.prototype["SetReadingOrder"] = ApiRange.prototype.SetReadingOrder;
 	ApiRange.prototype["SetBold"] = ApiRange.prototype.SetBold;
+	ApiRange.prototype["SetStyle"] = ApiRange.prototype.SetStyle;
+	ApiRange.prototype["GetStyle"] = ApiRange.prototype.GetStyle;
+	ApiRange.prototype["Group"] = ApiRange.prototype.Group;
+	ApiRange.prototype["Ungroup"] = ApiRange.prototype.Ungroup;
+	ApiRange.prototype["GetOutlineLevel"] = ApiRange.prototype.GetOutlineLevel;
 	ApiRange.prototype["SetItalic"] = ApiRange.prototype.SetItalic;
 	ApiRange.prototype["SetUnderline"] = ApiRange.prototype.SetUnderline;
 	ApiRange.prototype["SetStrikeout"] = ApiRange.prototype.SetStrikeout;
@@ -31909,6 +32172,133 @@
 		let defName = new Asc.asc_CDefName(name, ref, sheetInd, undefined, hidden, undefined, undefined, true);
 		wb.oApi.asc_setDefinedNames(defName);
 
+		return true;
+	}
+
+	function private_GetCellStyleNames(workbook) {
+		let names = [];
+		workbook.CellStyles.DefaultStyles.concat(workbook.CellStyles.CustomStyles).forEach(function (style) {
+			if (!style.Hidden && -1 === names.indexOf(style.Name)) {
+				names.push(style.Name);
+			}
+		});
+		return names;
+	}
+
+	/**
+	 * Calls the function for every area of the range: "A1:B2,D4" has two
+	 */
+	function private_ForEachArea(apiRange, callback) {
+		(apiRange.areas || [apiRange.range]).forEach(callback);
+	}
+
+	function private_GroupRange(apiRange, isUngroup) {
+		let range     = apiRange.range;
+		let worksheet = range.worksheet;
+		let bbox      = range.bbox;
+		let isCol     = Asc.c_oAscSelectionType.RangeCol === bbox.getType();
+		if ((!isCol && Asc.c_oAscSelectionType.RangeRow !== bbox.getType()) || worksheet.getSheetProtection()) {
+			return false;
+		}
+		if (isCol) {
+			worksheet.setGroupCol(isUngroup, bbox.c1, bbox.c2);
+		} else {
+			worksheet.setGroupRow(isUngroup, bbox.r1, bbox.r2);
+		}
+		let view = private_GetExistingView(worksheet);
+		view && view._updateGroups(isCol);
+		return true;
+	}
+
+	/**
+	 * The view of the sheet if it was shown before
+	 */
+	function private_GetExistingView(worksheet) {
+		let workbookView = worksheet.workbook.oApi.wb;
+		return workbookView ? workbookView.getWorksheet(worksheet.getIndex(), true) : null;
+	}
+
+	function private_GetPrintArea(worksheet) {
+		let printArea = worksheet.workbook.getDefinesNames("Print_Area", worksheet.getId());
+		return printArea && printArea.sheetId === worksheet.getId() ? printArea : null;
+	}
+
+	function private_GetHeaderFooterType(isHeader, pages) {
+		let types = Asc.c_oAscPageHFType;
+		switch (pages) {
+			case undefined:
+			case "default":
+				return isHeader ? types.oddHeader : types.oddFooter;
+			case "first":
+				return isHeader ? types.firstHeader : types.firstFooter;
+			case "even":
+				return isHeader ? types.evenHeader : types.evenFooter;
+		}
+		return null;
+	}
+
+	function private_SetHeaderFooter(worksheet, isHeader, parts, pages) {
+		let type = private_GetHeaderFooterType(isHeader, pages);
+		if (null === type) {
+			return false;
+		}
+		let text = "";
+		["&L", "&C", "&R"].forEach(function (code, index) {
+			if (parts[index]) {
+				text += code + parts[index];
+			}
+		});
+		if (text && "first" === pages) {
+			worksheet.headerFooter.setDifferentFirst(true);
+		} else if (text && "even" === pages) {
+			worksheet.headerFooter.setDifferentOddEven(true);
+		}
+		worksheet.headerFooter.setHeaderFooterData(text || null, type);
+		return true;
+	}
+
+	/**
+	 * Splits the text of a header or footer into its parts. A text before the first code is in the middle.
+	 */
+	function private_GetHeaderFooter(worksheet, isHeader, pages) {
+		let types = Asc.c_oAscPageHFType;
+		let data  = worksheet.headerFooter;
+		let items = {};
+		items[types.oddHeader]   = data.getOddHeader();
+		items[types.oddFooter]   = data.getOddFooter();
+		items[types.firstHeader] = data.getFirstHeader();
+		items[types.firstFooter] = data.getFirstFooter();
+		items[types.evenHeader]  = data.getEvenHeader();
+		items[types.evenFooter]  = data.getEvenFooter();
+
+		let item  = items[private_GetHeaderFooterType(isHeader, pages)];
+		let parts = {L: "", C: "", R: ""};
+		let part  = "C";
+		// "&&" is an ampersand and "&"..." a font, so they are no beginning of a part
+		((item && item.getStr()) || "").replace(/&&|&"[^"]*"|&([LCR])|[^&]+|&/gi, function (token, code) {
+			if (code) {
+				part = code.toUpperCase();
+			} else {
+				parts[part] += token;
+			}
+		});
+		return [parts.L, parts.C, parts.R];
+	}
+
+	function private_AllowOnProtectedSheet(protection, allowed) {
+		// In the file format true means that something is forbidden
+		["FormatCells", "FormatColumns", "FormatRows", "InsertColumns", "InsertRows", "InsertHyperlinks", "DeleteColumns", "DeleteRows",
+			"Sort", "AutoFilter", "PivotTables"].forEach(function (name) {
+			protection["asc_set" + name](true !== allowed[name]);
+		});
+		protection.setSelectLockedCells(false === allowed["SelectLockedCells"]);
+		protection.setSelectUnlockedCells(false === allowed["SelectUnlockedCells"]);
+	}
+
+	function private_SetSheetProtection(worksheet, protection) {
+		worksheet.setProtectedSheet(protection, true);
+		let view = private_GetExistingView(worksheet);
+		view && view.updateAfterChangeSheetProtection();
 		return true;
 	}
 
