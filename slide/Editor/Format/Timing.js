@@ -442,7 +442,39 @@
 				arrHash.push(1, oTargetEl.charRg.st, oTargetEl.charRg.end);
 			}
 		}
+		const oTargetPart = this.getTargetGraphicPart();
+		if (oTargetPart) {
+			arrHash.push(2, oTargetPart.dgmId, oTargetPart.dgmBuildStep);
+		}
 		return arrHash.join(';');
+	};
+	/**
+	 * The part of a graphic (a shape of a SmartArt) that is animated instead of the whole graphic
+	 * @returns {?CGraphicEl}
+	 */
+	CTimeNodeBase.prototype.getTargetGraphicPart = function () {
+		const oTgtEl = this.cBhvr ? this.cBhvr.tgtEl : this.tgtEl;
+		const oGraphicEl = oTgtEl && oTgtEl.spTgt && oTgtEl.spTgt.graphicEl;
+		return oGraphicEl && oGraphicEl.dgmId ? oGraphicEl : null;
+	};
+	/**
+	 * What this effect animates: the drawing, or parts of it if they are drawn one by one
+	 */
+	CTimeNodeBase.prototype.getObjectsWithoutText = function (oDrawer, oDrawing, arrDrawings) {
+		if (!oDrawer.hasAnimatedParts(oDrawing.GetId())) {
+			return arrDrawings;
+		}
+		const oPart = this.getTargetGraphicPart();
+		let arrObjects;
+		if (!oPart) {
+			arrObjects = [oDrawing].concat(oDrawing.getAnimationParts());
+		} else if (oPart.dgmBuildStep === DGM_BUILD_STEP_BG) {
+			arrObjects = [oDrawing];
+		} else {
+			arrObjects = oDrawing.getAnimationParts(oPart.dgmId);
+		}
+		// Together, not one after the other
+		return arrObjects.length ? [new AscCommonSlide.CWrapperDrawer(arrObjects)] : [];
 	};
 	CTimeNodeBase.prototype.getDrawingObjects = function (oDrawer) {
 		const sHash = this.getObjectOptionsHash();
@@ -465,8 +497,8 @@
 
 		const oDocStructure = oDrawer.getDrawingTextCache(sId);
 		if (!oDocStructure) {
-			oDrawer.drawingObjectsCache[sHash] = arrDrawingObjects;
-			return arrDrawingObjects;
+			oDrawer.drawingObjectsCache[sHash] = this.getObjectsWithoutText(oDrawer, oDrawing, arrDrawingObjects);
+			return oDrawer.drawingObjectsCache[sHash];
 		}
 		const oTargetTextOptions = this.getTargetTextOptions();
 		const nIterationType = this.getIterationType();
@@ -12472,7 +12504,9 @@
 				this.allAnimationDrawingObjects = {};
 				this.drawingObjectsCache = {};
 				this.skipDrawTextIteration = {};
+				this.animatedParts = {};
 			this.generateParagraphCaches()
+			this.collectAnimatedParts();
         this.collectHiddenObjects();
     }
 	CAnimationDrawer.prototype.clearImageCache = function(sImageSrc) {
@@ -12562,6 +12596,18 @@
         return this.getSandwich(sDrawingId) !== null;
     };
 
+	CAnimationDrawer.prototype.collectAnimatedParts = function() {
+		const oThis = this;
+		this.traverseTimeNodes(function(oTimeNode) {
+			const oDrawing = oTimeNode.getTargetGraphicPart() && oTimeNode.getTargetObject();
+			if (oDrawing && oDrawing.getAnimationParts && oDrawing.getAnimationParts().length) {
+				oThis.animatedParts[oDrawing.GetId()] = true;
+			}
+		});
+	};
+	CAnimationDrawer.prototype.hasAnimatedParts = function(sDrawingId) {
+		return !!this.animatedParts[sDrawingId];
+	};
 	CAnimationDrawer.prototype.getDrawingTextCache = function(sDrawingId) {
 		return this.docStructureByDrawing[sDrawingId];
 	};
@@ -12574,7 +12620,7 @@
 	CAnimationDrawer.prototype.getAllAnimationDrawingObjects = function (oDrawing) {
 		const sId = oDrawing.Get_Id();
 		if (!this.allAnimationDrawingObjects[sId]) {
-			const arrResult = [oDrawing];
+			const arrResult = this.hasAnimatedParts(sId) ? [oDrawing].concat(oDrawing.getAnimationParts()) : [oDrawing];
 			const oDocStructure = this.getDrawingTextCache(sId);
 			if (oDocStructure) {
 				for (let i = 0; i < oDocStructure.m_aContent.length; i++) {
@@ -12598,12 +12644,14 @@
 		const sDrawingId = oDrawing.Get_Id();
 		const oSandwich = this.getSandwich(sDrawingId);
 		const dScale = oGraphics.m_oCoordTransform.sx;
-		const bSkipDrawTxBody = !!this.docStructureByDrawing[sDrawingId];
+		const bHasParts = this.hasAnimatedParts(sDrawingId);
+		const bSkipText = !!this.docStructureByDrawing[sDrawingId];
 		const arrAllDrawingObjects = this.getAllAnimationDrawingObjects(oDrawing);
 		if (oSandwich) {
 			for (let i = 0; i < arrAllDrawingObjects.length; i += 1) {
 				const oAnimationDrawing = arrAllDrawingObjects[i];
 				const sAnimationId = oAnimationDrawing.GetId();
+				const bSkipDrawTxBody = bHasParts ? oAnimationDrawing === oDrawing : bSkipText;
 				const bIsSandwichObject = oSandwich.drawObject(oGraphics, this.texturesCache, bSkipDrawTxBody, this, oAnimationDrawing);
 				if (!bIsSandwichObject && this.isDrawingVisible(sAnimationId, oSandwich)) {
 					this.drawDrawingWithoutAnimation(oGraphics, oAnimationDrawing, dScale, bSkipDrawTxBody);
@@ -12613,6 +12661,7 @@
 			for (let i = 0; i < arrAllDrawingObjects.length; i += 1) {
 				const oAnimationDrawing = arrAllDrawingObjects[i];
 				const sAnimationId = oAnimationDrawing.GetId();
+				const bSkipDrawTxBody = bHasParts ? oAnimationDrawing === oDrawing : bSkipText;
 				if (this.isDrawingVisible(sAnimationId)) {
 					this.drawDrawingWithoutAnimation(oGraphics, oAnimationDrawing, dScale, bSkipDrawTxBody);
 				}
@@ -13278,6 +13327,9 @@
     drawProgress
     drawProgressAllAtOnce
     */
+
+	// Limit/DgmBuild.cpp of the converter: "sp" = 1
+	const DGM_BUILD_STEP_BG = 0;
 
 	const ITERATEDATA_TYPE_ELEMENT = 0;
 	const ITERATEDATA_TYPE_LETTER = 1;

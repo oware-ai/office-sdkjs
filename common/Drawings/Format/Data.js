@@ -9099,6 +9099,26 @@ Because of this, the display is sometimes not correct.
 			oChecker._z();
 			oChecker._e();
 		}
+		/**
+		 * The shapes that are animated one by one
+		 * @param {string} [sModelId] only the shapes of this point
+		 */
+		SmartArt.prototype.getAnimationParts = function (sModelId) {
+			const arrShapes = this.drawing && this.drawing.spTree || [];
+			return sModelId ? arrShapes.filter(function (oShape) {
+				return oShape.modelId === sModelId;
+			}) : arrShapes;
+		};
+		SmartArt.prototype.getAnimTexture = function (scale, bMorph, oAnimParams, bNoContent, oBrushPen) {
+			const arrShapes = this.spTree;
+			if (bNoContent) {
+				// Only the background, the shapes are drawn on their own
+				this.spTree = [];
+			}
+			const oTexture = AscFormat.CGroupShape.prototype.getAnimTexture.call(this, scale, bMorph, oAnimParams, bNoContent, oBrushPen);
+			this.spTree = arrShapes;
+			return oTexture;
+		};
     SmartArt.prototype.getBg = function() {
       var oDataModel = this.getDataModel() && this.getDataModel().getDataModel();
       if(!oDataModel) {
