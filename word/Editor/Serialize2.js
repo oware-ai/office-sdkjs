@@ -6979,9 +6979,10 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 		if (oSdt.Pr) {
 			oThis.bs.WriteItem(c_oSerSdt.Pr, function () { oThis.WriteSdtPr(oSdt.Pr, oSdt); });
 		}
-		// if (oSdt.EndPr) {
-		// 	this.bs.WriteItem(c_oSerSdt.EndPr, function(){oThis.brPrs.Write_rPr(oSdt.EndPr, null, null);});
-		// }
+		const endPr = oSdt.Pr && oSdt.Pr.Kept && oSdt.Pr.Kept.Get("endPr");
+		if (endPr) {
+			this.bs.WriteItem(c_oSerSdt.EndPr, function(){AscWord.KeptValues.WriteBytes(oThis.memory, AscCommon.Base64.decode(endPr));});
+		}
 
 		if (0 === type)
 		{
@@ -13487,13 +13488,13 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 				res = c_oSerConstants.ReadUnknown;
 			}
 		} else if (c_oSerSdt.EndPr === type) {
-			res = c_oSerConstants.ReadUnknown;
-			// if (0 === typeContainer) {
-			// 	oSdt.EndPr = new CTextPr();
-			// 	res = this.brPrr.Read(length, oSdt.EndPr, null);
-			// } else {
-			// 	res = c_oSerConstants.ReadUnknown;
-			// }
+			if (oSdt && !this.oReadResult.bCopyPaste) {
+				const kept = new AscWord.KeptValues();
+				kept.Add("endPr", AscWord.KeptValues.ReadBytes(this.stream, length));
+				oSdt.SetKeptValues(AscWord.KeptValues.Merge(oSdt.Pr.Kept, kept));
+			} else {
+				res = c_oSerConstants.ReadUnknown;
+			}
 		} else if (c_oSerSdt.Content === type) {
 			if (0 === typeContainer) {
 				var oSdtContent = [];

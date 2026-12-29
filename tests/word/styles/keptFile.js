@@ -222,12 +222,14 @@ $(function ()
 
 		let control = AddControl("some text");
 		control.SetContentControlText(true);
-		control.SetKeptValues(CreateKept({"multiLine" : 1, "tabIndex" : 3}));
+		const endPr = AscCommon.Base64.encode(new Uint8Array([0, 1, 1])); // bold
+		control.SetKeptValues(CreateKept({"multiLine" : 1, "tabIndex" : 3, "endPr" : endPr}));
 		assert.true(control.IsPlainTextContent(), "Plain text");
 		assert.true(control.Copy(false).IsPlainTextContent(), "Copy is plain text too");
 		assert.strictEqual(control.Copy(false).Pr.Kept.Get("tabIndex"), 3, "Copy has the kept values");
 		Reopen();
 		assert.true(Find().Pr.Text, "Still a plain text control");
+		assert.strictEqual(Find().Pr.Kept.Get("endPr"), endPr, "Formatting of its end");
 		assert.strictEqual(Find().Pr.Kept.Get("multiLine"), 1, "Multiple lines");
 		assert.strictEqual(Find().Pr.Kept.Get("tabIndex"), 3, "Tab index");
 
