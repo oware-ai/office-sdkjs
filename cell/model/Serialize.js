@@ -2057,7 +2057,12 @@
 			 Print: 54,
 			 ItemLst: 55,
 			 Item: 56,
-			 Shape: 57
+			 Shape: 57,
+			 Cf: 58,
+			 Dde: 59,
+			 UiObject: 60,
+			 LinkedCell: 61,
+			 ListFillRange: 62
 		 };
 
     var g_nNumsMaxId = 164;
@@ -6704,9 +6709,32 @@
 					oThis.memory.WriteString2(oControl.name);
 					}
 					this.WriteControlPr(oControl);
+					this.WriteUnusedControlPr(oControl.getControlPr());
 						this.bs.WriteItem(c_oSerControlTypes.Shape, function() {
 							oThis.bs.WriteItem(c_oSer_DrawingType.pptxDrawing, function(){pptx_content_writer.WriteDrawing(oThis.memory, oControl, null, null, null);});
 						});
+				};
+				// What the editor doesn't use
+				this.WriteUnusedControlPr = function(oControlPr) {
+					const oThis = this;
+					const writeBool = function(type, value) {
+						if (value !== null) {
+							oThis.bs.WriteItem(type, function() {
+								oThis.memory.WriteBool(value);
+							});
+						}
+					};
+					const writeString = function(type, value) {
+						if (value !== null) {
+							oThis.memory.WriteByte(type);
+							oThis.memory.WriteString2(value);
+						}
+					};
+					writeBool(c_oSerControlTypes.Dde, oControlPr.dde);
+					writeBool(c_oSerControlTypes.UiObject, oControlPr.uiObject);
+					writeString(c_oSerControlTypes.Cf, oControlPr.cf);
+					writeString(c_oSerControlTypes.LinkedCell, oControlPr.linkedCell);
+					writeString(c_oSerControlTypes.ListFillRange, oControlPr.listFillRange);
 				};
 				this.WriteControlPr = function(oControl) {
 					const oControlPr = oControl.getControlPr();
@@ -11859,6 +11887,28 @@
 			}
 			return res;
 		}
+		// See WriteUnusedControlPr
+		this.ReadUnusedControlPr = function (type, length, oControlPr) {
+			switch (type) {
+				case c_oSerControlTypes.Dde:
+					oControlPr.dde = this.stream.GetBool();
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.UiObject:
+					oControlPr.uiObject = this.stream.GetBool();
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.Cf:
+					oControlPr.cf = this.stream.GetString2LE(length);
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.LinkedCell:
+					oControlPr.linkedCell = this.stream.GetString2LE(length);
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.ListFillRange:
+					oControlPr.listFillRange = this.stream.GetString2LE(length);
+					return c_oSerConstants.ReadOk;
+				default:
+					return c_oSerConstants.ReadUnknown;
+			}
+		};
 		this.ReadControl = function (type, length, oControl, oPr) {
 			let res = c_oSerConstants.ReadOk;
 			switch (type) {
@@ -12056,7 +12106,7 @@
 					break;
 				}
 				default: {
-					res = c_oSerConstants.ReadUnknown;
+					res = this.ReadUnusedControlPr(type, length, oControl.controlPr);
 					break;
 				}
 			}

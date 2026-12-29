@@ -856,6 +856,27 @@ $(function () {
 		assert.strictEqual(file.getFormulas()[1], "@Data!There+Local+#N/A+M+#NAME?+TRUE", "New name of the sheet");
 	});
 
+	QUnit.test("Settings of a control that the editor doesn't use", function (assert) {
+		const wb = reopen(function (sourceWb, sourceWs) {
+			const control = new AscFormat.CControl();
+			control.formControlPr.setFcObjectType(AscFormat.CFormControlPr_objectType_checkBox);
+			control.controlPr.setDde(true);
+			control.controlPr.setUiObject(false);
+			control.controlPr.setCf("bitmap");
+			control.controlPr.setLinkedCell("A1");
+			control.controlPr.setListFillRange("B1:B3");
+			control.setSpPr(new AscFormat.CSpPr());
+			control.spPr.setParent(control);
+			control.setWorksheet(sourceWs);
+			const drawing = new AscFormat.DrawingObjects().createDrawingObject(AscCommon.c_oAscCellAnchorType.cellanchorTwoCell);
+			drawing.graphicObject = control;
+			control.drawingBase = drawing;
+			sourceWs.Drawings.push(drawing);
+		});
+		const pr = wb.getWorksheet(0).Drawings[0].graphicObject.controlPr;
+		assert.deepEqual([pr.dde, pr.uiObject, pr.cf, pr.linkedCell, pr.listFillRange, pr.recalcAlways], [true, false, "bitmap", "A1", "B1:B3", null]);
+	});
+
 	QUnit.test("Moving references in text", function (assert) {
 		[
 			["A1+$A1+A$1+$A$1", "C4+$A4+C$1+$A$1"],
