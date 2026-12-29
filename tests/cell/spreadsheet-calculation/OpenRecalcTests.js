@@ -1005,6 +1005,53 @@ $(function () {
 		assert.strictEqual(getRichValue(wb.getWorksheet(1), "A3"), 1, "A copy of the sheet");
 	});
 
+	QUnit.test("Pictures in cells", function (assert) {
+		function addKey(structure, name) {
+			const key = new AscCommonExcel.CRichValueKey();
+			key.n = name;
+			structure.children.push(key);
+		}
+		function addStructure(wb, type, names) {
+			const structure = new AscCommonExcel.CRichValueStructure();
+			structure.t = type;
+			names.forEach(function (name) {
+				addKey(structure, name);
+			});
+			wb.richValueStructures.children.push(structure);
+		}
+		function addRichValue(wb, structure, values) {
+			const richValue = new AscCommonExcel.CRichValue();
+			richValue.s = structure;
+			richValue.arrV = values;
+			wb.richValueData.pData.push(richValue);
+		}
+		const wb = reopen(function (wb) {
+			wb.cellPictures = {file: ["image1.png", "", "image3.png"], web: ["image4.png"]};
+		});
+		assert.deepEqual(wb.cellPictures, {file: ["image1.png", "", "image3.png"], web: ["image4.png"]}, "Names of the files");
+		assert.strictEqual(wb.getCellPicture(1), null, "No metadata");
+
+		wb.richValueStructures = new AscCommonExcel.CRichValueStructures();
+		addStructure(wb, "_localImage", ["CalcOrigin", "_rvRel:LocalImageIdentifier"]);
+		addStructure(wb, "_webimage", ["WebImageIdentifier"]);
+		addStructure(wb, "_error", ["errorType"]);
+		wb.richValueData = new AscCommonExcel.CRichValueData();
+		addRichValue(wb, 0, ["5", "2"]);
+		addRichValue(wb, 1, ["0"]);
+		addRichValue(wb, 2, ["0"]);
+		addRichValue(wb, 0, ["5", "1"]);
+		wb.metadata = {
+			metadataTypes: [{name: "XLDAPR"}, {name: "XLRICHVALUE"}],
+			aFutureMetadata: [{name: "XLRICHVALUE", futureMetadataBlocks: [3, 2, 1, 0].map(function (index) {
+				return {extLst: [{richValueBlock: {i: index}}]};
+			})}],
+			valueMetadata: [{t: 2, v: 3}, {t: 2, v: 2}, {t: 2, v: 1}, {t: 2, v: 0}, {t: 1, v: 0}]
+		};
+		assert.deepEqual([1, 2, 3, 4, 5, 6, null].map(function (index) {
+			return wb.getCellPicture(index);
+		}), ["image3.png", "image4.png", null, null, null, null, null], "The file for a cell");
+	});
+
 	QUnit.test("Formats of conditional formatting rules", function (assert) {
 		function addRule(ws, formula, isBold) {
 			const rule = new AscCommonExcel.CConditionalFormattingRule();

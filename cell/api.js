@@ -4132,6 +4132,14 @@ var editor;
   };
 
 	// End Load document
+	spreadsheet_api.prototype._loadCellPictures = function () {
+		const urls = this.wbModel.getCellPictureUrls();
+		if (0 < urls.length) {
+			this.ImageLoader.LoadImagesWithCallback(urls, function () {
+				this.wb && this.wb.drawWS();
+			});
+		}
+	};
 	spreadsheet_api.prototype._openDocumentEndCallback = function () {
 		// Do not initialize twice
 		if (this.isDocumentLoadComplete || !this.ServerIdWaitComplete || !this.FontLoadWaitComplete) {
@@ -4270,6 +4278,7 @@ var editor;
 		// but relying on external calls is unreliable and there are no calls for VersionHistory and refreshFile
 		this.asc_Resize();
 		this.initBroadcastChannelListeners();
+		this._loadCellPictures();
 
 		// Toggle chart elements (bug #67197)
 		Asc.editor.asc_unregisterCallback('asc_onSelectionChanged', this.toggleChartElementsCallback);

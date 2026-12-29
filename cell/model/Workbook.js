@@ -3353,6 +3353,8 @@
 		// Sheets the editor cannot show (Excel 4.0 macro sheets), as an opaque Uint8Array
 		// that is written back unchanged on save.
 		this.preservedSheets = null;
+		// Names of the pictures in cells: {file: [], web: []}. See getCellPicture
+		this.cellPictures = null;
 		// The same for elements of the workbook that the editor doesn't use (custom views and others)
 		this.keptItems = null;
 
@@ -4478,6 +4480,40 @@
 			aRes.push(new AscFonts.CFont(i));
 		AscFonts.FontPickerByCharacter.extendFonts(aRes);
 		return aRes;
+	};
+	/**
+	 * Name of the picture that is shown in a cell instead of its value
+	 * @param {number} valueMetadata - vm of the cell, 1-based index in the metadata
+	 * @returns {string|null}
+	 */
+	Workbook.prototype.getCellPicture = function(valueMetadata) {
+		const richValue = this.cellPictures && this.getRichValueByMetadata(valueMetadata);
+		const structure = richValue && this.richValueStructures && this.richValueStructures.getValueStructure(richValue.s);
+		if (!structure) {
+			return null;
+		}
+		const isWeb = "_webimage" === structure.t;
+		const option = structure.getOptionByName(isWeb ? "WebImageIdentifier" : "_rvRel:LocalImageIdentifier");
+		return option && (isWeb ? this.cellPictures.web : this.cellPictures.file)[richValue.arrV[option.index]] || null;
+	};
+	Workbook.prototype.getRichValueByMetadata = function(valueMetadata) {
+		const metadata = this.metadata;
+		const block = metadata && metadata.valueMetadata && metadata.valueMetadata[valueMetadata - 1];
+		const type = block && metadata.metadataTypes && metadata.metadataTypes[block.t - 1];
+		if (!type || "XLRICHVALUE" !== type.name || !metadata.aFutureMetadata || !this.richValueData) {
+			return null;
+		}
+		const future = metadata.aFutureMetadata.find(function(elem) {
+			return "XLRICHVALUE" === elem.name;
+		});
+		const futureBlock = future && future.futureMetadataBlocks && future.futureMetadataBlocks[block.v];
+		const ext = futureBlock && futureBlock.extLst && futureBlock.extLst.find(function(elem) {
+			return elem.richValueBlock;
+		});
+		return ext ? this.richValueData.getRichValue(ext.richValueBlock.i) : null;
+	};
+	Workbook.prototype.getCellPictureUrls = function() {
+		return this.cellPictures ? this.cellPictures.file.concat(this.cellPictures.web).filter(Boolean).map(AscCommon.getFullImageSrc2) : [];
 	};
 	Workbook.prototype.getAllImageUrls = function(){
 		var aImageUrls = [];

@@ -361,8 +361,10 @@
         SourceFileType: 100,
         // Euro-Office extension, next to SourceFileType: sheets the editor cannot show (Excel 4.0
         // macro sheets). Opaque here; core writes and parses the payload. The next Euro-Office
-        // record takes 102, here and in core (OOXML/Binary/Sheets/Common/BinReaderWriterDefines.h).
+        // record takes 103, here and in core (OOXML/Binary/Sheets/Common/BinReaderWriterDefines.h).
         PreservedSheets: 101,
+        // Euro-Office extension: files of the pictures in cells. Core doesn't need them on saving
+        CellPictures: 102,
         // Euro-Office extension: elements the editor doesn't use, opaque here (CKeptItems in core). Same in a sheet
         KeptItems: 200
     };
@@ -3906,6 +3908,22 @@
                 oThis.sheetIds[ws.getId()] = index++;
             }, this.oBinaryWorksheetsTableWriter.isCopyPaste);
         };*/
+        this.WriteCellPictures = function()
+        {
+            const oThis = this;
+            const pictures = this.wb.cellPictures;
+            if (!pictures)
+                return;
+            const write = function(type, names) {
+                names.forEach(function(name) {
+                    oThis.bs.WriteItem(type, function() {oThis.memory.WriteString3(name);});
+                });
+            };
+            this.bs.WriteItem(c_oSerWorkbookTypes.CellPictures, function() {
+                write(0, pictures.file);
+                write(1, pictures.web);
+            });
+        };
         this.WriteWorkbookContent = function()
         {
             var oThis = this;
@@ -3983,6 +4001,7 @@
 			}
 			if (!this.isCopyPaste) {
                 this.bs.WriteKeptItems(c_oSerWorkbookTypes.KeptItems, this.wb.keptItems);
+                this.WriteCellPictures();
                 if (this.wb.preservedSheets) {
                     this.bs.WriteItem(c_oSerWorkbookTypes.PreservedSheets, function() {
                         oThis.memory.WriteBuffer(oThis.wb.preservedSheets, 0, oThis.wb.preservedSheets.length);
@@ -9931,9 +9950,21 @@
                 this.InitOpenManager.oReadResult.keptItems = this.stream.GetBufferUint8(length);
             else if (c_oSerWorkbookTypes.PreservedSheets === type)
                 this.InitOpenManager.oReadResult.preservedSheets = this.stream.GetBufferUint8(length);
+            else if (c_oSerWorkbookTypes.CellPictures === type)
+                this.InitOpenManager.oReadResult.cellPictures = this.ReadCellPictures(length);
             else
                 return c_oSerConstants.ReadUnknown;
             return c_oSerConstants.ReadOk;
+        };
+        this.ReadCellPictures = function(length)
+        {
+            const oThis = this;
+            const pictures = {file: [], web: []};
+            this.bcr.Read1(length, function(type, itemLength) {
+                (1 === type ? pictures.web : pictures.file).push(oThis.stream.GetString2LE(itemLength));
+                return c_oSerConstants.ReadOk;
+            });
+            return pictures;
         };
         this.ReadWorkbookContent = function(type, length)
         {
@@ -15459,6 +15490,7 @@
             vbaMacros: null,
             vbaProject: null,
             preservedSheets: null,
+            cellPictures: null,
             keptItems: null,
             macros: null,
             slicerCaches: {},
@@ -15514,6 +15546,7 @@
             wb.oApi.vbaProject = this.oReadResult.vbaProject;
         }
         wb.preservedSheets = this.oReadResult.preservedSheets;
+        wb.cellPictures = this.oReadResult.cellPictures;
         wb.keptItems = this.oReadResult.keptItems;
         this.PostLoadPrepareConditionalFormatting(wb);
 

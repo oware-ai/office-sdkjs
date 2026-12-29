@@ -6534,7 +6534,7 @@ function isAllowPasteLink(pastedWb) {
 		
 		// draw text
 		for (i in drawCells) {
-			this._drawCellText(drawingCtx, cfIterator, i >> 0, row, colStart, colEnd, offsetX, offsetY);
+			this._drawCellPictureOrText(drawingCtx, cfIterator, i >> 0, row, colStart, colEnd, offsetX, offsetY);
 		}
     };
 
@@ -6690,6 +6690,18 @@ function isAllowPasteLink(pastedWb) {
 			}
 		}
 	};
+	// Where the alignment of the cell puts a picture
+	function getPictureOffset(ct, restX, restY) {
+		const isLeft = AscCommon.align_Left === ct.cellHA;
+		const isRight = AscCommon.align_Right === ct.cellHA;
+		const isTop = Asc.c_oAscVAlign.Top === ct.cellVA;
+		const isCenter = Asc.c_oAscVAlign.Center === ct.cellVA;
+		return {
+			x: isLeft ? 0 : (isRight ? restX : restX / 2),
+			y: isTop ? 0 : (isCenter ? restY / 2 : restY)
+		};
+	}
+
 	WorksheetView.prototype._drawCellCFIconSet = function (ctx, graphics, oRule, cellValue, fontSize, align, row, x, top, width, height) {
 		var oRuleElement = oRule.asc_getColorScaleOrDataBarOrIconSetRule();
 		var values = this.model._getValuesForConditionalFormatting(oRule.ranges, true);
@@ -6716,27 +6728,28 @@ function isAllowPasteLink(pastedWb) {
 		rect._y *= dScale;
 		rect._width *= dScale;
 		rect._height *= dScale;
+		const size = iconSize * dScale * this.getZoom();
+		this._drawImageInCell(ctx, graphics, img, rect._x, rect._y, size, size);
+	};
+	/**
+	 * The position and the size are in millimeters
+	 */
+	WorksheetView.prototype._drawImageInCell = function (ctx, graphics, img, x, y, width, height) {
 		AscFormat.ExecuteNoHistory(
-			function (img, rect, imgSize) {
+			function () {
 				var geometry = new AscFormat.CreateGeometry("rect");
-				geometry.Recalculate(imgSize, imgSize, true);
+				geometry.Recalculate(width, height, true);
 
-                if (ctx instanceof AscCommonExcel.CPdfPrinter) {
-                    graphics.SaveGrState();
-                    var _baseTransform;
-                    if (!ctx.Transform) {
-                        _baseTransform = new AscCommon.CMatrix();
-                    } else {
-                        _baseTransform = ctx.Transform;
-                    }
-                    graphics.SetBaseTransform(_baseTransform);
-                }
+				if (ctx instanceof AscCommonExcel.CPdfPrinter) {
+					graphics.SaveGrState();
+					graphics.SetBaseTransform(ctx.Transform || new AscCommon.CMatrix());
+				}
 				var oUniFill = new AscFormat.builder_CreateBlipFill(img, "stretch");
 
 				graphics.SaveGrState();
 				var oMatrix = new AscCommon.CMatrix();
-				oMatrix.tx = rect._x;
-				oMatrix.ty = rect._y;
+				oMatrix.tx = x;
+				oMatrix.ty = y;
 
 				graphics.transform3(oMatrix);
 				var shapeDrawer = new AscCommon.CShapeDrawer();
@@ -6745,13 +6758,60 @@ function isAllowPasteLink(pastedWb) {
 				shapeDrawer.fromShape2(new AscFormat.CColorObj(null, oUniFill, geometry), graphics, geometry);
 				shapeDrawer.draw(geometry);
 				graphics.RestoreGrState();
-                if (ctx instanceof AscCommonExcel.CPdfPrinter) {
-                    graphics.SetBaseTransform(null);
-                    graphics.RestoreGrState();
-                }
-
-			}, this, [img, rect, iconSize * dScale * this.getZoom()]
+				if (ctx instanceof AscCommonExcel.CPdfPrinter) {
+					graphics.SetBaseTransform(null);
+					graphics.RestoreGrState();
+				}
+			}, this, []
 		);
+	};
+	WorksheetView.prototype._drawCellPictureOrText = function (drawingCtx, cfIterator, col, row, colStart, colEnd, offsetX, offsetY) {
+		if (!this._drawCellPicture(drawingCtx, col, row, offsetX, offsetY)) {
+			this._drawCellText(drawingCtx, cfIterator, col, row, colStart, colEnd, offsetX, offsetY);
+		}
+	};
+	/**
+	 * A picture that was placed in the cell. As large as the cell allows, with its own proportions
+	 * @returns {boolean} false if the cell has no picture, or it isn't loaded
+	 */
+	WorksheetView.prototype._drawCellPicture = function (drawingCtx, col, row, offsetX, offsetY) {
+		const workbook = this.model.workbook;
+		if (!workbook.cellPictures) {
+			return false;
+		}
+		let name = null;
+		this.model._getCellNoEmpty(row, col, function (cell) {
+			name = cell && workbook.getCellPicture(cell.getRichValue());
+		});
+		const ct = name && this._getCellTextCache(col, row);
+		const size = ct && AscCommon.getSourceImageSize(AscCommon.getFullImageSrc2(name));
+		if (!size || !size.width || !size.height) {
+			return false;
+		}
+
+		const range = ct.flags.isMerged() ? ct.flags.merged : new Asc.Range(col, row, col, row);
+		if (col !== range.c1 || row !== range.r1) {
+			return true;
+		}
+		const ctx = drawingCtx || this.drawingCtx;
+		const cellX = this._getColLeft(range.c1) - offsetX;
+		const cellY = this._getRowTop(range.r1) - offsetY;
+		const cellWidth = this._getColLeft(range.c2 + 1) - offsetX - cellX - gridlineSize;
+		const cellHeight = this._getRowTop(range.r2 + 1) - offsetY - cellY - gridlineSize;
+		const scale = Math.min(cellWidth / size.width, cellHeight / size.height);
+		if (0 >= scale) {
+			return true;
+		}
+		const width = size.width * scale;
+		const height = size.height * scale;
+		const rest = getPictureOffset(ct, cellWidth - width, cellHeight - height);
+		const left = this.getRightToLeft() ? this.getCtxWidth(ctx) - cellX - cellWidth : cellX;
+		const toMm = asc_getcvt(0, 3, this._getPPIX());
+		const graphics = ctx.DocumentRenderer || this.handlers.trigger('getMainGraphics');
+		this._AddClipRect(ctx, cellX, cellY, cellWidth, cellHeight);
+		this._drawImageInCell(ctx, graphics, name, (left + rest.x) * toMm, (cellY + rest.y) * toMm, width * toMm, height * toMm);
+		this._RemoveClipRect(ctx);
+		return true;
 	};
     WorksheetView.prototype._drawCellCF = function (ctx, cfIterator, c, row, col, top, width, height, offsetX, offsetY) {
 		var oDataBarRule = this._getCellCF(cfIterator, c, row, col, Asc.ECfType.dataBar);
