@@ -270,7 +270,7 @@ $(function ()
 	function ReadBackParaPr(paraPr)
 	{
 		const writer = new AscCommon.CBinaryFileWriter();
-		writer.WriteRecord1(0, paraPr, function (pr) {writer.WriteTextParagraphPr({pPr : pr, lvl : 0});});
+		writer.WriteRecord1(0, paraPr, function (pr) {writer.WriteTextParagraphPr({pPr : pr, lvl : 0, bullet : pr.Bullet});});
 		const data = writer.data.subarray ? writer.data.subarray(0, writer.pos) : writer.data.slice(0, writer.pos);
 		const reader = new AscCommon.BinaryPPTYLoader();
 		reader.stream = new AscCommon.FileStream(data, data.length);
@@ -322,6 +322,47 @@ $(function ()
 		const paraResult = ReadBackParaPr(paraPr);
 		assert.deepEqual(paraResult.Kept.Values, paraPr.Kept.Values, "Paragraph settings");
 		assert.strictEqual(ReadBackParaPr(new AscWord.CParaPr()).Kept, undefined, "Nothing is made up");
+	});
+
+	QUnit.test("Bullet font keeps its description", function (assert)
+	{
+		const paraPr = new AscWord.CParaPr();
+		paraPr.Bullet = new AscFormat.CBullet();
+		paraPr.Bullet.bulletTypeface = new AscFormat.CBulletTypeface();
+		paraPr.Bullet.bulletTypeface.type = AscFormat.BULLET_TYPE_TYPEFACE_BUFONT;
+		paraPr.Bullet.bulletTypeface.typeface = "Wingdings";
+		paraPr.Bullet.bulletType = new AscFormat.CBulletType();
+		paraPr.Bullet.bulletType.type = AscFormat.BULLET_TYPE_BULLET_CHAR;
+		paraPr.Bullet.bulletType.Char = "\u00A7";
+		const description = "Wingdings\n2\n05000000000000000000\n2";
+		paraPr.Kept = CreateKept({"f0" : description});
+
+		let result = ReadBackParaPr(paraPr);
+		assert.strictEqual(result.Bullet.bulletTypeface.typeface, "Wingdings", "Font");
+		assert.strictEqual(result.Kept.Get("f0"), description, "Charset, panose and pitch");
+		paraPr.Bullet.bulletTypeface.typeface = "Arial";
+		result = ReadBackParaPr(paraPr);
+		assert.strictEqual(result.Bullet.bulletTypeface.typeface, "Arial", "Another font");
+		assert.notOk(result.Kept && result.Kept.Get("f0"), "Doesn't get the description of the old one");
+	});
+
+	QUnit.test("Cells merged in both directions", function (assert)
+	{
+		function GetSpans(info)
+		{
+			const writer = new AscCommon.CBinaryFileWriter();
+			writer.WriteEmptyTableCell(info);
+			const data = writer.data.subarray ? writer.data.subarray(0, writer.pos) : writer.data.slice(0, writer.pos);
+			const stream = new AscCommon.FileStream(data, data.length);
+			const result = {};
+			stream.GetUChar();
+			for (let type = stream.GetUChar(); type !== AscCommon.g_nodeAttributeEnd; type = stream.GetUChar())
+				result[type] = type <= 2 ? stream.GetULong() : stream.GetBool();
+			return result;
+		}
+		assert.deepEqual(GetSpans({isEmpty : true, vMerge : false, row_span : 2}), {1 : 2, 3 : true}, "The covered cell in the first row has the row span");
+		assert.deepEqual(GetSpans({isEmpty : true, vMerge : false, row_span : 1}), {3 : true}, "One row");
+		assert.deepEqual(GetSpans({isEmpty : true, vMerge : true, row_span : 1}), {3 : true, 4 : true}, "Next row");
 	});
 
 	QUnit.test("Kinds of justified text", function (assert)

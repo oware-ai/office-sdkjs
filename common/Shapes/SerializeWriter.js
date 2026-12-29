@@ -2198,7 +2198,10 @@ function CBinaryFileWriter()
 
                 if (bullet.bulletTypeface.type == AscFormat.BULLET_TYPE_TYPEFACE_BUFONT)
                 {
-                    oThis.WriteRecord2(AscFormat.BULLET_TYPE_TYPEFACE_BUFONT, { Name: bullet.bulletTypeface.typeface, Index : -1}, oThis.WriteTextFontTypeface);
+                    oThis.WriteRecord2(AscFormat.BULLET_TYPE_TYPEFACE_BUFONT, { Name: bullet.bulletTypeface.typeface, Index : -1}, function(typeface)
+                    {
+                        oThis.WriteTextFontTypeface(typeface, kept && kept.Get("f0"));
+                    });
                 }
                 else
                 {
@@ -4186,6 +4189,8 @@ function CBinaryFileWriter()
     this.WriteEmptyTableCell = function(_info)
     {
         oThis.WriteUChar(g_nodeAttributeStart);
+        if (_info.vMerge === false && _info.row_span > 1)
+            oThis._WriteInt1(1, _info.row_span);
         oThis._WriteBool1(3, true);
 
         if (true == _info.vMerge)
