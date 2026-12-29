@@ -40,6 +40,12 @@
 
 "use strict";
 
+function private_KeepMoveValues(mark, source)
+{
+	mark.Kept = source.Kept;
+	return mark;
+}
+
 /**
  * A class for denoting the element of the start/end of a text move during review inside a paragraph
  * @constructor
@@ -53,6 +59,7 @@ function CParaRevisionMove(isStart, isFrom, sName, oInfo)
 	this.Start = isStart;
 	this.From  = isFrom;
 	this.Name  = sName;
+	this.Kept  = undefined; // {AscWord.KeptValues}
 
 	this.Type = para_RevisionMove;
 
@@ -85,8 +92,8 @@ CParaRevisionMove.prototype.GetId = function()
 CParaRevisionMove.prototype.Copy = function(Selected, oPr)
 {
 	if (oPr && oPr.Comparison)
-		return new CParaRevisionMove(this.Start, this.From, this.Name, this.ReviewInfo.Copy());
-	return new CParaRevisionMove(this.Start, this.From, this.Name);
+		return private_KeepMoveValues(new CParaRevisionMove(this.Start, this.From, this.Name, this.ReviewInfo.Copy()), this);
+	return private_KeepMoveValues(new CParaRevisionMove(this.Start, this.From, this.Name), this);
 };
 CParaRevisionMove.prototype.Refresh_RecalcData = function()
 {
@@ -106,6 +113,7 @@ CParaRevisionMove.prototype.Write_ToBinary2 = function(oWriter)
 	oWriter.WriteBool(this.From);
 	oWriter.WriteString2("" + this.Name);
 	this.ReviewInfo.WriteToBinary(oWriter);
+	AscWord.KeptValues.WriteOptional(this.Kept, oWriter);
 };
 CParaRevisionMove.prototype.Read_FromBinary2 = function(oReader)
 {
@@ -121,6 +129,7 @@ CParaRevisionMove.prototype.Read_FromBinary2 = function(oReader)
 
 	this.ReviewInfo = new AscWord.ReviewInfo();
 	this.ReviewInfo.ReadFromBinary(oReader);
+	this.Kept = AscWord.KeptValues.ReadOptional(oReader);
 };
 CParaRevisionMove.prototype.SetParagraph = function(oParagraph)
 {
@@ -225,6 +234,7 @@ function CRunRevisionMove(isStart, isFrom, sName, oInfo)
 	this.Start = isStart;
 	this.From  = isFrom;
 	this.Name  = sName;
+	this.Kept  = undefined; // {AscWord.KeptValues}
 
 	this.Run   = null;
 
@@ -247,8 +257,8 @@ CRunRevisionMove.prototype.Type = para_RevisionMove;
 CRunRevisionMove.prototype.Copy = function(oPr)
 {
 	if (oPr && oPr.Comparison)
-		return new CRunRevisionMove(this.Start, this.From, this.Name, this.ReviewInfo.Copy());
-	return new CRunRevisionMove(this.Start, this.From, this.Name);
+		return private_KeepMoveValues(new CRunRevisionMove(this.Start, this.From, this.Name, this.ReviewInfo.Copy()), this);
+	return private_KeepMoveValues(new CRunRevisionMove(this.Start, this.From, this.Name), this);
 };
 CRunRevisionMove.prototype.Write_ToBinary  = function(oWriter)
 {
@@ -263,6 +273,7 @@ CRunRevisionMove.prototype.Write_ToBinary  = function(oWriter)
 	oWriter.WriteBool(this.From);
 	oWriter.WriteString2("" + this.Name);
 	this.ReviewInfo.WriteToBinary(oWriter);
+	AscWord.KeptValues.WriteOptional(this.Kept, oWriter);
 };
 CRunRevisionMove.prototype.Read_FromBinary = function(oReader)
 {
@@ -277,6 +288,7 @@ CRunRevisionMove.prototype.Read_FromBinary = function(oReader)
 
 	this.ReviewInfo = new AscWord.ReviewInfo();
 	this.ReviewInfo.ReadFromBinary(oReader);
+	this.Kept = AscWord.KeptValues.ReadOptional(oReader);
 };
 CRunRevisionMove.prototype.SetParent = function(oParent)
 {

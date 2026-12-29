@@ -133,6 +133,8 @@ var c_oSerShdType = {
 		ColFirst: 3,
 		ColLast: 4
 	};
+	// The columns of a table that a bookmark covers and its place next to a content control. By length type, see KeptValues
+	const KEPT_BOOKMARK_TYPES = {2 : 1, 3 : 4, 4 : 4};
 
   var c_nodeAttribute = {
     nodeAttributeStart: 0xFA,
@@ -467,6 +469,9 @@ BinaryCommonWriter.prototype.WriteBookmark = function(bookmark) {
 		this.memory.WriteByte(c_oSerBookmark.Name);
 		this.memory.WriteString2(bookmark.BookmarkName);
 	}
+	if (bookmark.Kept) {
+		AscWord.KeptValues.WriteItemsWithLength(bookmark.Kept, KEPT_BOOKMARK_TYPES, this.memory);
+	}
 };
 BinaryCommonWriter.prototype.mmToTwips = function(val) {
 	return Math.round(AscCommonWord.g_dKoef_mm_to_twips * val);
@@ -698,6 +703,8 @@ Binary_CommonReader.prototype.ReadBookmark = function(type, length, bookmark) {
 		bookmark.BookmarkId = this.stream.GetULongLE();
 	} else if (c_oSerBookmark.Name === type) {
 		bookmark.BookmarkName = this.stream.GetString2LE(length);
+	} else if (AscWord.KeptValues && AscWord.KeptValues.ReadItem(bookmark, KEPT_BOOKMARK_TYPES, this.stream, type, length)) {
+		res = c_oSerConstants.ReadOk;
 	} else {
 		res = c_oSerConstants.ReadUnknown;
 	}

@@ -58,6 +58,7 @@ function CParagraphBookmark(isStart, sBookmarkId, sBookmarkName)
 	this.PageAbs      = 1;
 	this.X            = 0;
 	this.Y            = 0;
+	this.Kept         = undefined; // {AscWord.KeptValues}
 
 	AscCommon.g_oTableId.Add(this, this.Id);
 }
@@ -84,6 +85,7 @@ CParagraphBookmark.prototype.Copy = function(Selected, oPr, isCopyReviewPr)
 			nId = nComparisonId;
 	}
 	const oCopy = new CParagraphBookmark(this.Start, nId, this.BookmarkName);
+	oCopy.Kept  = this.Kept;
 
 	if (AscFormat.isRealNumber(nComparisonId))
 		oPr.Comparison.oBookmarkManager.addToLink(oCopy.Id, nComparisonId);
@@ -192,6 +194,7 @@ CParagraphBookmark.prototype.ChangeBookmarkName = function(sNewName)
 		return null;
 
 	var oNewMark = new CParagraphBookmark(this.IsStart(), this.GetBookmarkId(), sNewName);
+	oNewMark.Kept = this.Kept;
 	oParent.RemoveFromContent(nPosInParent, 1);
 	oParent.AddToContent(nPosInParent, oNewMark);
 
@@ -211,11 +214,13 @@ CParagraphBookmark.prototype.Write_ToBinary2 = function(Writer)
 	// String   : Bookmark Id
 	// String   : Bookmark name
 	// Bool     : Start
+	// Kept values
 
 	Writer.WriteString2("" + this.Id);
 	Writer.WriteString2("" + this.BookmarkId);
 	Writer.WriteString2(this.BookmarkName);
 	Writer.WriteBool(this.Start);
+	AscWord.KeptValues.WriteOptional(this.Kept, Writer);
 };
 CParagraphBookmark.prototype.Read_FromBinary2 = function(Reader)
 {
@@ -223,6 +228,7 @@ CParagraphBookmark.prototype.Read_FromBinary2 = function(Reader)
 	this.BookmarkId   = Reader.GetString2();
 	this.BookmarkName = Reader.GetString2();
 	this.Start        = Reader.GetBool();
+	this.Kept         = AscWord.KeptValues.ReadOptional(Reader);
 };
 
 

@@ -1065,7 +1065,14 @@ var c_oSer_HyperlinkType = {
     Tooltip: 3,
     History: 4,
     DocLocation: 5,
-    TgtFrame: 6
+    TgtFrame: 6,
+    SubDocument: 7
+};
+const KEPT_HYPERLINK_TYPES = {
+	4 : AscWord.KeptValues.LenType.Byte,     // History
+	5 : AscWord.KeptValues.LenType.Variable, // DocLocation
+	6 : AscWord.KeptValues.LenType.Variable, // TgtFrame
+	7 : AscWord.KeptValues.LenType.Byte      // SubDocument
 };
 var c_oSer_FldSimpleType = {
 	Content: 0,
@@ -1686,6 +1693,12 @@ function ReadTrackRevision(type, length, stream, reviewInfo, options) {
     return res;
 };
 
+// The columns of a table and the place next to a content control
+const KEPT_MOVE_TYPES = {
+	1 : AscWord.KeptValues.LenType.Long, // ColFirst
+	2 : AscWord.KeptValues.LenType.Long, // ColLast
+	4 : AscWord.KeptValues.LenType.Byte  // DisplacedByCustomXml
+};
 function WiteMoveRangeStartElem(bs, Id, moveRange) {
 	//increment id
 	bs.WriteItem(c_oSerMoveRange.Id, function() {
@@ -1739,6 +1752,7 @@ function WiteMoveRange(bs, saveParams, elem) {
 		} else {
 			WiteMoveRangeEndElem(bs, revisionId);
 		}
+		AscWord.KeptValues.WriteItemsWithLength(elem.Kept, KEPT_MOVE_TYPES, bs.memory);
 	});
 }
 
@@ -1746,10 +1760,6 @@ function ReadMoveRangeStartElem(type, length, stream, moveRange, options) {
 	var res = c_oSerConstants.ReadOk;
 	if (c_oSerMoveRange.Author == type) {
 		moveRange.ReviewInfo.UserName = stream.GetString2LE(length);
-		// } else if (c_oSerMoveRange.ColFirst == type) {
-		// 	stream.GetULongLE();
-		// } else if (c_oSerMoveRange.ColLast == type) {
-		// 	stream.GetULongLE();
 	} else if (c_oSerMoveRange.Date == type) {
 		var dateStr = stream.GetString2LE(length);
 		var dateMs = AscCommon.getTimeISO8601(dateStr);
@@ -1757,8 +1767,6 @@ function ReadMoveRangeStartElem(type, length, stream, moveRange, options) {
 			dateMs = new Date().getTime();
 		}
 		moveRange.ReviewInfo.DateTime = dateMs;
-		// } else if (c_oSerMoveRange.DisplacedByCustomXml == type) {
-		// 	stream.GetUChar();
 	} else if (c_oSerMoveRange.Id == type) {
 		options.id = stream.GetULongLE();
 	} else if (c_oSerMoveRange.Name == type) {
@@ -1766,18 +1774,16 @@ function ReadMoveRangeStartElem(type, length, stream, moveRange, options) {
 	} else if (c_oSerMoveRange.UserId == type) {
 		moveRange.ReviewInfo.UserId = stream.GetString2LE(length);
 	} else {
-		res = c_oSerConstants.ReadUnknown;
+		res = ReadKeptItem(moveRange, KEPT_MOVE_TYPES, stream, type, length);
 	}
 	return res;
 }
 function ReadMoveRangeEndElem(type, length, stream, options) {
 	var res = c_oSerConstants.ReadOk;
-	// if (c_oSerMoveRange.DisplacedByCustomXml == type) {
-	// 	stream.GetUChar();
 	if (c_oSerMoveRange.Id == type) {
 		options.id = stream.GetULongLE();
 	} else {
-		res = c_oSerConstants.ReadUnknown;
+		res = ReadKeptItem(options, KEPT_MOVE_TYPES, stream, type, length);
 	}
 	return res;
 }
@@ -1796,6 +1802,7 @@ function readMoveRangeEnd(length, bcr, stream, oReadResult, paragraphContent, is
 		return ReadMoveRangeEndElem(t, l, stream, options);
 	});
 	let move = isRun ? new CRunRevisionMove(false) : new CParaRevisionMove(false);
+	move.Kept = options.Kept;
 	oReadResult.addMoveRangeEnd(paragraphContent, move, options.id, true);
 	return res;
 }
@@ -1811,6 +1818,7 @@ function readBookmarkStart(length, bcr, oReadResult, paragraphContent) {
 		return bcr.ReadBookmark(t,l, bookmarkPr);
 	});
 	let bookmark = new CParagraphBookmark(true, bookmarkPr.BookmarkId, bookmarkPr.BookmarkName);
+	bookmark.Kept = bookmarkPr.Kept;
 	oReadResult.addBookmarkStart(paragraphContent, bookmark, true);
 	return res;
 }
@@ -1826,6 +1834,7 @@ function readBookmarkEnd(length, bcr, oReadResult, paragraphContent) {
 		return bcr.ReadBookmark(t,l, bookmarkPr);
 	});
 	let bookmark = new CParagraphBookmark(false, bookmarkPr.BookmarkId, bookmarkPr.BookmarkName);
+	bookmark.Kept = bookmarkPr.Kept;
 	oReadResult.addBookmarkEnd(paragraphContent, bookmark, true);
 	return res;
 }
@@ -5567,6 +5576,7 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 			this.memory.WriteByte(c_oSerBackgroundType.pptxDrawing);
 			this.memory.WriteByte(c_oSerPropLenType.Variable);
 			this.bs.WriteItemWithLength(function(){oThis.WriteGraphicObj(oBackground.shape);});
+			AscWord.KeptValues.WriteItems(oBackground.Kept, {}, this.memory);
 		}
 		if (oBackground.firstPageOnly) {
 			this.memory.WriteByte(c_oSerBackgroundType.FirstPageOnly);
@@ -5948,9 +5958,12 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
             this.memory.WriteByte(c_oSer_HyperlinkType.Tooltip);
             this.memory.WriteString2(sTooltip);
         }
-        this.bs.WriteItem(c_oSer_HyperlinkType.History, function(){
-            oThis.memory.WriteBool(true);
-        });	
+        if (!oHyperlink.Kept || undefined === oHyperlink.Kept.Get("w" + c_oSer_HyperlinkType.History)) {
+            this.bs.WriteItem(c_oSer_HyperlinkType.History, function(){
+                oThis.memory.WriteBool(true);
+            });
+        }
+        AscWord.KeptValues.WriteItemsWithLength(oHyperlink.Kept, KEPT_HYPERLINK_TYPES, this.memory);
         //Content
         this.bs.WriteItem(c_oSer_HyperlinkType.Content, function () {
             oThis.WriteParagraphContent(oHyperlink, bUseSelection, false);
@@ -11968,7 +11981,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 			else
 				oBackground.firstPageOnly = true;
 		} else
-			res = c_oSerConstants.ReadUnknown;
+			res = ReadKeptItem(oBackground, {}, this.stream, type, length);
 		return res;
 	}
     this.ReadParagraph = function(type, length, paragraph)
@@ -12381,21 +12394,12 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
         else if (c_oSer_HyperlinkType.Tooltip === type) {
 			oNewHyperlink.SetToolTip(this.stream.GetString2LE(length));
         }
-        // else if (c_oSer_HyperlinkType.History === type) {
-        //     oNewHyperlink.History = this.stream.GetBool();
-        // }
-        // else if (c_oSer_HyperlinkType.DocLocation === type) {
-        //     oNewHyperlink.DocLocation = this.stream.GetString2LE(length);
-        // }
-        // else if (c_oSer_HyperlinkType.TgtFrame === type) {
-        //     oNewHyperlink.TgtFrame = this.stream.GetString2LE(length);
-        // }
         else if (c_oSer_HyperlinkType.Content === type) {
             res = this.bcr.Read1(length, function (t, l) {
                 return oThis.ReadParagraphContent(t, l, oNewHyperlink);
             });
         }
-        else
+        else if (!AscWord.KeptValues.ReadItem(oNewHyperlink, KEPT_HYPERLINK_TYPES, this.stream, type, length))
             res = c_oSerConstants.ReadUnknown;
         return res;
     }
@@ -12689,7 +12693,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		{
 			if (GraphicObj.setLocks && graphicFramePr.locks > 0)
 			{
-				GraphicObj.setLocks(graphicFramePr.locks);
+				GraphicObj.setLocks(AscFormat.mergeLocks(GraphicObj.locks, graphicFramePr.locks));
 			}
 
 			if(GraphicObj.getObjectType() !== AscDFH.historyitem_type_ChartSpace)// charts may have no spPr

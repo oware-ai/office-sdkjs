@@ -131,6 +131,107 @@ $(function ()
 		assert.strictEqual(new Set(values).size, values.length, "All ids are different");
 	});
 
+	QUnit.test("Window, place and history of links", function (assert)
+	{
+		const FRAME = AscCommon.Base64.encode(new Uint8Array([95, 0, 98, 0])); // _b
+		const getLinks = function()
+		{
+			return logicDocument.GetElement(0).Content.filter(function(item) {return item instanceof ParaHyperlink;});
+		};
+		const add = function(values)
+		{
+			const link = new ParaHyperlink();
+			link.SetValue("https://example.com/");
+			const run = new AscWord.CRun();
+			run.AddText("Link");
+			link.AddToContent(0, run);
+			if (values)
+			{
+				const kept = new AscWord.KeptValues();
+				Object.keys(values).forEach(function(key) {kept.Add(key, values[key]);});
+				link.SetKept(kept);
+			}
+			logicDocument.GetElement(0).AddToContentToEnd(link);
+		};
+		add({w4 : 0, w5 : FRAME, w6 : FRAME});
+		add({w4 : 0, w7 : 1});
+		add(null);
+		Reopen();
+		Reopen();
+
+		const links = getLinks();
+		assert.strictEqual(links.length, 3);
+		assert.deepEqual(links[0].Kept.Values, {w4 : 0, w5 : FRAME, w6 : FRAME}, "As it was");
+		assert.deepEqual(links[1].Kept.Values, {w4 : 0, w7 : 1}, "Subdocument");
+		assert.strictEqual(links[2].Kept.Get("w4"), 1, "A new link is added to the history");
+		assert.deepEqual(links[0].Copy(false).Kept.Values, links[0].Kept.Values, "Copy");
+
+		const change = new CChangesHyperlinkKeptValues(links[0], undefined, links[0].Kept);
+		const memory = new AscCommon.CMemory();
+		change.WriteToBinary(memory);
+		const result = new CChangesHyperlinkKeptValues(links[2]);
+		result.ReadFromBinary(new AscCommon.FT_Stream2(memory.data, memory.GetCurPosition()));
+		result.Redo();
+		assert.deepEqual(links[2].Kept.Values, links[0].Kept.Values, "For others and for the server");
+
+		links[0].SetValue("https://example.com/");
+		assert.strictEqual(links[0].Kept.Get("w5"), FRAME, "The same address");
+		links[0].SetValue("https://example.org/");
+		assert.deepEqual(links[0].Kept.Values, {w4 : 0, w6 : FRAME}, "The place was in the old one");
+		links[1].SetValue("https://example.org/");
+		assert.deepEqual(links[1].Kept.Values, {w4 : 0}, "Not the subdocument anymore");
+	});
+
+	QUnit.test("Columns and place of bookmarks and moved text", function (assert)
+	{
+		g_oTableId.TurnOff(); // the classes of moved text use the table directly, not the one of the tests
+		const paragraph = logicDocument.GetElement(0);
+		const create = function(mark, values)
+		{
+			mark.Kept = new AscWord.KeptValues();
+			Object.keys(values).forEach(function(key) {mark.Kept.Add(key, values[key]);});
+			paragraph.AddToContentToEnd(mark);
+		};
+		create(new CParagraphBookmark(true, "77", "Columns"), {w2 : 1, w3 : 0, w4 : 2});
+		create(new CParaRevisionMove(true, true, "moved", undefined), {w1 : 1, w2 : 3, w4 : 0});
+		create(new CParaRevisionMove(false, true, "moved", undefined), {w4 : 1});
+		create(new CParagraphBookmark(false, "77", "Columns"), {w2 : 0});
+		Reopen();
+		Reopen();
+
+		const marks = logicDocument.GetElement(0).Content.filter(function(item) {return item instanceof CParagraphBookmark || item instanceof CParaRevisionMove;});
+		const expected = [{w2 : 1, w3 : 0, w4 : 2}, {w1 : 1, w2 : 3, w4 : 0}, {w4 : 1}, {w2 : 0}];
+		assert.deepEqual(marks.map(function(mark) {return mark.Kept && mark.Kept.Values;}), expected, "Saved and opened");
+		assert.deepEqual(marks.map(function(mark) {return mark.Copy().Kept.Values;}), expected, "Copied");
+
+		marks.forEach(function(mark, index)
+		{
+			const memory = new AscCommon.CMemory();
+			mark.Write_ToBinary2(memory);
+			const reader = new AscCommon.FT_Stream2(memory.data, memory.GetCurPosition());
+			reader.GetLong();
+			const result = mark.Copy();
+			result.Kept = undefined;
+			result.Read_FromBinary2(reader);
+			assert.deepEqual(result.Kept.Values, expected[index], "For others and for the server");
+		});
+		g_oTableId.TurnOn();
+	});
+
+	QUnit.test("Background of the pages", function (assert)
+	{
+		const XML = '<w:background><v:background o:bwmode="white"/><v:fill recolor="t"/></w:background>';
+		const background = new AscWord.DocumentBackground(new AscWord.CDocumentColor(255, 0, 0));
+		background.Kept = new AscWord.KeptValues();
+		background.Kept.Add("xv:background", XML);
+
+		const memory = new AscCommon.CMemory();
+		background.copy().writeToBinary(memory);
+		const result = new AscWord.DocumentBackground();
+		result.readFromBinary(new AscCommon.FT_Stream2(memory.data, memory.GetCurPosition()));
+		assert.strictEqual(result.Kept.Get("xv:background"), XML, "For others and for the server");
+	});
+
 	QUnit.test("Content of comments", function (assert)
 	{
 		const CONTENT = AscCommon.Base64.encode(new Uint8Array([1, 2, 3, 4, 5]));

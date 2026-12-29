@@ -56,6 +56,7 @@ function ParaHyperlink()
     this.Visited = false;
     this.ToolTip = "";
     this.Anchor  = "";
+    this.Kept    = undefined; // values from the file that the editor doesn't use, see AscWord.KeptValues
 
     // Add this class to the Id table (must be at the end of the constructor)
     AscCommon.g_oTableId.Add( this, this.Id );
@@ -88,6 +89,7 @@ ParaHyperlink.prototype.Copy = function(Selected, oPr)
     NewHyperlink.SetValue(this.Value);
     NewHyperlink.SetToolTip(this.ToolTip);
     NewHyperlink.SetAnchor(this.Anchor);
+    NewHyperlink.SetKept(this.Kept);
     NewHyperlink.Visited = this.Visited;
     return NewHyperlink;
 };
@@ -196,6 +198,7 @@ ParaHyperlink.prototype.Split = function (ContentPos, Depth)
     NewHyperlink.SetValue(this.Value);
     NewHyperlink.SetToolTip(this.ToolTip);
 	NewHyperlink.SetAnchor(this.Anchor);
+	NewHyperlink.SetKept(this.Kept);
 	NewHyperlink.Visited = this.Visited;
     return NewHyperlink;
 };
@@ -315,8 +318,19 @@ ParaHyperlink.prototype.GetToolTip = function()
 };
 ParaHyperlink.prototype.Set_Value = function(Value)
 {
+    if (this.Kept && this.Value !== Value)
+        this.SetKept(this.Kept.GetWithout(["w5", "w7"])); // the place in the old file, and that it is a subdocument
+
     AscCommon.History.Add(new CChangesHyperlinkValue(this, this.Value, Value));
     this.Value = Value;
+};
+ParaHyperlink.prototype.SetKept = function(kept)
+{
+	if (this.Kept === kept)
+		return;
+
+	AscCommon.History.Add(new CChangesHyperlinkKeptValues(this, this.Kept, kept));
+	this.Kept = kept;
 };
 ParaHyperlink.prototype.GetAnchor = function()
 {

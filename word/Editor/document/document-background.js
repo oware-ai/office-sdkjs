@@ -52,11 +52,13 @@
 		this.Unifill       = unifill ? unifill : null;
 		this.shape         = shape ? shape : null;
 		this.firstPageOnly = false;
+		this.Kept          = undefined; // {AscWord.KeptValues} what the shape has in the file and the editor doesn't use
 	}
 	DocumentBackground.prototype.copy = function()
 	{
 		let copy = new DocumentBackground(this.Color, this.Unifill, this.shape);
 		copy.firstPageOnly = this.firstPageOnly;
+		copy.Kept          = this.Kept;
 		return copy;
 	};
 	DocumentBackground.prototype.draw = function(graphics, sectPr, theme, colorMap, pageIndex)
@@ -148,6 +150,12 @@
 		if (this.firstPageOnly)
 			flags |= 8;
 
+		if (this.Kept)
+		{
+			flags |= 16;
+			this.Kept.Write_ToBinary(writer);
+		}
+
 		let endPos = writer.GetCurPosition();
 		writer.Seek(startPos);
 		writer.WriteLong(flags);
@@ -176,6 +184,9 @@
 		}
 
 		this.firstPageOnly = !!(flags & 8);
+
+		if (flags & 16)
+			this.Kept = AscWord.KeptValues.FromBinary(reader);
 	};
 	DocumentBackground.prototype.getAscColor = function()
 	{

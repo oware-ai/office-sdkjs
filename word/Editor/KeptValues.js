@@ -56,11 +56,33 @@
 		return result.GetKeys().length ? result : undefined;
 	};
 
+	/**
+	 * @param keys {string[]}
+	 * @returns {KeptValues | undefined} undefined if nothing is left
+	 */
+	KeptValues.prototype.GetWithout = function(keys)
+	{
+		return this.private_Filter(key => -1 === keys.indexOf(key));
+	};
+
 	KeptValues.FromBinary = function(reader)
 	{
 		const kept = new KeptValues();
 		kept.Read_FromBinary(reader);
 		return kept;
+	};
+	/**
+	 * For objects that may have no kept values
+	 */
+	KeptValues.WriteOptional = function(kept, writer)
+	{
+		writer.WriteBool(!!kept);
+		if (kept)
+			kept.Write_ToBinary(writer);
+	};
+	KeptValues.ReadOptional = function(reader)
+	{
+		return reader.GetBool() ? KeptValues.FromBinary(reader) : undefined;
 	};
 	KeptValues.IsEqual = function(kept1, kept2)
 	{
