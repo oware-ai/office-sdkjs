@@ -825,6 +825,37 @@ $(function ()
 		assert.deepEqual(result.custShowList, [{name : "Both", id : 0, slides : [1, 0, 1]}], "New places of the slides, without a deleted slide and an empty show");
 	});
 
+	QUnit.test("Sections follow their slides", function (assert)
+	{
+		const slides = [0, 1, 2, 3, 4, 5].map(AddSlide);
+		const sectionList = [
+			{id : "{A}", name : "First & only", slides : slides.slice(0, 2)},
+			{id : "{B}", name : "Empty", slides : []},
+			{id : "{C}", name : "Second", slides : slides.slice(2, 5)}
+		];
+		const save = function (order)
+		{
+			const presentation = {Slides : order, sectionList : sectionList};
+			const result = {sectionList : []};
+			ReadRecord(function (writer) {
+				writer.WriteSections(presentation);
+			}, function (loader, length) {
+				assert.strictEqual(loader.stream.GetUChar(), AscCommon.c_nSectionsRecord, "Type of the record");
+				loader.ReadSections(result);
+				assert.strictEqual(loader.stream.cur, length, "All of it is read");
+			});
+			return result.sectionList.map(function (section) {return section.id + section.name + section.slides.join();});
+		};
+		const [a, b, c, d, e, added] = slides;
+		assert.deepEqual(save([a, b, c, d, e]), ["{A}First & only0,1", "{B}Empty", "{C}Second2,3,4"], "Unchanged");
+		assert.deepEqual(save([added, a, b, c, d, e]), ["{A}First & only0,1,2", "{B}Empty", "{C}Second3,4,5"], "New slide at the start");
+		assert.deepEqual(save([a, b, added, c, e]), ["{A}First & only0,1,2", "{B}Empty", "{C}Second3,4"], "New and deleted slide");
+		assert.deepEqual(save([b, c, d, a, e]), ["{A}First & only0", "{B}Empty", "{C}Second1,2,3,4"], "A moved slide goes to the section around it");
+		assert.deepEqual(save([c, d, e, a, b]), ["{C}Second0,1,2", "{A}First & only3,4", "{B}Empty"], "Moved section");
+		assert.deepEqual(save([c, d]), ["{A}First & only", "{B}Empty", "{C}Second0,1"], "All slides of a section deleted");
+		assert.deepEqual(AscCommon.getSectionsForSlides([], slides), [], "No sections");
+	});
+
 	QUnit.test("Modern comments keep what the editor doesn't use", function (assert)
 	{
 		const ids = [1, 2, 3].map(function (n) {return "{0000000" + n + "-0000-4000-8000-000000000000}";});

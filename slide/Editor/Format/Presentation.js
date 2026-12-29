@@ -672,6 +672,7 @@ function CPresentation(DrawingDocument) {
 	this.bGoToPage = false;
 
 	this.custShowList = [];
+	this.sectionList = [];
 	this.clrMru = [];
 	this.prnPr = null;
 	this.showPr = null;

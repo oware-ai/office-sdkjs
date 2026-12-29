@@ -16199,14 +16199,6 @@
 						this.defaultTextStyle = reader.ReadTextListStyle();
 						break;
 					}
-					case 1: {
-						s.SkipRecord();
-						break;
-					}
-					case 2: {
-						s.SkipRecord();
-						break;
-					}
 					case 3: {
 						let oNotesSize = this.readSz(s);
 						if (oPresentattion.setNotesSz) {
@@ -16246,8 +16238,9 @@
 						reader.ReadComments(oPresentattion.writecomments);
 						break;
 					}
+					case AscCommon.c_nSectionsRecord:
 					case AscCommon.c_nCustomShowsRecord: {
-						reader.ReadCustomShows(oPresentattion);
+						reader.ReadGroupsOfSlides(oPresentattion, _type);
 						break;
 					}
 					case AscCommon.c_nKeptPartRecord: {

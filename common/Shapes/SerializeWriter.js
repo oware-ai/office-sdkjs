@@ -94,6 +94,64 @@ const c_nKeptCommentRecord = 200;
 const c_nModernAuthorsRecord = 1;
 const c_nKeptAuthorsRecord = 2;
 const c_nCustomShowsRecord = 201;
+const c_nSectionsRecord = 7;
+const c_nFirstSlideId = 256;
+
+// Sections as {id, name, slides: indexes}. A section holds slides that follow each other, so a slide that was added
+// or moved goes to the section of the slide before it. A section that was moved as a whole gets its new place.
+function getSectionsForSlides(sectionList, slides)
+{
+    if (!sectionList.length)
+        return [];
+
+    const sectionOfSlide = new Map();
+    const sections = sectionList.map(function(section, order) {
+        const indexes = section.slides.map(function(slide) {
+            return slides.indexOf(slide);
+        }).filter(function(index) {
+            return index >= 0;
+        });
+        const sum = indexes.reduce(function(result, index) {return result + index;}, 0);
+        const result = {id: section.id, name: section.name, slides: [], order: order, place: indexes.length ? sum / indexes.length : null};
+        indexes.forEach(function(index) {sectionOfSlide.set(index, result);});
+        return result;
+    });
+    // An empty section stays behind the one before it
+    sections.forEach(function(section, i) {
+        if (section.place === null)
+            section.place = i ? sections[i - 1].place : -1;
+    });
+    sections.sort(function(a, b) {return a.place - b.place || a.order - b.order;});
+
+    // The most slides that can stay in their section
+    const best = sections.map(function() {return null;});
+    slides.forEach(function(slide, index) {
+        const own = sections.indexOf(sectionOfSlide.get(index));
+        if (own < 0)
+            return;
+        let previous = null;
+        for (let i = 0; i <= own; i++)
+        {
+            if (best[i] && (!previous || best[i].count > previous.count))
+                previous = best[i];
+        }
+        best[own] = {index: index, section: own, count: previous ? previous.count + 1 : 1, previous: previous};
+    });
+    const staying = new Map();
+    let last = best.reduce(function(result, item) {return item && (!result || item.count > result.count) ? item : result;}, null);
+    for (; last; last = last.previous)
+        staying.set(last.index, last.section);
+
+    let current = 0;
+    slides.forEach(function(slide, index) {
+        if (staying.has(index))
+            current = staying.get(index);
+        sections[current].slides.push(index);
+    });
+    return sections.map(function(section) {
+        return {id: section.id, name: section.name, slides: section.slides};
+    });
+}
 
 function CSeekTableEntry()
 {
@@ -1240,6 +1298,27 @@ function CBinaryFileWriter()
         this.EndRecord();
     };
 
+    this.WriteSections = function(presentation)
+    {
+        const sections = getSectionsForSlides(presentation.sectionList || [], presentation.Slides);
+        if (!sections.length)
+            return;
+
+        this.StartRecord(c_nSectionsRecord);
+        this.WriteRecordArray(0, 0, sections, function(section) {
+            oThis.WriteUChar(g_nodeAttributeStart);
+            oThis._WriteString2(0, section.id);
+            oThis._WriteString2(1, section.name);
+            oThis.WriteUChar(g_nodeAttributeEnd);
+            oThis.WriteRecordArray(0, 0, section.slides, function(index) {
+                oThis.WriteUChar(g_nodeAttributeStart);
+                oThis._WriteString1(0, String(c_nFirstSlideId + index));
+                oThis.WriteUChar(g_nodeAttributeEnd);
+            });
+        });
+        this.EndRecord();
+    };
+
     this.WritePresProps = function(presentation)
     {
         this.StartMainRecord(c_oMainTables.PresProps);
@@ -1406,6 +1485,7 @@ function CBinaryFileWriter()
                 this.EndRecord();
             }
         }
+        this.WriteSections(presentation);
         this.WriteRecord4(8, presentation.Api.vbaProject);
 
 		var macros = presentation.Api.macros.GetData();
@@ -6224,6 +6304,9 @@ function CBinaryFileWriter()
     window['AscCommon'].c_nModernAuthorsRecord = c_nModernAuthorsRecord;
     window['AscCommon'].c_nKeptAuthorsRecord = c_nKeptAuthorsRecord;
     window['AscCommon'].c_nCustomShowsRecord = c_nCustomShowsRecord;
+    window['AscCommon'].c_nSectionsRecord = c_nSectionsRecord;
+    window['AscCommon'].c_nFirstSlideId = c_nFirstSlideId;
+    window['AscCommon'].getSectionsForSlides = getSectionsForSlides;
     window['AscCommon'].CBinaryFileWriter = CBinaryFileWriter;
     window['AscCommon'].pptx_content_writer = new CPPTXContentWriter();
     window['AscCommon'].CPPTXContentWriter = CPPTXContentWriter;

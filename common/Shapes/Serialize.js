@@ -516,6 +516,11 @@ function BinaryPPTYLoader()
                         return presentation.Slides[index];
                     }).filter(Boolean);
                 });
+                this.presentation.sectionList.forEach(function(section) {
+                    section.slides = section.slides.map(function(index) {
+                        return presentation.Slides[index];
+                    }).filter(Boolean);
+                });
                 if(this.Api)
                 {
                     this.Api.bNoSendComments = bOldVal;
@@ -868,6 +873,14 @@ function BinaryPPTYLoader()
         s.Seek2(end);
     };
 
+    this.ReadGroupsOfSlides = function(presentation, type)
+    {
+        if (AscCommon.c_nSectionsRecord === type)
+            this.ReadSections(presentation);
+        else
+            this.ReadCustomShows(presentation);
+    };
+
     // The slides are indexes until all slides are read
     this.ReadCustomShows = function(presentation)
     {
@@ -897,6 +910,49 @@ function BinaryPPTYLoader()
             presentation.custShowList.push(show);
         }
         s.Seek2(end);
+    };
+
+    // The converter numbers the slides by their index, starting at 256. They are indexes until all slides are read
+    this.ReadSections = function(presentation)
+    {
+        const oThis = this;
+        const s = this.stream;
+        const end = s.cur + s.GetULong() + 4;
+
+        function ReadArray(readItem)
+        {
+            s.Skip2(1 + 4); // type and length of the array
+            for (let count = s.GetULong(); count > 0; count--)
+            {
+                s.Skip2(1); // type
+                const itemEnd = s.cur + s.GetULong() + 4;
+                const attributes = oThis.ReadStringAttributes();
+                readItem(attributes, itemEnd);
+                s.Seek2(itemEnd);
+            }
+        }
+
+        ReadArray(function(attributes, sectionEnd) {
+            const section = {id: attributes[0], name: attributes[1], slides: []};
+            if (s.cur < sectionEnd)
+            {
+                ReadArray(function(slide) {
+                    section.slides.push(parseInt(slide[0]) - AscCommon.c_nFirstSlideId);
+                });
+            }
+            presentation.sectionList.push(section);
+        });
+        s.Seek2(end);
+    };
+
+    this.ReadStringAttributes = function()
+    {
+        const s = this.stream;
+        const attributes = [];
+        s.Skip2(1); // start attributes
+        for (let type = s.GetUChar(); type !== g_nodeAttributeEnd; type = s.GetUChar())
+            attributes[type] = s.GetString2();
+        return attributes;
     };
 
     this.ReadPresProps = function(presentation)
