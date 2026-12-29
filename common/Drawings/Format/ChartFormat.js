@@ -15971,6 +15971,12 @@
         this.setParentToChild(sideWall);
     };
     CChart.prototype.setTitle = function(title) {
+        // Without this a chart with one series gets the name of the series as its title when it is opened again
+        if (!title && this.title && !this.autoTitleDeleted) {
+            this.setAutoTitleDeleted(true);
+        } else if (title && this.autoTitleDeleted) {
+            this.setAutoTitleDeleted(false);
+        }
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_Chart_SetTitle, this.title, title));
         this.title = title;
         this.setParentToChild(title);

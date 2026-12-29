@@ -407,4 +407,23 @@ $(function ()
 		Redo(apiChart.Chart);
 		checkNewLegend("Redo");
 	});
+
+	QUnit.test("A deleted title is saved as deleted", function (assert)
+	{
+		const apiChart = AddApiChart("bar", 1);
+		const chart = apiChart.Chart.chart;
+		const title = new AscFormat.CTitle();
+		chart.setTitle(title);
+		assert.strictEqual(chart.autoTitleDeleted, false, "With a title");
+
+		AscCommon.History.Create_NewPoint(AscDFH.historydescription_Unknown);
+		chart.setTitle(null);
+		assert.strictEqual(chart.autoTitleDeleted, true, "Office would add the name of the series again");
+		Undo(apiChart.Chart);
+		assert.deepEqual([chart.title === title, chart.autoTitleDeleted], [true, false], "Undo");
+		Redo(apiChart.Chart);
+		assert.deepEqual([chart.title, chart.autoTitleDeleted], [null, true], "Redo");
+		chart.setTitle(title);
+		assert.strictEqual(chart.autoTitleDeleted, false, "A new title");
+	});
 });
