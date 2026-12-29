@@ -129,6 +129,34 @@ $(function ()
 		assert.ok(substituted.length < 15, "Layouts that are shown as a block list: " + substituted.join(", "));
 	});
 
+	QUnit.test("The connections of the file stay", function (assert)
+	{
+		function GetConnections(smartArt)
+		{
+			return smartArt.getDataModelFromData().cxnLst.list.map(function (cxn)
+			{
+				return [cxn.type || AscFormat.Cxn_type_parOf, cxn.srcId, cxn.destId].join(" ");
+			});
+		}
+		const changed = [];
+		allTypes.forEach(function (name)
+		{
+			const smartArt = CreatePreset(name);
+			const before = GetConnections(smartArt);
+			RemoveDrawing(smartArt);
+			smartArt.generateDrawingFromData();
+			if (smartArt.smartArtTree)
+				smartArt.smartArtTree.updateData();
+			const after = GetConnections(smartArt);
+			const lost = before.filter(function (cxn) {return after.indexOf(cxn) === -1;});
+			if (lost.length)
+				changed.push(name);
+		});
+		// The editor ties the arrows of these to another node than Office does
+		assert.deepEqual(changed, ["VerticalBendingProcess", "CircularBendingProcess", "AlternatingFlow", "PieProcess", "TargetList"],
+			"Of " + allTypes.length + " layouts");
+	});
+
 	QUnit.test("Pasting a slide", function (assert)
 	{
 		const smartArt = CreatePreset("VerticalBlockList");

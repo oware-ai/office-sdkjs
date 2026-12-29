@@ -829,10 +829,17 @@
 		const ptMap = ptLst.getPtMap();
 		const dataRootId = this.dataRoot.point.getModelId();
 		delete ptMap[dataRootId];
+		const pointCount = ptLst.list.length;
+		const cxnCount = cxnLst.list.length;
 		this.checkPresOfCxn(this.presRoot, dataRootId, cxnMap, cxnLst);
 		this.updatePresParOfData(cxnMap, ptMap);
 		this.updatePresOfData(cxnMap);
+		this.keepPresOfData(cxnMap);
 		this.updateParOfData(cxnMap, ptMap);
+		if (pointCount === ptLst.list.length && cxnCount === cxnLst.list.length && !Object.keys(ptMap).length) {
+			// Nothing has changed, so all of them are still right
+			this.keepAllPresOfData(cxnMap);
+		}
 		cxnLst.removeChildrenFromMap(cxnMap);
 		ptLst.removeChildrenFromMap(ptMap);
 		this.relations = this.smartart.getRelationOfContent2();
@@ -936,6 +943,34 @@
 			oThis.checkPresOfData(node, cxnMap, cxnLst);
 			oThis.checkPresOfData(node.sibNode, cxnMap, cxnLst);
 			oThis.checkPresOfData(node.parNode, cxnMap, cxnLst);
+		});
+	};
+
+	/**
+	 * Shapes without text can show a content node too, for example the connector of a person in an
+	 * organization chart. Their connections stay as long as the shape shows the same node.
+	 */
+	SmartArtAlgorithm.prototype.keepPresOfData = function(cxnMap) {
+		this.forEachPresFromTop(function(presNode) {
+			const presModelId = presNode.presPoint.getModelId();
+			[presNode.node].concat(presNode.contentNodes).forEach(function(contentNode) {
+				const connections = contentNode && cxnMap[contentNode.getModelId()];
+				const cxn = connections && connections[presModelId];
+				if (cxn && cxn.type === AscFormat.Cxn_type_presOf) {
+					delete connections[presModelId];
+				}
+			});
+		});
+	};
+
+	SmartArtAlgorithm.prototype.keepAllPresOfData = function(cxnMap) {
+		Object.keys(cxnMap).forEach(function(srcId) {
+			const connections = cxnMap[srcId];
+			Object.keys(connections).forEach(function(destId) {
+				if (connections[destId].type === AscFormat.Cxn_type_presOf) {
+					delete connections[destId];
+				}
+			});
 		});
 	};
 
