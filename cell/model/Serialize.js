@@ -7386,7 +7386,8 @@
 			// A rule with its own dxf gets into the extensions of the sheet, which many programs don't read. Only rules
 			// that refer to other sheets have to be there
 			const isExt = rule.aRuleElements.some(function(elem) {
-				return elem instanceof AscCommonExcel.CFormulaCF && elem.Text && -1 !== elem.Text.indexOf("!");
+				// Text and errors like #REF! can have the same character
+				return elem instanceof AscCommonExcel.CFormulaCF && elem.Text && -1 !== elem.Text.replace(/"[^"]*"|#[A-Z0\/]+!/g, "").indexOf("!");
 			});
 			if (isExt || this.isCopyPaste) {
 				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.Dxf, function(){oThis.bsw.WriteDxf(rule.dxf);});

@@ -1023,6 +1023,8 @@ $(function () {
 			wb.createWorksheet(1, "Other");
 			addRule(ws, "A1>2", true);
 			addRule(ws, "A1>Other!A1", false);
+			addRule(ws, 'A1="Stop!"', true);
+			addRule(ws, "A1=#REF!", true);
 		});
 		const rules = {};
 		wb.getWorksheet(0).forEachConditionalFormattingRules(function (rule) {
@@ -1032,7 +1034,7 @@ $(function () {
 		assert.strictEqual(rules["A1>Other!A1"].dxf.font.i, true, "Format of a rule that uses another sheet");
 		assert.deepEqual(wb.dxfsOpen.map(function (dxf) {
 			return dxf.font.b;
-		}), [true], "Only the first one is among the formats of the workbook, the other one has to be in the extensions of the sheet");
+		}), [true, true, true], "All but that one are among the formats of the workbook, it has to be in the extensions of the sheet");
 	});
 
 	QUnit.test("XML maps", function (assert) {
