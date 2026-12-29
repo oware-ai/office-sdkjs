@@ -6020,6 +6020,33 @@ function CBinaryFileWriter()
             var _writer = this.BinaryFileWriter;
             _writer.WriteShape(shape);
         };
+        this.WriteTextBoxLink = function(shape, logicDocument, saveParams)
+        {
+            if (!shape.textBoxLink || !saveParams)
+                return;
+
+            saveParams.textBoxLinks = saveParams.textBoxLinks || AscWord.getTextBoxLinks(logicDocument);
+            const link = saveParams.textBoxLinks.get(shape);
+            if (!link)
+                return;
+
+            const writer = this.BinaryFileWriter;
+            if (0 === link.seq)
+            {
+                writer.StartRecord(10);
+                writer._WriteUInt1(0, link.id);
+                writer.EndRecord();
+            }
+            else
+            {
+                writer.StartRecord(11);
+                writer.WriteUChar(g_nodeAttributeStart);
+                writer._WriteUInt1(0, link.id);
+                writer._WriteUInt1(1, link.seq);
+                writer.WriteUChar(g_nodeAttributeEnd);
+                writer.EndRecord();
+            }
+        };
         this.WriteShape = function(shape, Document, oMapCommentId, oNumIdMap, copyParams, saveParams)
         {
             var _writer = this.BinaryFileWriter;
@@ -6086,6 +6113,7 @@ function CBinaryFileWriter()
             _writer.WriteRecord2(8, shape.modelId, function() {
                 _writer._WriteString1(0, shape.modelId);
             });
+            this.WriteTextBoxLink(shape, Document, saveParams);
             shape.writeMacro(_writer);
             if (isUseTmpFill)
             {

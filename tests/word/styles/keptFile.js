@@ -625,6 +625,84 @@ $(function ()
 		}
 	});
 
+	function AddTextBox(text, link)
+	{
+		const paragraph = AscTest.CreateParagraph();
+		logicDocument.AddToContent(logicDocument.GetElementsCount(), paragraph);
+		const shape = AscFormat.ExecuteNoHistory(function()
+		{
+			const result = new AscFormat.CShape();
+			result.setBDeleted(false);
+			result.setWordShape(true);
+			result.setSpPr(new AscFormat.CSpPr());
+			result.spPr.setParent(result);
+			result.spPr.setXfrm(new AscFormat.CXfrm());
+			result.spPr.xfrm.setExtX(20);
+			result.spPr.xfrm.setExtY(20);
+			result.spPr.setGeometry(AscFormat.CreateGeometry("rect"));
+			if (text)
+				result.createTextBoxContent();
+			return result;
+		}, this, []);
+		const drawing = new AscCommonWord.ParaDrawing(20, 20, shape, logicDocument.DrawingDocument, logicDocument, null);
+		shape.setParent(drawing);
+		shape.textBoxLink = link;
+		const run = new AscWord.CRun(paragraph);
+		run.AddToContent(0, drawing);
+		paragraph.AddToContent(0, run);
+		return drawing;
+	}
+
+	QUnit.test("Placement of a drawing", function (assert)
+	{
+		const drawing = AddTextBox(false);
+		drawing.Set_DrawingType(drawing_Anchor);
+		drawing.Set_AllowOverlap(false);
+		drawing.Set_LayoutInCell(false);
+		drawing.Set_Locked(true);
+		AddTextBox(false).Set_DrawingType(drawing_Anchor);
+
+		const copy = drawing.Copy();
+		assert.deepEqual([copy.AllowOverlap, copy.LayoutInCell, copy.Locked], [false, false, true], "Copy");
+
+		for (let trip = 1; trip < 3; ++trip)
+		{
+			Reopen();
+			const drawings = logicDocument.GetAllDrawingObjects();
+			assert.deepEqual(drawings.map(function(item) {return [item.AllowOverlap, item.LayoutInCell, item.Locked];}),
+				[[false, false, true], [true, true, false]], "Trip " + trip);
+		}
+	});
+
+	QUnit.test("Linked text boxes", function (assert)
+	{
+		const get = function()
+		{
+			return logicDocument.GetAllDrawingObjects().map(function(drawing)
+			{
+				const link = drawing.GraphicObj.textBoxLink;
+				return link ? link.id + "/" + link.seq : "-";
+			});
+		};
+
+		AddTextBox(false, {id : 4, seq : 2});
+		AddTextBox(true, {id : 4, seq : 0});
+		AddTextBox(false, {id : 4, seq : 1});
+		AddTextBox(true);
+		AddTextBox(true, {id : 5, seq : 0});
+		for (let trip = 1; trip < 3; ++trip)
+		{
+			Reopen();
+			assert.deepEqual(get(), ["4/2", "4/0", "4/1", "-", "-"], "Trip " + trip);
+		}
+
+		// the one in the middle gets a text of its own
+		const middle = logicDocument.GetAllDrawingObjects()[2].GraphicObj;
+		AscFormat.ExecuteNoHistory(function() {middle.createTextBoxContent();}, this, []);
+		Reopen();
+		assert.deepEqual(get(), ["-", "-", "-", "-", "-"], "The links end there");
+	});
+
 	QUnit.test("Types and behaviors of a building block", function (assert)
 	{
 		const glossary = logicDocument.GetGlossaryDocument();

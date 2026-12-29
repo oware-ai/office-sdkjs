@@ -11379,6 +11379,31 @@ function BinaryPPTYLoader()
             });
 		};
 
+        this.ReadTextBoxLink = function(shape, recordType)
+        {
+            const s = this.stream;
+            if (10 === recordType)
+            {
+                s.Skip2(5); // length, attribute
+                shape.textBoxLink = {id : s.GetULong(), seq : 0};
+                return;
+            }
+            if (11 !== recordType)
+            {
+                s.SkipRecord();
+                return;
+            }
+
+            const end = s.cur + s.GetULong() + 4;
+            const link = {id : 0, seq : 0};
+            s.Skip2(1); // start attributes
+            for (let type = s.GetUChar(); type !== AscCommon.g_nodeAttributeEnd && s.cur < end; type = s.GetUChar())
+            {
+                link[0 === type ? "id" : "seq"] = s.GetULong();
+            }
+            s.Seek2(end);
+            shape.textBoxLink = link;
+        };
         this.ReadShape = function()
         {
             var s = this.stream;
@@ -11521,7 +11546,7 @@ function BinaryPPTYLoader()
                     }
                     default:
                     {
-                        s.SkipRecord();
+                        this.ReadTextBoxLink(shape, _at);
                         break;
                     }
                 }

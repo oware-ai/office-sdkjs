@@ -1371,6 +1371,8 @@ ParaDrawing.prototype.Copy = function(oPr)
 	c.Set_PositionV(this.PositionV.RelativeFrom, this.PositionV.Align, this.PositionV.Value, this.PositionV.Percent);
 	c.Set_Distance(d.L, d.T, d.R, d.B);
 	c.Set_AllowOverlap(this.AllowOverlap);
+	c.Set_LayoutInCell(this.LayoutInCell);
+	c.Set_Locked(this.Locked);
 	c.Set_WrappingType(this.wrappingType);
 	c.SetWrapText(this.wrapText);
 	if (this.wrappingPolygon)
@@ -3148,6 +3150,8 @@ ParaDrawing.prototype.copy = function()
 	c.Set_PositionV(this.PositionV.RelativeFrom, this.PositionV.Align, this.PositionV.Value, this.PositionV.Percent);
 	c.Set_Distance(d.L, d.T, d.R, d.B);
 	c.Set_AllowOverlap(this.AllowOverlap);
+	c.Set_LayoutInCell(this.LayoutInCell);
+	c.Set_Locked(this.Locked);
 	c.Set_WrappingType(this.wrappingType);
 	c.SetWrapText(this.wrapText);
 	c.Set_BehindDoc(this.behindDoc);
@@ -3164,6 +3168,8 @@ ParaDrawing.prototype.SetDrawingPrFromDrawing = function(oAnotherDrawing)
 	this.Set_PositionV(oAnotherDrawing.PositionV.RelativeFrom, oAnotherDrawing.PositionV.Align, oAnotherDrawing.PositionV.Value, oAnotherDrawing.PositionV.Percent);
 	this.Set_Distance(d.L, d.T, d.R, d.B);
 	this.Set_AllowOverlap(oAnotherDrawing.AllowOverlap);
+	this.Set_LayoutInCell(oAnotherDrawing.LayoutInCell);
+	this.Set_Locked(oAnotherDrawing.Locked);
 	this.Set_WrappingType(oAnotherDrawing.wrappingType);
 	this.SetWrapText(oAnotherDrawing.wrapText);
 	this.Set_BehindDoc(oAnotherDrawing.behindDoc);

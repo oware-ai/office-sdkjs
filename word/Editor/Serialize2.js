@@ -6449,6 +6449,21 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 		this.memory.WriteByte(c_oSerPropLenType.Variable);
 		this.bs.WriteItemWithLength(function(){pptx_content_writer.WriteDrawing(oThis.memory, graphicObj, oThis.Document, oThis.oMapCommentId, oThis.oNumIdMap, oThis.copyParams, oThis.saveParams);});
 	}
+	this.WriteImgPlacement = function(img)
+	{
+		const write = (type, value) =>
+		{
+			this.memory.WriteByte(type);
+			this.memory.WriteByte(c_oSerPropLenType.Byte);
+			this.memory.WriteBool(value);
+		};
+		if (false === img.AllowOverlap)
+			write(c_oSerImageType2.AllowOverlap, false);
+		if (true === img.Locked)
+			write(c_oSerImageType2.Locked, true);
+		if (null != img.LayoutInCell)
+			write(c_oSerImageType2.LayoutInCell, img.LayoutInCell);
+	};
     this.WriteImage = function(img)
     {
 		var oThis = this;
@@ -6536,12 +6551,7 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 				this.memory.WriteByte(c_oSerPropLenType.Long);
 				this.bs.writeMmToUEmu(AscFonts.FT_Common.UintToInt(img.Distance.B));
 			}
-            if(null != img.LayoutInCell)
-            {
-                this.memory.WriteByte(c_oSerImageType2.LayoutInCell);
-                this.memory.WriteByte(c_oSerPropLenType.Byte);
-                this.memory.WriteBool(img.LayoutInCell);
-            }
+			this.WriteImgPlacement(img);
 			if(null != img.RelativeHeight)
 			{
 				this.memory.WriteByte(c_oSerImageType2.RelativeHeight);
@@ -17920,6 +17930,7 @@ function DocSaveParams(bMailMergeDocx, bMailMergeHtml, isCompatible, docParts) {
 	this.docParts = docParts;
 	this.fieldMastersPartMap = {};
 	this.styleIds = null; // see GetStyleIdsForWrite
+	this.textBoxLinks = null; // see AscWord.getTextBoxLinks
 };
 DocSaveParams.prototype.WriteRunRevisionMove = function(par, callback) {
 	let oEndRun = par.GetParaEndRun();

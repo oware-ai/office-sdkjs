@@ -223,6 +223,7 @@
 			"word/Editor/Paragraph/ParaTextPr.js",
 			"word/Editor/Paragraph/ParaTextPrChanges.js",
 			"word/Editor/Paragraph/ParaDrawing.js",
+			"word/Editor/text-box-links.js",
 			"word/Editor/Paragraph/ParaDrawingChanges.js",
 			"word/Editor/Paragraph/ParagraphContentPos.js",
 			"word/Editor/Paragraph/ComplexFields/types.js",
