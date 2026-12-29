@@ -85,6 +85,7 @@ var c_oMainTables = {
 
 // Far away from the numbers that are given one after another
 const c_nKeptPartRecord = 200;
+const c_nOlePropertiesRecord = 201; // name, colours and exact size of an embedded object of a presentation
 const c_nChangedTransitionRecord = 201; // what was kept of a transition that was changed
 // In the common data of a slide
 const c_nSlideControlsRecord = 2;
@@ -1268,8 +1269,10 @@ function CBinaryFileWriter()
     this.WriteKeptObject = function(image)
     {
         const getName = function(url) {return String(url || "").split("?")[0].split("/").pop();};
-        if (image.keptRecords && getName(image.keptImage) === getName(image.getImageUrl()))
-            oThis.WriteKeptRecords(image);
+        const isSamePicture = getName(image.keptImage) === getName(image.getImageUrl());
+        oThis.WriteKeptRecords({keptRecords : (image.keptRecords || []).filter(function(record) {
+            return isSamePicture || c_nOlePropertiesRecord === record.type;
+        })});
     };
 
     this.WriteCustomShows = function(presentation)
@@ -2436,7 +2439,7 @@ function CBinaryFileWriter()
             oThis._WriteUChar1(4, _cap);
         }
 
-        oThis._WriteString2(10, Asc.g_oLcidIdToNameMap[rPr.Lang.Val]);
+        oThis._WriteString2(10, Asc.getLanguageName(rPr.Lang.Val));
 
         var _strike = null;
         if (rPr.DStrikeout === true)
@@ -6346,6 +6349,7 @@ function CBinaryFileWriter()
     window['AscCommon'].GetTableRowHeight = GetTableRowHeight;
     window['AscCommon'].c_oMainTables = c_oMainTables;
     window['AscCommon'].c_nKeptPartRecord = c_nKeptPartRecord;
+    window['AscCommon'].c_nOlePropertiesRecord = c_nOlePropertiesRecord;
     window['AscCommon'].c_nCreationIdRecord = c_nCreationIdRecord;
     window['AscCommon'].c_nSlideControlsRecord = c_nSlideControlsRecord;
     window['AscCommon'].c_nCommentIdsRecord = c_nCommentIdsRecord;

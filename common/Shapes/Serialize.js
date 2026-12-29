@@ -7284,7 +7284,7 @@ function BinaryPPTYLoader()
     // Ink, a 3D model or an add-in that the picture stands for. Comes after the picture and goes with this one only
     this.ReadKeptObject = function(pic, type)
     {
-        if (AscCommon.c_nKeptPartRecord !== type)
+        if (AscCommon.c_nKeptPartRecord !== type && AscCommon.c_nOlePropertiesRecord !== type)
         {
             this.stream.SkipRecord();
             return;
@@ -9212,7 +9212,7 @@ function BinaryPPTYLoader()
                     var lang = s.GetString2();
                     if(!(this.IsThemeLoader || this.IsFillingSmartArt))
                     {
-                        var nLcid = Asc.g_oLcidNameToIdMap[lang];
+                        var nLcid = Asc.getLanguageId(lang);
                         if(nLcid)
                             rPr.Lang.Val = nLcid;
                     }

@@ -730,6 +730,40 @@ $(function ()
 		assert.strictEqual(save(image).keptRecords, undefined, "Another picture doesn't stand for the object");
 	});
 
+	QUnit.test("Name and size of an embedded object stay when it gets another picture", function (assert)
+	{
+		const slide = AddSlide();
+		const object = AscFormat.ExecuteNoHistory(function ()
+		{
+			const result = new AscFormat.COleObject();
+			result.setBlipFill(AscFormat.CreateBlipFillUniFillFromUrl("media/image1.png").fill);
+			result.setSpPr(new AscFormat.CSpPr());
+			result.setApplicationId("Excel.Chart.8");
+			result.setDrawAspect(AscFormat.EOLEDrawAspect.oledrawaspectIcon);
+			result.setPixSizes(100, 50);
+			result.setParent(slide);
+			return result;
+		}, this, []);
+		object.keptRecords = [{type : 201, data : new Uint8Array([1, 2])}, {type : 200, data : new Uint8Array([3])}];
+		object.keptImage = "media/image1.png";
+		const save = function (value)
+		{
+			const writer = new AscCommon.CBinaryFileWriter();
+			writer.WriteImage(value);
+			const reader = new AscCommon.BinaryPPTYLoader();
+			reader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+			reader.TempMainObject = slide;
+			return reader.ReadPic(reader.stream.GetUChar());
+		};
+		const getTypes = function (value) {return (value.keptRecords || []).map(function (record) {return record.type;});};
+
+		const copy = object.copy();
+		assert.strictEqual(copy.m_nDrawAspect, AscFormat.EOLEDrawAspect.oledrawaspectIcon, "A copy is shown as an icon too");
+		assert.deepEqual(getTypes(save(copy)), [201, 200], "All is saved");
+		object.blipFill.RasterImageId = "media/image2.png";
+		assert.deepEqual(getTypes(save(object)), [201], "The name doesn't depend on the picture");
+	});
+
 	QUnit.test("Macro of a shape or a chart", function (assert)
 	{
 		const slide = AddSlide();

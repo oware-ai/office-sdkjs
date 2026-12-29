@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 
 (
@@ -248,6 +253,7 @@ function (window, undefined) {
         copy.setPixSizes(this.m_nPixWidth, this.m_nPixHeight);
         copy.setObjectFile(this.m_sObjectFile);
         copy.setOleType(this.m_nOleType);
+        copy.setDrawAspect(this.m_nDrawAspect);
         if(this.m_aBinaryData.length !== 0)
         {
             copy.setBinaryData(this.m_aBinaryData.slice(0, this.m_aBinaryData.length));
@@ -266,6 +272,8 @@ function (window, undefined) {
             copy.cachedPixH = this.cachedPixH;
             copy.cachedPixW = this.cachedPixW;
         }
+        copy.setLocks(this.locks);
+        AscFormat.setKeptRecords(copy, this.keptRecords, this.keptImage);
         return copy;
     };
 
