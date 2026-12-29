@@ -825,6 +825,27 @@ $(function ()
 		assert.deepEqual(result.custShowList, [{name : "Both", id : 0, slides : [1, 0, 1]}], "New places of the slides, without a deleted slide and an empty show");
 	});
 
+	QUnit.test("The default shape of a theme keeps its text settings", function (assert)
+	{
+		const shape = new AscFormat.DefaultShapeDefinition();
+		shape.bodyPr.lIns = 18288 / 36000;
+		shape.bodyPr.upright = true;
+		shape.lstStyle.levels[0] = new CParaPr();
+		shape.lstStyle.levels[0].DefaultRunPr = new CTextPr();
+		shape.lstStyle.levels[0].DefaultRunPr.FontSize = 13;
+		const result = ReadRecord(function (writer) {
+			writer.WriteRecord1(1, shape, writer.WriteDefaultShapeDefinition);
+		}, function (loader, length) {
+			loader.stream.GetUChar();
+			const read = loader.ReadDefaultShapeProperties();
+			assert.strictEqual(loader.stream.cur, length, "All of it is read");
+			return read;
+		});
+		assert.ok(Math.abs(result.bodyPr.lIns - 18288 / 36000) < 0.001, "Margin");
+		assert.strictEqual(result.bodyPr.upright, true, "Text stays upright");
+		assert.strictEqual(result.lstStyle.levels[0].DefaultRunPr.FontSize, 13, "Text size");
+	});
+
 	QUnit.test("Sections follow their slides", function (assert)
 	{
 		const slides = [0, 1, 2, 3, 4, 5].map(AddSlide);

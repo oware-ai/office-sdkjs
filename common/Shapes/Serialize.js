@@ -5677,18 +5677,12 @@ function BinaryPPTYLoader()
                 }
                 case 1:
                 {
-                    var _len = s.GetULong();
-                    s.Skip2(_len);
-
-                    // bodyPr
+                    def.bodyPr = this.ReadBodyPr();
                     break;
                 }
                 case 2:
                 {
-                    var _len = s.GetULong();
-                    s.Skip2(_len);
-
-                    // textstyles
+                    def.lstStyle = this.ReadTextListStyle();
                     break;
                 }
                 case 3:
