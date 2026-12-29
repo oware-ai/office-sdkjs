@@ -6331,6 +6331,13 @@ $(function () {
 		// ─────────────────────────────────────────────────────────────────────────────────────────
 		const defaultLCID = AscCommon.g_oDefaultCultureInfo.LCID;
 
+		// ranges are sorted by the editor's locale, see getRangeComparator
+		const defaultEditorLCID = api.tmpLCID;
+		const setSortLocale = function (lcid) {
+			AscCommon.setCurrentCultureInfo(lcid);
+			api.tmpLCID = defaultLCID === lcid ? defaultEditorLCID : lcid;
+		};
+
 		// check_sort_19 — Spanish (es-ES, LCID 3082)
 		// In Spanish, ñ is a distinct letter of the alphabet that comes AFTER all n-words and BEFORE o-words.
 		// In English locale, ñ has the primary weight of 'n', so "ñoño" sorts among n-words (before "oca" but also before "nube"/"nota").
@@ -6340,7 +6347,7 @@ $(function () {
 		testData = [['ñoño'], ['oca'], ['nota'], ['nube']];
 		range = ws.getRange2("A1:A4");
 
-		AscCommon.setCurrentCultureInfo(3082); // es-ES
+		setSortLocale(3082); // es-ES
 		expectedRes = [['nota'], ['nube'], ['ñoño'], ['oca']];
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
@@ -6350,7 +6357,7 @@ $(function () {
 		range.sort(Asc.c_oAscSortOptions.Descending, 0);
 		compareData(assert, range.bbox, expectedRes.slice().reverse(), "Desc check_sort_19 es-ES");
 
-		AscCommon.setCurrentCultureInfo(1033); // en-US
+		setSortLocale(1033); // en-US
 		expectedRes = [['ñoño'], ['nota'], ['nube'], ['oca']];
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
@@ -6369,7 +6376,7 @@ $(function () {
 		testData = [['搭'], ['啊'], ['鹅'], ['芭']];
 		range = ws.getRange2("A1:A4");
 
-		AscCommon.setCurrentCultureInfo(2052); // zh-CN
+		setSortLocale(2052); // zh-CN
 		expectedRes = [['啊'], ['芭'], ['搭'], ['鹅']];
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
@@ -6379,7 +6386,7 @@ $(function () {
 		range.sort(Asc.c_oAscSortOptions.Descending, 0);
 		compareData(assert, range.bbox, expectedRes.slice().reverse(), "Desc check_sort_20 zh-CN");
 
-		AscCommon.setCurrentCultureInfo(1033); // en-US
+		setSortLocale(1033); // en-US
 		expectedRes = [['啊'], ['搭'], ['芭'], ['鹅']];
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
@@ -6404,7 +6411,7 @@ $(function () {
 		testData = [['آفاق'], ['ابن'], ['إيمان'], ['أمل']];
 		range = ws.getRange2("A1:A4");
 
-		AscCommon.setCurrentCultureInfo(1025); // ar-SA
+		setSortLocale(1025); // ar-SA
 		// expectedRes = [['ابن'], ['إيمان'], ['أمل'], ['آفاق']]; // Excel
 		expectedRes = [['آفاق'], ['ابن'], ['أمل'], ['إيمان']];
 		range.fillData(testData);
@@ -6415,7 +6422,7 @@ $(function () {
 		range.sort(Asc.c_oAscSortOptions.Descending, 0);
 		compareData(assert, range.bbox, expectedRes.slice().reverse(), "Desc check_sort_21 ar-SA");
 
-		AscCommon.setCurrentCultureInfo(1033); // en-US
+		setSortLocale(1033); // en-US
 		// expectedRes = [['ابن'], ['إيمان'], ['أمل'], ['آفاق']]; // Excel
 		expectedRes = [['آفاق'], ['أمل'], ['إيمان'], ['ابن']];
 		range.fillData(testData);
@@ -6435,7 +6442,7 @@ $(function () {
 		testData = [['Caña'], ['Algo'], ['Cano']];
 		range = ws.getRange2("A1:A3");
 
-		AscCommon.setCurrentCultureInfo(3082); // es-ES
+		setSortLocale(3082); // es-ES
 		expectedRes = [['Algo'], ['Cano'], ['Caña']];
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
@@ -6445,7 +6452,7 @@ $(function () {
 		range.sort(Asc.c_oAscSortOptions.Descending, 0);
 		compareData(assert, range.bbox, expectedRes.slice().reverse(), "Desc check_sort_22 es-ES");
 
-		AscCommon.setCurrentCultureInfo(1033); // en-US
+		setSortLocale(1033); // en-US
 		expectedRes = [['Algo'], ['Caña'], ['Cano']];
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
@@ -6472,7 +6479,7 @@ $(function () {
 		testData = [['g'],['ä'],['0'],['t'],['å'],['r'],['ö'],['d'],['5'],['f'],['a'],['ö'],['s'],['7'],['å'],['h'],['ö'],['d'],['t'],['ä'],['b'],['g'],['r'],['f'],['d'],['a'],['g'],['y']];
 		range = ws.getRange2("A1:A28");
 
-		AscCommon.setCurrentCultureInfo(1053); // sv-SE
+		setSortLocale(1053); // sv-SE
 		expectedRes = [['0'],['5'],['7'],['a'],['a'],['b'],['d'],['d'],['d'],['f'],['f'],['g'],['g'],['g'],['h'],['r'],['r'],['s'],['t'],['t'],['y'],['å'],['å'],['ä'],['ä'],['ö'],['ö'],['ö']];
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
@@ -6482,7 +6489,7 @@ $(function () {
 		range.sort(Asc.c_oAscSortOptions.Descending, 0);
 		compareData(assert, range.bbox, expectedRes.slice().reverse(), "Desc check_sort_23 sv-SE");
 
-		AscCommon.setCurrentCultureInfo(1033); // en-US
+		setSortLocale(1033); // en-US
 		// expectedRes = [['0'],['5'],['7'],['a'],['a'],['ä'],['ä'],['å'],['å'],['b'],['d'],['d'],['d'],['f'],['f'],['g'],['g'],['g'],['h'],['ö'],['ö'],['ö'],['r'],['r'],['s'],['t'],['t'],['y']]; // Excel
 		expectedRes = [['0'],['5'],['7'],['a'],['a'],['å'],['å'],['ä'],['ä'],['b'],['d'],['d'],['d'],['f'],['f'],['g'],['g'],['g'],['h'],['ö'],['ö'],['ö'],['r'],['r'],['s'],['t'],['t'],['y']];
 		range.fillData(testData);
@@ -6503,7 +6510,7 @@ $(function () {
 		testData = [['bill\'s'], ['bills']];
 		range = ws.getRange2("A1:A2");
 
-		AscCommon.setCurrentCultureInfo(1033); // en-US
+		setSortLocale(1033); // en-US
 		// expectedRes = [['bills'], ['bill\'s']]; // Excel
 		expectedRes = [['bill\'s'], ['bills']];
 		range.fillData(testData);
@@ -6530,7 +6537,7 @@ $(function () {
 		// expectedRes = [['اسم'], ['إجابة'], ['أثر'], ['آية'], ['بيت'], ['تاج']]; // Excel
 		expectedRes = [['آية'], ['أثر'], ['إجابة'], ['اسم'], ['بيت'], ['تاج']]; // ICU/localeCompare
 
-		AscCommon.setCurrentCultureInfo(1025); // ar-SA
+		setSortLocale(1025); // ar-SA
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
 		compareData(assert, range.bbox, expectedRes, "Asc check_sort_25 ar-SA");
@@ -6539,7 +6546,7 @@ $(function () {
 		range.sort(Asc.c_oAscSortOptions.Descending, 0);
 		compareData(assert, range.bbox, expectedRes.slice().reverse(), "Desc check_sort_25 ar-SA");
 
-		AscCommon.setCurrentCultureInfo(1033); // en-US
+		setSortLocale(1033); // en-US
 		range.fillData(testData);
 		range.sort(Asc.c_oAscSortOptions.Ascending, 0);
 		compareData(assert, range.bbox, expectedRes, "Asc check_sort_25 en-US");
@@ -6549,7 +6556,7 @@ $(function () {
 		compareData(assert, range.bbox, expectedRes.slice().reverse(), "Desc check_sort_25 en-US");
 
 		// Restore original locale
-		AscCommon.setCurrentCultureInfo(defaultLCID);
+		setSortLocale(defaultLCID);
 
 	});
 	QUnit.test("Autofill - format Date, Date & Time and Time.", function (assert) {
