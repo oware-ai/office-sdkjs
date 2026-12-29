@@ -14085,6 +14085,10 @@ function RangeDataManagerElem(bbox, data)
 	asc_CPageOptions.prototype.asc_setGridLines = function (newVal) {
 		let oldVal = this.gridLines;
 		this.gridLines = newVal;
+		// Excel prints no lines when the file says that they are not set
+		if (newVal && false === this.gridLinesSet) {
+			this.gridLinesSet = null;
+		}
 		if (this.ws && AscCommon.History.Is_On() && oldVal !== this.gridLines) {
 			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoLayout, AscCH.historyitem_Layout_GridLines, this.ws.getId(),
 				null, new UndoRedoData_Layout(oldVal, newVal));
@@ -14115,12 +14119,8 @@ function RangeDataManagerElem(bbox, data)
 		}
 	};
 	asc_CPageOptions.prototype.asc_setGridLinesSet = function (newVal) {
-		/*let oldVal = this.verticalCentered;
-		this.verticalCentered = newVal;
-		if (this.ws && AscCommon.History.Is_On() && oldVal !== this.verticalCentered) {
-			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoLayout, AscCH.historyitem_Layout_VerticalCentered, this.ws.getId(),
-				null, new UndoRedoData_Layout(oldVal, newVal));
-		}*/
+		// Only from the file, there is nothing to change it with
+		this.gridLinesSet = newVal;
 	};
 	asc_CPageOptions.prototype.asc_setOptions = function (obj) {
 		let gridLines = obj.asc_getGridLines();

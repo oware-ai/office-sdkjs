@@ -5908,7 +5908,7 @@
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.insertRows);
 			}
-			if (null != sheetProtection.objects && sheetProtection.sheet) {
+			if (null != sheetProtection.objects) {
 				this.memory.WriteByte(c_oSerWorksheetProtection.Objects);
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.objects);
@@ -5918,9 +5918,8 @@
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.pivotTables);
 			}
-			// scenarios - in MS can be set to true only if the sheet is protected
-			// if it is set to true on an unprotected sheet, then after saving and opening in ms it goes back to false
-			if (null != sheetProtection.scenarios && sheetProtection.sheet) {
+			// Excel forgets objects and scenarios of a sheet that isn't protected, but they are in the file
+			if (null != sheetProtection.scenarios) {
 				this.memory.WriteByte(c_oSerWorksheetProtection.Scenarios);
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.scenarios);

@@ -195,6 +195,17 @@ $(function () {
 		assert.ok(col.clone().phonetic && col.isEqual(col.clone()));
 	});
 
+	QUnit.test("Printed grid lines that are not set", function (assert) {
+		const options = prepare([]).PagePrintOptions;
+		options.asc_setGridLines(true);
+		options.asc_setGridLinesSet(false);
+		assert.strictEqual(options.asc_getGridLinesSet(), false, "As in the file");
+		options.asc_setGridLines(false);
+		assert.strictEqual(options.asc_getGridLinesSet(), false, "Not changed when they are turned off");
+		options.asc_setGridLines(true);
+		assert.notStrictEqual(options.asc_getGridLinesSet(), false, "Turned on by the user, so Excel has to print them");
+	});
+
 	QUnit.test("Consolidated cells of another sheet", function (assert) {
 		const ws = prepare([]);
 		const other = ws.workbook.createWorksheet(1, "R&D");
