@@ -880,6 +880,11 @@
 		}
 	};
 
+	CGraphicObjectBase.prototype.copyMacro = function (copy) {
+		if (copy && this.macro) {
+			copy.setMacro(this.macro);
+		}
+	};
 	CGraphicObjectBase.prototype.assignMacro = function (sGuid) {
 		if (Array.isArray(this.spTree)) {
 			for (var nSp = 0; nSp < this.spTree.length; ++nSp) {

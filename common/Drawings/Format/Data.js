@@ -6475,6 +6475,7 @@ Because of this, the display is sometimes not correct.
         copy.cachedPixW = this.cachedPixW;
       }
       copy.setLocks(this.locks);
+      this.copyMacro(copy);
       if (this.group) {
         copy.setGroup(this.group);
       }
@@ -9292,6 +9293,7 @@ Because of this, the display is sometimes not correct.
         copy.cachedPixW = this.cachedPixW;
       }
       copy.setLocks(this.locks);
+      this.copyMacro(copy);
       return copy;
     };
     SmartArt.prototype.handleUpdateFill = function() {

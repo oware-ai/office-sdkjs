@@ -382,6 +382,7 @@
 				copy.cachedPixW = this.cachedPixW;
 			}
 			copy.setLocks(this.locks);
+			this.copyMacro(copy);
 			return copy;
 		};
 

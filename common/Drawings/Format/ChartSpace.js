@@ -5028,6 +5028,7 @@ function(window, undefined) {
 		copy.setThemeOverride(this.themeOverride);
 		copy.setBDeleted(this.bDeleted);
 		copy.setLocks(this.locks);
+		this.copyMacro(copy);
 		if (this.chartStyle && this.chartColors) {
 			copy.setChartStyle(this.chartStyle.createDuplicate());
 			copy.setChartColors(this.chartColors.createDuplicate());

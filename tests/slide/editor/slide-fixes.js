@@ -730,6 +730,29 @@ $(function ()
 		assert.strictEqual(save(image).keptRecords, undefined, "Another picture doesn't stand for the object");
 	});
 
+	QUnit.test("Macro of a shape or a chart", function (assert)
+	{
+		const slide = AddSlide();
+		const shape = AddTextShape(slide, "q");
+		shape.setMacro("[0]!Macro1");
+		assert.strictEqual(shape.copy().macro, "[0]!Macro1", "Copied with the shape");
+
+		const chart = builderApi.CreateChart("bar", [[1, 2]], ["a"], [1, 2], 3600000, 3600000, 24).Drawing;
+		chart.setParent(slide);
+		assert.notOk(chart.copy().macro, "Nothing to copy");
+		chart.setMacro("[0]!Macro2");
+		assert.strictEqual(chart.copy().macro, "[0]!Macro2", "Copied with the chart");
+
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.WriteGrFrame(chart);
+		const reader = new AscCommon.BinaryPPTYLoader();
+		reader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+		reader.TempMainObject = slide;
+		reader.presentation = slide.presentation;
+		reader.stream.GetUChar();
+		assert.strictEqual(reader.ReadGrFrame().macro, "[0]!Macro2", "Saved and opened");
+	});
+
 	QUnit.test("Animations of SmartArt parts keep their target", function (assert)
 	{
 		const id = "{AFBF704B-0639-4268-9020-F20199E7E4B7}";

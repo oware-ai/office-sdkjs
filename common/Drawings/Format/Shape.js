@@ -2821,6 +2821,7 @@
 			copy.setWordShape(this.bWordShape);
 			copy.setBDeleted(this.bDeleted);
 			copy.setLocks(this.locks);
+			this.copyMacro(copy);
 			if (!oPr || false !== oPr.cacheImage) {
 				copy.cachedImage = this.getBase64Img();
 				copy.cachedPixH = this.cachedPixH;

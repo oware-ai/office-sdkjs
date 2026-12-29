@@ -199,6 +199,7 @@
 				copy.cachedPixW = this.cachedPixW;
 			}
 			copy.setLocks(this.locks);
+			this.copyMacro(copy);
 			AscFormat.setKeptRecords(copy, this.keptRecords, this.keptImage);
 			return copy;
 		};
@@ -370,6 +371,7 @@
 				copy.setFLocksText(this.fLocksText);
 			}
 			copy.setLocks(this.locks);
+			this.copyMacro(copy);
 			return copy;
 		};
 

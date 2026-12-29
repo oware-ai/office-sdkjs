@@ -7803,6 +7803,9 @@ function BinaryPPTYLoader()
         if (_table == null && _chart == null && _slicer == null && _smartArt == null && _timeslicer == null)
             return null;
 
+        // Only a table stays in the frame
+        _graphic_frame.copyMacro([_chart, _slicer, _timeslicer, _smartArt].find(Boolean));
+
         if (_table != null)
         {
             _graphic_frame.checkEmptySpPrAndXfrm(_xfrm);
