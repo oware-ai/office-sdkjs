@@ -377,7 +377,11 @@ const KeptSectionItems = {
 };
 const KeptCellItems = {
 	12 : AscWord.KeptValues.LenType.Byte, // hideMark
-	14 : AscWord.KeptValues.LenType.Byte  // tcFitText
+	14 : AscWord.KeptValues.LenType.Byte, // tcFitText
+	16 : AscWord.KeptValues.LenType.Variable // CnfStyle
+};
+const KeptRowItems = {
+	20 : AscWord.KeptValues.LenType.Variable // CnfStyle
 };
 const KeptNumItems = {
 	3  : AscWord.KeptValues.LenType.Byte,     // AbstractNum_Type
@@ -4967,7 +4971,7 @@ Binary_tblPrWriter.prototype =
             this.memory.WriteByte(c_oSerPropLenType.Byte);
             this.memory.WriteBool(rowPr.TableHeader);
         }
-		AscWord.KeptValues.WriteItems(rowPr.Kept, {}, this.memory);
+		AscWord.KeptValues.WriteItems(rowPr.Kept, KeptRowItems, this.memory);
 		if (rowPr.PrChange && rowPr.ReviewInfo) {
 			this.memory.WriteByte(c_oSerProp_rowPrType.trPrChange);
 			this.memory.WriteByte(c_oSerPropLenType.Variable);
@@ -11130,7 +11134,7 @@ Binary_tblPrReader.prototype =
 			});
 			Pr.SetPrChange(trPr, reviewInfo);
         }
-        else if (!AscWord.KeptValues.ReadItem(Pr, {}, this.stream, type, length))
+        else if (!AscWord.KeptValues.ReadItem(Pr, KeptRowItems, this.stream, type, length))
             res = c_oSerConstants.ReadUnknown;
         return res;
     },
