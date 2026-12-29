@@ -296,11 +296,50 @@
 			return new Asc.Range(col, row, col, row);
 		});
 	}
-	/** Cells were moved to another place in the same sheet */
+	// The errors that are ignored belong to the cells. Everything else is about the sheet where it is
+	function moveIgnoredErrors(ws, from, offset, wsTo) {
+		const moved = {name : "ignoredErrors", attributes : [], children : []};
+		const isMoved = function(name) {
+			const range = AscCommonExcel.g_oRangeCache.getAscRange(name);
+			return !!range && from.containsRange(range);
+		};
+		setKeptItems(ws, changeItems(ws.keptItems, function(node) {
+			const names = "ignoredError" === node.name ? (getAttribute(node, "sqref") || "").split(/\s+/).filter(isMoved) : [];
+			if (!names.length)
+				return true;
+			const copy = {name : node.name, attributes : node.attributes.map(function(item) { return item.slice(); }), children : []};
+			setAttribute(copy, "sqref", names.map(function(name) {
+				const range = AscCommonExcel.g_oRangeCache.getAscRange(name).clone();
+				range.setOffset(offset);
+				return range.getName();
+			}).join(" "));
+			moved.children.push(copy);
+			const rest = getAttribute(node, "sqref").split(/\s+/).filter(function(name) { return name && !isMoved(name); });
+			setAttribute(node, "sqref", rest.join(" "));
+			return rest.length > 0;
+		}));
+		if (!moved.children.length)
+			return;
+		const items = wsTo.keptItems ? readItems(wsTo.keptItems) : [];
+		const index = items.findIndex(function(xml) { return /^<ignoredErrors[\s>]/.test(xml); });
+		const tree = -1 === index ? {children : [moved]} : parse(items[index]);
+		if (-1 !== index) {
+			// Its extensions are the last
+			const errors = tree.children[0];
+			errors.children.splice.apply(errors.children, [getElements(errors, "ignoredError").length, 0].concat(moved.children));
+		}
+		items.splice(-1 === index ? items.length : index, 1, toXml(tree));
+		setKeptItems(wsTo, writeItems(items));
+	}
+	/** Cells were moved to another place in the same sheet or in another one */
 	function move(ws, from, copy, offset, wsTo) {
 		const workbook = ws.workbook;
-		if (copy || wsTo && wsTo !== ws || workbook.bUndoChanges || workbook.bRedoChanges && !workbook.bCollaborativeChanges)
+		if (copy || workbook.bUndoChanges || workbook.bRedoChanges && !workbook.bCollaborativeChanges)
 			return;
+		if (wsTo && wsTo !== ws) {
+			moveIgnoredErrors(ws, from, offset, wsTo);
+			return;
+		}
 		changeSheet(ws, function(cells, first) {
 			if (!first && from.containsRange(cells))
 				cells.setOffset(offset);

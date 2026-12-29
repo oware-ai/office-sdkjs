@@ -185,6 +185,29 @@ $(function () {
 		assert.deepEqual(xml(ws), before, "Undo");
 	});
 
+	QUnit.test("Cells moved to another sheet", function (assert) {
+		const ws = prepare([SCENARIOS, ERRORS]);
+		const before = xml(ws);
+		const other = ws.workbook.createWorksheet(1, "Other");
+		const third = ws.workbook.createWorksheet(2, "Third");
+		third.keptItems = KeptItems.write(['<ignoredErrors><ignoredError sqref="F1" formula="1"/><extLst><ext uri="x"/></extLst></ignoredErrors>']);
+		const move = function (from, to, wsTo, copy) {
+			ws._moveRange(AscCommonExcel.g_oRangeCache.getAscRange(from), AscCommonExcel.g_oRangeCache.getAscRange(to), !!copy, wsTo);
+		};
+		move("D3:D5", "E8:E10", other, true);
+		assert.deepEqual([xml(ws), xml(other)], [before, []], "A copy");
+		move("D3:D5", "E8:E10", other);
+		assert.deepEqual(xml(other), ['<ignoredErrors><ignoredError sqref="E9" numberStoredAsText="1"/></ignoredErrors>'], "Only what belongs to the cells");
+		assert.strictEqual(xml(ws)[0], SCENARIOS, "The rest stays");
+		has(assert, ws, '<ignoredError sqref="A1:A9" numberStoredAsText="1"/>', "Other cells");
+		move("B5:B5", "B1:B1", third);
+		assert.deepEqual(xml(third), ['<ignoredErrors><ignoredError sqref="F1" formula="1"/><ignoredError sqref="B1" formula="1"/><extLst><ext uri="x"/></extLst></ignoredErrors>'], "Added to those of the sheet");
+		assert.strictEqual(xml(ws).join("").indexOf('formula="1"'), -1, "Gone with the cells");
+		AscCommon.History.Undo();
+		AscCommon.History.Undo();
+		assert.deepEqual([xml(ws), xml(other)], [before, []], "Undo");
+	});
+
 	QUnit.test("Rows and columns keep what the editor doesn't use", function (assert) {
 		const ws = prepare([]);
 		const styles = new AscCommonExcel.StylesForWrite();
