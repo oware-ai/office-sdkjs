@@ -5386,7 +5386,10 @@ function (window, undefined) {
 	cCOVAR.prototype.Calculate = function (arg) {
 
 		const [x, y] = arg;
-		if (!(x instanceof cArea || x instanceof cArray) || !(y instanceof cArea || y instanceof cArray)) {
+		const isRange = function (elem) {
+			return elem instanceof cArea || (elem instanceof cArea3D && elem.isSingleSheet());
+		};
+		if (!(isRange(x) || x instanceof cArray) || !(isRange(y) || y instanceof cArray)) {
 			return new cError(cErrorType.wrong_value_type);
 		}
 
@@ -5397,8 +5400,14 @@ function (window, undefined) {
 		}
 
 		// Keep the coordinates of non-empty cells so a blank skips only its own pair.
-		const xs = x instanceof cArea ? x.getMatrixNoEmpty() : x.getMatrix();
-		const ys = y instanceof cArea ? y.getMatrixNoEmpty() : y.getMatrix();
+		const getCells = function (elem) {
+			if (elem instanceof cArea3D) {
+				return elem.getMatrixNoEmpty()[0] || [];
+			}
+			return elem instanceof cArea ? elem.getMatrixNoEmpty() : elem.getMatrix();
+		};
+		const xs = getCells(x);
+		const ys = getCells(y);
 		function forEachPair(callback) {
 			xs.forEach(function (row, i) {
 				row.forEach(function (a, j) {

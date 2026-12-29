@@ -1920,13 +1920,15 @@ function (window, undefined) {
 			return null;
 		}
 
+		// undefined if the series have different ones
 		const selectedSeries = this.chartSpace.getSelectedSeries();
-		const allSeries = this.chartSpace.getAllSeries();
-		const ser = selectedSeries || (allSeries && allSeries[0]);
-		if (ser && ser.errBars && ser.errBars.length) {
-			return ser.errBars[0].errValType;
+		const types = (selectedSeries ? [selectedSeries] : this.chartSpace.getAllSeries() || []).map(function (ser) {
+			return ser.errBars && ser.errBars.length ? ser.errBars[0].errValType : null;
+		});
+		if (!types.length) {
+			return null;
 		}
-		return null;
+		return types.every(function (type) {return type === types[0];}) ? types[0] : undefined;
 	};
 	asc_ChartSettings.prototype.isValidErrorBarsCustom = function (sVal) {
 		return AscFormat.CErrBars.prototype.isValidCustomValue(sVal);
