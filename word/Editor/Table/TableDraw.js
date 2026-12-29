@@ -332,20 +332,20 @@ CTable.prototype.private_DrawRowOuterBorder = function(pGraphics, TableBorders, 
 		}
 		if (null === X_left_old || Math.abs(X_left_new - X_left_old) < 0.001)
 		{
-			pGraphics.drawVerLine(c_oAscLineDrawingRule.Center, X_left_new, Y_top, Y_bottom, TableBorders.Left.Size);
+			TableBorders.Left.DrawVerLine(pGraphics, c_oAscLineDrawingRule.Center, X_left_new, Y_top, Y_bottom);
 		}
 		else
 		{
 			if (X_left_new > X_left_old)
 			{
-				pGraphics.drawHorLineExt(c_oAscLineDrawingRule.Top, Y_top, X_left_old, X_left_new, TableBorders.Left.Size, -TableBorders.Left.Size / 2, 0);
+				TableBorders.Left.DrawHorLine(pGraphics, c_oAscLineDrawingRule.Top, Y_top, X_left_old, X_left_new, -TableBorders.Left.GetLineWidth() / 2, 0);
 			}
 			else
 			{
-				pGraphics.drawHorLineExt(c_oAscLineDrawingRule.Bottom, Y_top, X_left_old, X_left_new, TableBorders.Left.Size, +TableBorders.Left.Size / 2, -TableBorders.Left.Size / 2);
+				TableBorders.Left.DrawHorLine(pGraphics, c_oAscLineDrawingRule.Bottom, Y_top, X_left_old, X_left_new, +TableBorders.Left.GetLineWidth() / 2, -TableBorders.Left.GetLineWidth() / 2);
 			}
 
-			pGraphics.drawVerLine(c_oAscLineDrawingRule.Center, X_left_new, Y_top, Y_bottom, TableBorders.Left.Size);
+			TableBorders.Left.DrawVerLine(pGraphics, c_oAscLineDrawingRule.Center, X_left_new, Y_top, Y_bottom);
 		}
 	}
 	else //if ( border_None === TableBorders.Left.Value )
@@ -372,20 +372,20 @@ CTable.prototype.private_DrawRowOuterBorder = function(pGraphics, TableBorders, 
 		}
 		if (null === X_right_old || Math.abs(X_right_new - X_right_old) < 0.001)
 		{
-			pGraphics.drawVerLine(c_oAscLineDrawingRule.Center, X_right_new, Y_top, Y_bottom, TableBorders.Right.Size);
+			TableBorders.Right.DrawVerLine(pGraphics, c_oAscLineDrawingRule.Center, X_right_new, Y_top, Y_bottom, {isReverse : true});
 		}
 		else
 		{
 			if (X_right_new > X_right_old)
 			{
-				pGraphics.drawHorLineExt(c_oAscLineDrawingRule.Bottom, Y_top, X_right_old, X_right_new, TableBorders.Right.Size, -TableBorders.Right.Size / 2, +TableBorders.Right.Size / 2);
+				TableBorders.Right.DrawHorLine(pGraphics, c_oAscLineDrawingRule.Bottom, Y_top, X_right_old, X_right_new, -TableBorders.Right.GetLineWidth() / 2, +TableBorders.Right.GetLineWidth() / 2);
 			}
 			else
 			{
-				pGraphics.drawHorLineExt(c_oAscLineDrawingRule.Top, Y_top, X_right_old, X_right_new, TableBorders.Right.Size, +TableBorders.Right.Size / 2, 0);
+				TableBorders.Right.DrawHorLine(pGraphics, c_oAscLineDrawingRule.Top, Y_top, X_right_old, X_right_new, +TableBorders.Right.GetLineWidth() / 2, 0);
 			}
 
-			pGraphics.drawVerLine(c_oAscLineDrawingRule.Center, X_right_new, Y_top, Y_bottom, TableBorders.Right.Size);
+			TableBorders.Right.DrawVerLine(pGraphics, c_oAscLineDrawingRule.Center, X_right_new, Y_top, Y_bottom, {isReverse : true});
 		}
 	}
 	else //if ( border_None === TableBorders.Right.Value )
@@ -415,13 +415,13 @@ CTable.prototype.private_DrawRowOuterBorder = function(pGraphics, TableBorders, 
 			// Additional thickness values of the right and left borders
 			var LeftMW = 0;
 			if (border_Single === TableBorders.Left.Value)
-				LeftMW = -TableBorders.Left.Size / 2;
+				LeftMW = -TableBorders.Left.GetLineWidth() / 2;
 
 			var RightMW = 0;
 			if (border_Single === TableBorders.Right.Value)
-				RightMW = +TableBorders.Right.Size / 2;
+				RightMW = +TableBorders.Right.GetLineWidth() / 2;
 
-			pGraphics.drawHorLineExt(c_oAscLineDrawingRule.Top, Y_top, X_left_new, X_right_new, TableBorders.Top.Size, LeftMW, RightMW);
+			TableBorders.Top.DrawHorLine(pGraphics, c_oAscLineDrawingRule.Top, Y_top, X_left_new, X_right_new, LeftMW, RightMW);
 		}
 		else //if ( border_None === TableBorders.Top.Value )
 		{
@@ -443,13 +443,13 @@ CTable.prototype.private_DrawRowOuterBorder = function(pGraphics, TableBorders, 
 			// Additional thickness values of the right and left borders
 			var LeftMW = 0;
 			if (border_Single === TableBorders.Left.Value)
-				LeftMW = -TableBorders.Left.Size / 2;
+				LeftMW = -TableBorders.Left.GetLineWidth() / 2;
 
 			var RightMW = 0;
 			if (border_Single === TableBorders.Right.Value)
-				RightMW = +TableBorders.Right.Size / 2;
+				RightMW = +TableBorders.Right.GetLineWidth() / 2;
 
-			pGraphics.drawHorLineExt(c_oAscLineDrawingRule.Top, Y_bottom, X_left_new, X_right_new, TableBorders.Bottom.Size, LeftMW, RightMW);
+			TableBorders.Bottom.DrawHorLine(pGraphics, c_oAscLineDrawingRule.Top, Y_bottom, X_left_new, X_right_new, LeftMW, RightMW, {isReverse : true});
 		}
 		else //if ( border_None === TableBorders.Bottom.Value )
 		{
@@ -708,20 +708,20 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
     const mirror = 2 * Page.X + this.TableSumGrid[this.TableSumGrid.length - 1];
     const toLogicalStart = cell => bidiVisual ? mirror - (Page.X + cell.X_cell_end) : Page.X + cell.X_cell_start;
     const toLogicalEnd = cell => bidiVisual ? mirror - (Page.X + cell.X_cell_start) : Page.X + cell.X_cell_end;
-    const drawVertical = (rule, x, y0, y1, width) => {
+    const drawVertical = (rule, x, y0, y1, border, options) => {
         if (bidiVisual)
         {
             x = mirror - x;
             if (rule !== c_oAscLineDrawingRule.Center)
                 rule = rule === c_oAscLineDrawingRule.Left ? c_oAscLineDrawingRule.Right : c_oAscLineDrawingRule.Left;
         }
-        pGraphics.drawVerLine(rule, x, y0, y1, width);
+        border.DrawVerLine(pGraphics, rule, x, y0, y1, options);
     };
-    const drawHorizontal = (rule, y, x0, x1, width, left, right) => {
+    const drawHorizontal = (rule, y, x0, x1, border, left, right, options) => {
         if (bidiVisual)
-            pGraphics.drawHorLineExt(rule, y, mirror - x1, mirror - x0, width, -right, -left);
+            border.DrawHorLine(pGraphics, rule, y, mirror - x1, mirror - x0, -right, -left, options);
         else
-            pGraphics.drawHorLineExt(rule, y, x0, x1, width, left, right);
+            border.DrawHorLine(pGraphics, rule, y, x0, x1, left, right, options);
     };
     const drawEmpty = (x0, y0, x1, y1) => {
         if (bidiVisual)
@@ -790,7 +790,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                         {
                             pGraphics.SetBorder(CellBorders.Left);
                         }
-                        drawVertical( c_oAscLineDrawingRule.Left, X_cell_start, Y, Y + RealHeight, CellBorders.Left.Size );
+                        drawVertical( c_oAscLineDrawingRule.Left, X_cell_start, Y, Y + RealHeight, CellBorders.Left );
                     }
                     else //if ( border_None === CellBorders.Left.Value )
                     {
@@ -806,7 +806,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                         {
                             pGraphics.SetBorder(CellBorders.Right);
                         }
-                        drawVertical( c_oAscLineDrawingRule.Right, X_cell_end, Y, Y + RealHeight, CellBorders.Right.Size );
+                        drawVertical( c_oAscLineDrawingRule.Right, X_cell_end, Y, Y + RealHeight, CellBorders.Right, {isReverse : true} );
                     }
                     else //if ( border_None === CellBorders.Right.Value )
                     {
@@ -822,7 +822,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                         {
                             pGraphics.SetBorder(CellBorders.Top);
                         }
-                        drawHorizontal( c_oAscLineDrawingRule.Top, Y - CellBorders.Top.Size, X_cell_start, X_cell_end, CellBorders.Top.Size, 0, 0 );
+                        drawHorizontal( c_oAscLineDrawingRule.Top, Y - CellBorders.Top.GetLineWidth(), X_cell_start, X_cell_end, CellBorders.Top, 0, 0 );
                     }
                     else //if ( border_None === CellBorders.Top.Value )
                     {
@@ -838,7 +838,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                         {
                             pGraphics.SetBorder(CellBorders.Bottom);
                         }
-                        drawHorizontal( c_oAscLineDrawingRule.Bottom, Y + RealHeight + CellBorders.Bottom.Size, X_cell_start, X_cell_end, CellBorders.Bottom.Size, 0, 0 );
+                        drawHorizontal( c_oAscLineDrawingRule.Bottom, Y + RealHeight + CellBorders.Bottom.GetLineWidth(), X_cell_start, X_cell_end, CellBorders.Bottom, 0, 0, {isReverse : true} );
                     }
                     else //if ( border_None === CellBorders.Bottom.Value )
                     {
@@ -871,7 +871,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                             {
                                 pGraphics.SetBorder(CurBorderInfo);
                             }
-                            drawVertical( c_oAscLineDrawingRule.Center, X_cell_start, Y0, Y1, CurBorderInfo.Size );
+                            drawVertical( c_oAscLineDrawingRule.Center, X_cell_start, Y0, Y1, CurBorderInfo );
                         }
                         else //if ( border_None === CurBorderInfo.Value )
                         {
@@ -906,7 +906,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                 {
                                     pGraphics.SetBorder(CurBorderInfo);
                                 }
-                                drawVertical( c_oAscLineDrawingRule.Center, X_cell_end, Y0, Y1, CurBorderInfo.Size );
+                                drawVertical( c_oAscLineDrawingRule.Center, X_cell_end, Y0, Y1, CurBorderInfo, {isReverse : true} );
                             }
                             else //if ( border_None === CurBorderInfo.Value )
                             {
@@ -978,13 +978,13 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                         {
                                             var Prev_Cell_BorderInfo_Left = Prev_Cell.GetBorderInfo().Left;
                                             if( null != Prev_Cell_BorderInfo_Left && Prev_Cell_BorderInfo_Left.length > Num && border_Single === Prev_Cell_BorderInfo_Left[Num].Value )
-                                                Max_r = Prev_Cell_BorderInfo_Left[Num].Size / 2;
+                                                Max_r = Prev_Cell_BorderInfo_Left[Num].GetLineWidth() / 2;
                                         }
                                         else
                                         {
                                             var Prev_Cell_BorderInfo_Right = Prev_Cell.GetBorderInfo().Right;
                                             if( null != Prev_Cell_BorderInfo_Right && Prev_Cell_BorderInfo_Right.length > Num && border_Single === Prev_Cell_BorderInfo_Right[Num].Value )
-                                                Max_r = Prev_Cell_BorderInfo_Right[Num].Size / 2;
+                                                Max_r = Prev_Cell_BorderInfo_Right[Num].GetLineWidth() / 2;
                                         }
 
                                         break;
@@ -992,11 +992,11 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                 }
                             }
 
-                            if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[0].Value && BorderInfo_Right[0].Size / 2 > Max_r )
-                                Max_r = BorderInfo_Right[0].Size / 2;
+                            if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[0].Value && BorderInfo_Right[0].GetLineWidth() / 2 > Max_r )
+                                Max_r = BorderInfo_Right[0].GetLineWidth() / 2;
 
                             // We give preference to the wider border
-                            if ( border_Single === CurBorderInfo.Value && CurBorderInfo.Size > LastBorderTop_prev.W )
+                            if ( border_Single === CurBorderInfo.Value && CurBorderInfo.GetLineWidth() > LastBorderTop_prev.W )
                                 RightMW = Max_r;
                             else
                                 RightMW = -Max_r;
@@ -1044,14 +1044,14 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                         {
                                             var Prev_Cell_BorderInfo_Left = Prev_Cell.GetBorderInfo().Left;
                                             if( null != Prev_Cell_BorderInfo_Left && Prev_Cell_BorderInfo_Left.length > Num && border_Single === Prev_Cell_BorderInfo_Left[Num].Value )
-                                                Max_l = Prev_Cell_BorderInfo_Left[Num].Size / 2;
+                                                Max_l = Prev_Cell_BorderInfo_Left[Num].GetLineWidth() / 2;
 
                                         }
                                         else
                                         {
                                             var Prev_Cell_BorderInfo_Right = Prev_Cell.GetBorderInfo().Right;
                                             if( null != Prev_Cell_BorderInfo_Right && Prev_Cell_BorderInfo_Right.length > Num && border_Single === Prev_Cell_BorderInfo_Right[Num].Value )
-                                                Max_l = Prev_Cell_BorderInfo_Right[Num].Size / 2;
+                                                Max_l = Prev_Cell_BorderInfo_Right[Num].GetLineWidth() / 2;
                                         }
 
                                         break;
@@ -1059,14 +1059,14 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                 }
                             }
 
-                            if( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[0].Value && BorderInfo_Left[0].Size / 2 > Max_l )
-                                Max_l = BorderInfo_Left[0].Size / 2;
+                            if( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[0].Value && BorderInfo_Left[0].GetLineWidth() / 2 > Max_l )
+                                Max_l = BorderInfo_Left[0].GetLineWidth() / 2;
 
                             LastBorderTop.L = Max_l;
                             LastBorderTop.W = 0;
 
                             if ( border_Single === CurBorderInfo.Value )
-                                LastBorderTop.W = CurBorderInfo.Size;
+                                LastBorderTop.W = CurBorderInfo.GetLineWidth();
                         }
 
                         if ( border_Single === CurBorderInfo.Value )
@@ -1077,7 +1077,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                             {
                                 pGraphics.SetBorder(CurBorderInfo);
                             }
-                            drawHorizontal( c_oAscLineDrawingRule.Top, Y, X0, X1, CurBorderInfo.Size, LeftMW, RightMW );
+                            drawHorizontal( c_oAscLineDrawingRule.Top, Y, X0, X1, CurBorderInfo, LeftMW, RightMW );
                         }
                         else //if ( border_None === CurBorderInfo.Value )
                         {
@@ -1166,7 +1166,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                     {
                         pGraphics.SetBorder(CellBorders.Left);
                     }
-                    drawVertical( c_oAscLineDrawingRule.Left, X_cell_start, Y - CellBorders.Top.Size, Y + RealHeight + CellBorders.Bottom.Size, CellBorders.Left.Size );
+                    drawVertical( c_oAscLineDrawingRule.Left, X_cell_start, Y - CellBorders.Top.GetLineWidth(), Y + RealHeight + CellBorders.Bottom.GetLineWidth(), CellBorders.Left );
                 }
                 else //if ( border_None === CellBorders.Left.Value )
                 {
@@ -1182,7 +1182,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                     {
                         pGraphics.SetBorder(CellBorders.Right);
                     }
-                    drawVertical( c_oAscLineDrawingRule.Right, X_cell_end, Y - CellBorders.Top.Size, Y + RealHeight + CellBorders.Bottom.Size, CellBorders.Right.Size );
+                    drawVertical( c_oAscLineDrawingRule.Right, X_cell_end, Y - CellBorders.Top.GetLineWidth(), Y + RealHeight + CellBorders.Bottom.GetLineWidth(), CellBorders.Right, {isReverse : true} );
                 }
                 else //if ( border_None === CellBorders.Right.Value )
                 {
@@ -1199,7 +1199,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                     {
                         pGraphics.SetBorder(CellBorders.Top);
                     }
-                    drawHorizontal( c_oAscLineDrawingRule.Top, Y - CellBorders.Top.Size, X_cell_start, X_cell_end, CellBorders.Top.Size, 0, 0 );
+                    drawHorizontal( c_oAscLineDrawingRule.Top, Y - CellBorders.Top.GetLineWidth(), X_cell_start, X_cell_end, CellBorders.Top, 0, 0 );
                 }
                 else //if ( border_None === CellBorders.Top.Value )
                 {
@@ -1215,7 +1215,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                     {
                         pGraphics.SetBorder(CellBorders.Bottom);
                     }
-                    drawHorizontal( c_oAscLineDrawingRule.Bottom, Y + RealHeight + CellBorders.Bottom.Size, X_cell_start, X_cell_end, CellBorders.Bottom.Size, 0, 0 );
+                    drawHorizontal( c_oAscLineDrawingRule.Bottom, Y + RealHeight + CellBorders.Bottom.GetLineWidth(), X_cell_start, X_cell_end, CellBorders.Bottom, 0, 0, {isReverse : true} );
                 }
                 else //if ( border_None === CellBorders.Bottom.Value )
                 {
@@ -1244,14 +1244,14 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                     {
                         RGBA =  CurBorderInfo.Get_Color2(Theme, ColorMap);
                         pGraphics.p_color( RGBA.r, RGBA.g, RGBA.b, 255 );
-                        //pGraphics.p_width( CurBorderInfo.Size * 1000 );
+                        //pGraphics.p_width( CurBorderInfo.GetLineWidth() * 1000 );
                         //pGraphics._s();
                         if(pGraphics.SetBorder)
                         {
                             pGraphics.SetBorder(CurBorderInfo);
                         }
 
-                        drawVertical( c_oAscLineDrawingRule.Center, X_cell_start, Y0, Y1, CurBorderInfo.Size );
+                        drawVertical( c_oAscLineDrawingRule.Center, X_cell_start, Y0, Y1, CurBorderInfo );
                         //pGraphics._m( X_cell_start * 100, Y0 * 100 );
                         //pGraphics._l( X_cell_start * 100, Y1 * 100 );
 
@@ -1288,14 +1288,14 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                             RGBA =  CurBorderInfo.Get_Color2(Theme, ColorMap);
                             pGraphics.p_color( RGBA.r, RGBA.g, RGBA.b, 255 );
-                            //pGraphics.p_width( CurBorderInfo.Size * 1000 );
+                            //pGraphics.p_width( CurBorderInfo.GetLineWidth() * 1000 );
                             //pGraphics._s();
                             if(pGraphics.SetBorder)
                             {
                                 pGraphics.SetBorder(CurBorderInfo);
                             }
 
-                            drawVertical( c_oAscLineDrawingRule.Center, X_cell_end, Y0, Y1, CurBorderInfo.Size );
+                            drawVertical( c_oAscLineDrawingRule.Center, X_cell_end, Y0, Y1, CurBorderInfo, {isReverse : true} );
                             //pGraphics._m( X_cell_end * 100, Y0 * 100 );
                             //pGraphics._l( X_cell_end * 100, Y1 * 100 );
 
@@ -1373,13 +1373,13 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                     {
                                         var Prev_Cell_BorderInfo_Left = Prev_Cell.GetBorderInfo().Left;
                                         if( null != Prev_Cell_BorderInfo_Left && Prev_Cell_BorderInfo_Left.length > Num && border_Single === Prev_Cell_BorderInfo_Left[Num].Value )
-                                            Max_r = Prev_Cell_BorderInfo_Left[Num].Size / 2;
+                                            Max_r = Prev_Cell_BorderInfo_Left[Num].GetLineWidth() / 2;
                                     }
                                     else
                                     {
                                         var Prev_Cell_BorderInfo_Right = Prev_Cell.GetBorderInfo().Right;
                                         if( null != Prev_Cell_BorderInfo_Right && Prev_Cell_BorderInfo_Right.length > Num && border_Single === Prev_Cell_BorderInfo_Right[Num].Value )
-                                            Max_r = Prev_Cell_BorderInfo_Right[Num].Size / 2;
+                                            Max_r = Prev_Cell_BorderInfo_Right[Num].GetLineWidth() / 2;
                                     }
 
                                     break;
@@ -1387,17 +1387,17 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                             }
                         }
 
-                        if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[0].Value && BorderInfo_Right[0].Size / 2 > Max_r )
-                            Max_r = BorderInfo_Right[0].Size / 2;
+                        if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[0].Value && BorderInfo_Right[0].GetLineWidth() / 2 > Max_r )
+                            Max_r = BorderInfo_Right[0].GetLineWidth() / 2;
 
                         // We give preference to the wider border
-                        if ( border_Single === CurBorderInfo.Value && CurBorderInfo.Size > LastBorderTop_prev.W )
+                        if ( border_Single === CurBorderInfo.Value && CurBorderInfo.GetLineWidth() > LastBorderTop_prev.W )
                             RightMW = Max_r;//X1 += Max_r;
                         else
                             RightMW = -Max_r;//X1 -= Max_r;
 
-                        if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[0].Value && CurBorderInfo.Size <= BorderInfo_Right[0].Size )
-                            RightMW = -BorderInfo_Right[0].Size / 2;
+                        if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[0].Value && CurBorderInfo.GetLineWidth() <= BorderInfo_Right[0].GetLineWidth() )
+                            RightMW = -BorderInfo_Right[0].GetLineWidth() / 2;
                     }
 
                     if ( 0 === Index )
@@ -1442,14 +1442,14 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                     {
                                         var Prev_Cell_BorderInfo_Left = Prev_Cell.GetBorderInfo().Left;
                                         if( null != Prev_Cell_BorderInfo_Left && Prev_Cell_BorderInfo_Left.length > Num && border_Single === Prev_Cell_BorderInfo_Left[Num].Value )
-                                            Max_l = Prev_Cell_BorderInfo_Left[Num].Size / 2;
+                                            Max_l = Prev_Cell_BorderInfo_Left[Num].GetLineWidth() / 2;
 
                                     }
                                     else
                                     {
                                         var Prev_Cell_BorderInfo_Right = Prev_Cell.GetBorderInfo().Right;
                                         if( null != Prev_Cell_BorderInfo_Right && Prev_Cell_BorderInfo_Right.length > Num && border_Single === Prev_Cell_BorderInfo_Right[Num].Value )
-                                            Max_l = Prev_Cell_BorderInfo_Right[Num].Size / 2;
+                                            Max_l = Prev_Cell_BorderInfo_Right[Num].GetLineWidth() / 2;
                                     }
 
                                     break;
@@ -1457,20 +1457,20 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                             }
                         }
 
-                        if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[0].Value && BorderInfo_Left[0].Size / 2 > Max_l )
-                            Max_l = BorderInfo_Left[0].Size / 2;
+                        if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[0].Value && BorderInfo_Left[0].GetLineWidth() / 2 > Max_l )
+                            Max_l = BorderInfo_Left[0].GetLineWidth() / 2;
 
                         //X0 -= Max_l;
                         LeftMW = -Max_l;
 
-                        if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[0].Value && CurBorderInfo.Size <= BorderInfo_Left[0].Size )
-                            LeftMW = BorderInfo_Left[0].Size / 2;
+                        if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[0].Value && CurBorderInfo.GetLineWidth() <= BorderInfo_Left[0].GetLineWidth() )
+                            LeftMW = BorderInfo_Left[0].GetLineWidth() / 2;
 
                         LastBorderTop.L = Max_l;
                         LastBorderTop.W = 0;
 
                         if ( border_Single === CurBorderInfo.Value )
-                            LastBorderTop.W = CurBorderInfo.Size;
+                            LastBorderTop.W = CurBorderInfo.GetLineWidth();
                     }
 
                     if ( border_Single === CurBorderInfo.Value )
@@ -1478,16 +1478,16 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                         RGBA =  CurBorderInfo.Get_Color2(Theme, ColorMap);
                         pGraphics.p_color( RGBA.r, RGBA.g, RGBA.b, 255 );
-                        //pGraphics.p_width( CurBorderInfo.Size * 1000 );
+                        //pGraphics.p_width( CurBorderInfo.GetLineWidth() * 1000 );
                         //pGraphics._s();
                         if(pGraphics.SetBorder)
                         {
                             pGraphics.SetBorder(CurBorderInfo);
                         }
 
-                        drawHorizontal( this.bPresentation ? c_oAscLineDrawingRule.Center : c_oAscLineDrawingRule.Top, Y, X0, X1, CurBorderInfo.Size, LeftMW, RightMW );
-                        //pGraphics._m( X0 * 100, ( Y + CurBorderInfo.Size / 2 ) * 100 );
-                        //pGraphics._l( X1 * 100, ( Y + CurBorderInfo.Size / 2 ) * 100 );
+                        drawHorizontal( this.bPresentation ? c_oAscLineDrawingRule.Center : c_oAscLineDrawingRule.Top, Y, X0, X1, CurBorderInfo, LeftMW, RightMW );
+                        //pGraphics._m( X0 * 100, ( Y + CurBorderInfo.GetLineWidth() / 2 ) * 100 );
+                        //pGraphics._l( X1 * 100, ( Y + CurBorderInfo.GetLineWidth() / 2 ) * 100 );
 
                         //pGraphics.ds();
                     }
@@ -1512,7 +1512,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                         RGBA =  BottomBorder.Get_Color2(Theme, ColorMap);
                         pGraphics.p_color( RGBA.r, RGBA.g, RGBA.b, 255 );
-                        //pGraphics.p_width( BottomBorder.Size * 1000 );
+                        //pGraphics.p_width( BottomBorder.GetLineWidth() * 1000 );
                         //pGraphics._s();
                         if(pGraphics.SetBorder)
                         {
@@ -1524,25 +1524,25 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                         var LeftMW = 0;
                         if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[BorderInfo_Left.length - 1].Value )
-                            LeftMW = -BorderInfo_Left[BorderInfo_Left.length - 1].Size / 2;
+                            LeftMW = -BorderInfo_Left[BorderInfo_Left.length - 1].GetLineWidth() / 2;
 
                         var RightMW = 0;
                         if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[BorderInfo_Right.length - 1].Value )
-                            RightMW = +BorderInfo_Right[BorderInfo_Right.length - 1].Size / 2;
+                            RightMW = +BorderInfo_Right[BorderInfo_Right.length - 1].GetLineWidth() / 2;
 
-                        drawHorizontal( c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder.Size, LeftMW, RightMW );
+                        drawHorizontal( c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder, LeftMW, RightMW, {isReverse : true} );
 
                         //var X0 = X_cell_start;
                         //var X1 = X_cell_end;
 
                         //if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[BorderInfo_Left.length - 1].Value )
-                        //    X0 -= BorderInfo_Left[BorderInfo_Left.length - 1].Size / 2;
+                        //    X0 -= BorderInfo_Left[BorderInfo_Left.length - 1].GetLineWidth() / 2;
 
                         //if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[BorderInfo_Right.length - 1].Value )
-                        //    X1 += BorderInfo_Right[BorderInfo_Right.length - 1].Size / 2;
+                        //    X1 += BorderInfo_Right[BorderInfo_Right.length - 1].GetLineWidth() / 2;
 
-                        //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
-                        //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
+                        //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
+                        //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
 
                         //pGraphics.ds();
                     }
@@ -1568,7 +1568,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                                 RGBA =  BottomBorder.Get_Color2(Theme, ColorMap);
                                 pGraphics.p_color( RGBA.r, RGBA.g, RGBA.b, 255 );
-                                //pGraphics.p_width( BottomBorder.Size * 1000 );
+                                //pGraphics.p_width( BottomBorder.GetLineWidth() * 1000 );
                                 //pGraphics._s();
                                 if(pGraphics.SetBorder)
                                 {
@@ -1580,25 +1580,25 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                                 var LeftMW = 0;
                                 if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[BorderInfo_Left.length - 1].Value )
-                                    LeftMW = -BorderInfo_Left[BorderInfo_Left.length - 1].Size / 2;
+                                    LeftMW = -BorderInfo_Left[BorderInfo_Left.length - 1].GetLineWidth() / 2;
 
                                 var RightMW = 0;
                                 if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[BorderInfo_Right.length - 1].Value )
-                                    RightMW = +BorderInfo_Right[BorderInfo_Right.length - 1].Size / 2;
+                                    RightMW = +BorderInfo_Right[BorderInfo_Right.length - 1].GetLineWidth() / 2;
 
-                                drawHorizontal( this.bPresentation ? c_oAscLineDrawingRule.Center : c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder.Size, LeftMW, RightMW );
+                                drawHorizontal( this.bPresentation ? c_oAscLineDrawingRule.Center : c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder, LeftMW, RightMW, {isReverse : true} );
 
                                 //var X0 = X_cell_start;
                                 //var X1 = X_cell_end;
 
                                 //if ( BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[BorderInfo_Left.length - 1].Value )
-                                //    X0 -= BorderInfo_Left[BorderInfo_Left.length - 1].Size / 2;
+                                //    X0 -= BorderInfo_Left[BorderInfo_Left.length - 1].GetLineWidth() / 2;
 
                                 //if ( BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[BorderInfo_Right.length - 1].Value )
-                                //    X1 += BorderInfo_Right[BorderInfo_Right.length - 1].Size / 2;
+                                //    X1 += BorderInfo_Right[BorderInfo_Right.length - 1].GetLineWidth() / 2;
 
-                                //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
-                                //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
+                                //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
+                                //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
 
                                 //pGraphics.ds();
                             }
@@ -1623,7 +1623,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                         pGraphics.SetBorder(BottomBorder);
                                     }
 
-                                    pGraphics.p_width( BottomBorder.Size * 1000 );
+                                    pGraphics.p_width( BottomBorder.GetLineWidth() * 1000 );
                                     pGraphics._s();
 
                                     var X0 = Page.X + this.TableSumGrid[Index + CurGridCol - 1];
@@ -1631,18 +1631,18 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                                     var LeftMW = 0;
                                     if ( 0 === Index && BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[BorderInfo_Left.length - 1].Value )
-                                        LeftMW = -BorderInfo_Left[BorderInfo_Left.length - 1].Size / 2;
+                                        LeftMW = -BorderInfo_Left[BorderInfo_Left.length - 1].GetLineWidth() / 2;
 
-                                    drawHorizontal( c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder.Size, LeftMW, 0 );
+                                    drawHorizontal( c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder, LeftMW, 0, {isReverse : true} );
 
                                     //var X0 = Page.X + this.TableSumGrid[Index + CurGridCol - 1];
                                     //var X1 = Page.X + this.TableSumGrid[Index + CurGridCol];
 
                                     //if ( 0 === Index && BorderInfo_Left.length > 0 && border_Single === BorderInfo_Left[BorderInfo_Left.length - 1].Value )
-                                    //    X0 -= BorderInfo_Left[BorderInfo_Left.length - 1].Size / 2;
+                                    //    X0 -= BorderInfo_Left[BorderInfo_Left.length - 1].GetLineWidth() / 2;
 
-                                    //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
-                                    //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
+                                    //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
+                                    //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
 
                                     //pGraphics.ds();
                                 }
@@ -1665,7 +1665,7 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
                                         pGraphics.SetBorder(BottomBorder);
                                     }
 
-                                    pGraphics.p_width( BottomBorder.Size * 1000 );
+                                    pGraphics.p_width( BottomBorder.GetLineWidth() * 1000 );
                                     pGraphics._s();
 
                                     var X0 = Page.X + this.TableSumGrid[CurGridCol + GridSpan - 2 - Index];
@@ -1673,18 +1673,18 @@ CTable.prototype.private_DrawCellsBorders = function(pGraphics, PNum, Row_start,
 
                                     var RightMW = 0;
                                     if ( 0 === Index && BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[BorderInfo_Right.length - 1].Value )
-                                        RightMW = +BorderInfo_Right[BorderInfo_Right.length - 1].Size / 2;
+                                        RightMW = +BorderInfo_Right[BorderInfo_Right.length - 1].GetLineWidth() / 2;
 
-                                    drawHorizontal( c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder.Size, 0, RightMW );
+                                    drawHorizontal( c_oAscLineDrawingRule.Top, Y + RealHeight, X0, X1, BottomBorder, 0, RightMW, {isReverse : true} );
 
                                     //var X0 = Page.X + this.TableSumGrid[CurGridCol + GridSpan - 2 - Index];
                                     //var X1 = Page.X + this.TableSumGrid[CurGridCol + GridSpan - 1 - Index];
 
                                     //if ( 0 === Index && BorderInfo_Right.length > 0 && border_Single === BorderInfo_Right[BorderInfo_Right.length - 1].Value )
-                                    //    X1 += BorderInfo_Right[BorderInfo_Right.length - 1].Size / 2;
+                                    //    X1 += BorderInfo_Right[BorderInfo_Right.length - 1].GetLineWidth() / 2;
 
-                                    //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
-                                    //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.Size / 2 ) * 100 );
+                                    //pGraphics._m( X0 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
+                                    //pGraphics._l( X1 * 100, ( Y + RealHeight + BottomBorder.GetLineWidth() / 2 ) * 100 );
 
                                     //pGraphics.ds();
                                 }
@@ -1723,8 +1723,8 @@ CTable.prototype.private_GetTableCellsBackgroundFrames = function(nCurPage, nSta
 				var nCurGridCol = oRow.GetCellInfo(nCurCell).StartGridCol;
 				var oBorders    = oCell.GetBorders();
 
-				var nTopBorderSize    = border_Single === oBorders.Top.Value ? oBorders.Top.Size : 0;
-				var nBottomBorderSize = border_Single === oBorders.Bottom.Value ? oBorders.Bottom.Size : 0;
+				var nTopBorderSize    = border_Single === oBorders.Top.Value ? oBorders.Top.GetLineWidth() : 0;
+				var nBottomBorderSize = border_Single === oBorders.Bottom.Value ? oBorders.Bottom.GetLineWidth() : 0;
 
 				if (vmerge_Continue === nVMerge)
 					continue;
@@ -1762,8 +1762,8 @@ CTable.prototype.private_GetTableCellsBackgroundFrames = function(nCurPage, nSta
 			var nCurGridCol = oRow.GetCellInfo(nCurCell).StartGridCol;
 			var oBorders    = oCell.GetBorders();
 
-			var nTopBorderSize    = border_Single === oBorders.Top.Value ? oBorders.Top.Size : 0;
-			var nBottomBorderSize = border_Single === oBorders.Bottom.Value ? oBorders.Bottom.Size : 0;
+			var nTopBorderSize    = border_Single === oBorders.Top.Value ? oBorders.Top.GetLineWidth() : 0;
+			var nBottomBorderSize = border_Single === oBorders.Bottom.Value ? oBorders.Bottom.GetLineWidth() : 0;
 
 			if (vmerge_Continue === nVMerge)
 			{

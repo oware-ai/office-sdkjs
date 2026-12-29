@@ -3282,10 +3282,18 @@ function Binary_pPrWriter(memory, oNumIdMap, oBinaryHeaderFooterTableWriter, sav
 
 			this.memory.WriteByte(c_oSerPageBorders.Val);
 			this.memory.WriteByte(c_oSerPropLenType.Long);
-			if(border_None == border.Value){
-				this.memory.WriteLong(-1);
-			} else {
-				this.memory.WriteLong(1);
+			this.memory.WriteLong(border.getValue());
+			if (border.Frame)
+			{
+				this.memory.WriteByte(c_oSerPageBorders.Frame);
+				this.memory.WriteByte(c_oSerPropLenType.Byte);
+				this.memory.WriteByte(1);
+			}
+			if (border.Shadow)
+			{
+				this.memory.WriteByte(c_oSerPageBorders.Shadow);
+				this.memory.WriteByte(c_oSerPropLenType.Byte);
+				this.memory.WriteByte(1);
 			}
 		}
 	}
@@ -9695,7 +9703,15 @@ function Binary_pPrReader(doc, oReadResult, stream)
         }
 		else if ( c_oSerBorderType.ValueType === type )
 		{
-			Border.setValue(this.stream.GetULongLE());
+			Border.setValue(this.stream.GetLongLE());
+		}
+		else if ( c_oSerBorderType.Frame === type )
+		{
+			Border.Frame = this.stream.GetBool() || undefined;
+		}
+		else if ( c_oSerBorderType.Shadow === type )
+		{
+			Border.Shadow = this.stream.GetBool() || undefined;
 		}
 		else if( c_oSerBorderType.ColorTheme === type )
         {
@@ -10357,12 +10373,15 @@ function Binary_pPrReader(doc, oReadResult, stream)
 		}
 		else if( c_oSerPageBorders.Val === type )
 		{
-			var val = this.stream.GetLongLE();
-			if (-1 == val || 0 == val) {
-				Border.Value = border_None;
-			} else {
-				Border.Value = border_Single;
-			}
+			Border.setValue(this.stream.GetLongLE());
+		}
+		else if( c_oSerPageBorders.Frame === type )
+		{
+			Border.Frame = this.stream.GetBool() || undefined;
+		}
+		else if( c_oSerPageBorders.Shadow === type )
+		{
+			Border.Shadow = this.stream.GetBool() || undefined;
 		}
 		else if( c_oSerPageBorders.ColorTheme === type )
 		{

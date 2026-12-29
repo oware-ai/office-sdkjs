@@ -9543,6 +9543,10 @@ CDocumentColor.prototype =
         return true;
     }
 };
+CDocumentColor.FromObject = function(color)
+{
+	return new CDocumentColor(color.r, color.g, color.b, true === color.Auto);
+};
 CDocumentColor.prototype.isBlackAutoColor = function()
 {
 	return this.Check_BlackAutoColor();
@@ -10497,6 +10501,10 @@ AscWord.BorderType = {
 	zigZagStitch       : 266
 };
 
+// In the binary of a border
+const BORDER_FRAME_FLAG  = 0x1000;
+const BORDER_SHADOW_FLAG = 0x2000;
+
 // For compatibility
 var border_None   = AscWord.BorderType.none;
 var border_Single = AscWord.BorderType.single;
@@ -10509,6 +10517,12 @@ function CDocumentBorder()
 	this.Space   = 0;                      // This value is always taken into account, even when Value = none (so it is important that the default is 0)
 	this.Size    = 0.5 * g_dKoef_pt_to_mm; // The size is taken into account depending on Value
 	this.Value   = AscWord.BorderType.none;
+
+	// Value only says whether there is a border. This is the type in the file, if it is something else than none or
+	// single (see getValue)
+	this.Type   = undefined;
+	this.Frame  = undefined;
+	this.Shadow = undefined;
 }
 CDocumentBorder.FromObject = function(obj)
 {
@@ -10525,7 +10539,7 @@ CDocumentBorder.prototype =
         if ( undefined === this.Color )
             Border.Color = undefined;
         else
-            Border.Color.Set(this.Color.r, this.Color.g, this.Color.b);
+            Border.Color.Set(this.Color.r, this.Color.g, this.Color.b, this.Color.Auto);
 
         if(undefined === this.Unifill)
             Border.Unifill = undefined;
@@ -10556,6 +10570,7 @@ CDocumentBorder.prototype =
         else
             Border.Value = this.Value;
 
+        Border.CopyType(this);
         return Border;
     },
 
@@ -10581,7 +10596,7 @@ CDocumentBorder.prototype =
         if ( Math.abs( this.Space - Border.Space ) > 0.001 )
             return false;
 
-        if ( this.Value != Border.Value )
+        if ( this.Value != Border.Value || !this.IsEqualType(Border) )
             return false;
 
         return true;
@@ -10639,9 +10654,11 @@ CDocumentBorder.prototype =
         this.Value = Border.Value;
 
         if ( undefined != Border.Color )
-            this.Color = new CDocumentColor( Border.Color.r, Border.Color.g, Border.Color.b );
+            this.Color = new CDocumentColor( Border.Color.r, Border.Color.g, Border.Color.b, true === Border.Color.Auto );
         else
             this.Color = undefined;
+
+        this.CopyType(Border);
 
         if(undefined != Border.Unifill)
         {
@@ -10665,12 +10682,18 @@ CDocumentBorder.prototype =
     {
         // Double   : Size
         // Long     : Space
-        // Long     : Value
+        // Long     : Value, with the flags of the frame and the shadow
         // Variable : Color
+
+        let value = this.getValue();
+        if (this.Frame)
+            value |= BORDER_FRAME_FLAG;
+        if (this.Shadow)
+            value |= BORDER_SHADOW_FLAG;
 
         Writer.WriteDouble( this.Size );
         Writer.WriteLong( this.Space );
-        Writer.WriteLong( this.Value );
+        Writer.WriteLong( value );
         this.Color.Write_ToBinary( Writer );
         if(this.Unifill)
         {
@@ -10697,12 +10720,20 @@ CDocumentBorder.prototype =
     {
         // Double   : Size
         // Long     : Space
-        // Byte     : Value
+        // Long     : Value, with the flags of the frame and the shadow
         // Variable : Color
 
         this.Size  = Reader.GetDouble();
         this.Space = Reader.GetLong();
-        this.Value = Reader.GetLong();
+
+        let value = Reader.GetLong();
+        if (value > 0)
+        {
+            this.Frame  = !!(value & BORDER_FRAME_FLAG) || undefined;
+            this.Shadow = !!(value & BORDER_SHADOW_FLAG) || undefined;
+            value &= ~(BORDER_FRAME_FLAG | BORDER_SHADOW_FLAG);
+        }
+        this.setValue(value);
         this.Color.Read_FromBinary( Reader );
         if(Reader.GetBool())
         {
@@ -10751,15 +10782,32 @@ CDocumentBorder.prototype.getSpaceInPoint = function(val)
 };
 CDocumentBorder.prototype.setValue = function(value)
 {
-	// For now we work only with such types
 	if (value === AscWord.BorderType.nil || value === AscWord.BorderType.none)
 		this.Value = AscWord.BorderType.none;
 	else
 		this.Value = AscWord.BorderType.single;
+
+	this.Type = value !== this.Value ? value : undefined;
 };
 CDocumentBorder.prototype.getValue = function()
 {
-	return this.Value;
+	if (undefined === this.Type || this.IsNone() !== (AscWord.BorderType.nil === this.Type))
+		return this.Value;
+
+	return this.Type;
+};
+CDocumentBorder.prototype.CopyType = function(border)
+{
+	this.Type   = border.Type;
+	this.Frame  = border.Frame;
+	this.Shadow = border.Shadow;
+};
+CDocumentBorder.prototype.IsEqualType = function(border)
+{
+	if (this.IsNone() && (border_None === border.Value || AscWord.BorderType.nil === border.Value))
+		return true;
+
+	return (this.Type === border.Type && this.Frame === border.Frame && this.Shadow === border.Shadow);
 };
 /**
  * Get the calculated line thickness depending on the type.
@@ -10770,7 +10818,137 @@ CDocumentBorder.prototype.GetWidth = function()
 	if (this.IsNone())
 		return 0;
 
-	return this.Size;
+	return this.GetLineWidth();
+};
+/**
+ * The same, but regardless of whether there is a border
+ * @returns {number}
+ */
+CDocumentBorder.prototype.GetLineWidth = function()
+{
+	const lines = this.GetLines();
+	return lines ? lines.reduce(function(sum, width) {return sum + width;}, 0) : this.Size;
+};
+/**
+ * Widths of the lines and the gaps between them, starting outside: line, gap, line ...
+ * @returns {?number[]} null for a border of one line
+ */
+CDocumentBorder.prototype.GetLines = function()
+{
+	if (undefined === this.Type)
+		return null;
+
+	const type = AscWord.BorderType;
+	const size = this.Size;
+	const thin = 0.75 * g_dKoef_pt_to_mm;
+	const half = size / 2;
+	switch (this.Type)
+	{
+		case type.double:
+		case type.doubleWave:             return [size, size, size];
+		case type.triple:                 return [size, size, size, size, size];
+		case type.thinThickSmallGap:      return [size, thin, thin];
+		case type.thickThinSmallGap:      return [thin, thin, size];
+		case type.thinThickThinSmallGap:  return [thin, thin, size, thin, thin];
+		case type.thinThickMediumGap:     return [size, half, half];
+		case type.thickThinMediumGap:     return [half, half, size];
+		case type.thinThickThinMediumGap: return [half, half, size, half, half];
+		case type.thinThickLargeGap:      return [2 * thin, size, thin];
+		case type.thickThinLargeGap:      return [thin, size, 2 * thin];
+		case type.thinThickThinLargeGap:  return [thin, size, 2 * thin, size, thin];
+	}
+	return null;
+};
+/**
+ * Lengths of the dashes and the gaps between them
+ * @returns {?number[]} null for a solid border
+ */
+CDocumentBorder.prototype.GetDash = function()
+{
+	const type = AscWord.BorderType;
+	let dash = null;
+	switch (this.Type)
+	{
+		case type.dotted:         dash = [1, 1]; break;
+		case type.dashed:         dash = [4, 4]; break;
+		case type.dashSmallGap:   dash = [4, 1]; break;
+		case type.dashDotStroked:
+		case type.dotDash:        dash = [4, 2, 1, 2]; break;
+		case type.dotDotDash:     dash = [4, 2, 1, 2, 1, 2]; break;
+		default:                  return null;
+	}
+
+	const unit = Math.max(this.Size, 0.5 * g_dKoef_pt_to_mm);
+	return dash.map(function(length) {return length * unit;});
+};
+/**
+ * @param graphics
+ * @param align {number} c_oAscLineDrawingRule: which side of the border is at y
+ * @param y {number}
+ * @param x0 {number}
+ * @param x1 {number}
+ * @param leftMW {number} what is added to x0
+ * @param rightMW {number} what is added to x1
+ * @param [options] {{isReverse : boolean, start : ?CDocumentBorder, end : ?CDocumentBorder}} isReverse is for a border
+ * whose outer side is the lower one. The lines of the border end at the lines of the same kind of borders start and end
+ */
+CDocumentBorder.prototype.DrawHorLine = function(graphics, align, y, x0, x1, leftMW, rightMW, options)
+{
+	this.private_DrawLines(graphics, align, y, options, function(pos, width, isSingle, start, end) {
+		if (isSingle)
+			graphics.drawHorLineExt(align, pos, x0, x1, width, leftMW, rightMW);
+		else // The middle, because the PDF export ignores the other rules for horizontal lines
+			graphics.drawHorLineExt(c_oAscLineDrawingRule.Center, pos + width / 2, x0, x1, width, leftMW + start, rightMW - end);
+	});
+};
+/**
+ * See DrawHorLine; isReverse is for a border whose outer side is the right one
+ */
+CDocumentBorder.prototype.DrawVerLine = function(graphics, align, x, y0, y1, options)
+{
+	this.private_DrawLines(graphics, align, x, options, function(pos, width, isSingle, start, end) {
+		graphics.drawVerLine(isSingle ? align : c_oAscLineDrawingRule.Left, pos, y0 + start, y1 - end, width);
+	});
+};
+CDocumentBorder.prototype.private_DrawLines = function(graphics, align, pos, options, drawLine)
+{
+	const dash = graphics.p_dash ? this.GetDash() : null;
+	if (dash)
+	{
+		// Such lines are drawn in pixels on the screen
+		const isPixels = graphics.m_oContext && graphics.m_dDpiX && AscCommon.global_MatrixTransformer.IsIdentity2(graphics.m_oTransform);
+		const coeff = isPixels ? graphics.m_dDpiX / g_dKoef_in_to_mm : 1;
+		graphics.p_dash(dash.map(function(length) {return isPixels ? Math.max(1, Math.round(length * coeff)) : length;}));
+	}
+
+	const lines = this.GetLines();
+	if (!lines)
+	{
+		drawLine(pos, this.Size, true, 0, 0);
+	}
+	else
+	{
+		const total = this.GetLineWidth();
+		if (c_oAscLineDrawingRule.Center === align)
+			pos -= total / 2;
+		else if (c_oAscLineDrawingRule.Bottom === align) // the same as Right
+			pos -= total;
+
+		const isReverse = !!(options && options.isReverse);
+		const isStart   = !!(options && options.start && this.Type === options.start.Type && this.Size === options.start.Size);
+		const isEnd     = !!(options && options.end && this.Type === options.end.Type && this.Size === options.end.Size);
+		let outside = 0;
+		for (let index = 0; index < lines.length; ++index)
+		{
+			const width = lines[index];
+			if (0 === index % 2)
+				drawLine(isReverse ? pos + total - outside - width : pos + outside, width, false, isStart ? outside : 0, isEnd ? outside : 0);
+			outside += width;
+		}
+	}
+
+	if (dash)
+		graphics.p_dash(null);
 };
 CDocumentBorder.prototype.SetSimpleColor = function(r, g, b)
 {
@@ -10784,7 +10962,7 @@ CDocumentBorder.prototype.GetColor = function(oParagraph)
 };
 CDocumentBorder.prototype.IsEqual = function(oBorder)
 {
-	if (!oBorder || this.Value !== oBorder.Value)
+	if (!oBorder || this.Value !== oBorder.Value || !this.IsEqualType(oBorder))
 		return false;
 
 	if (this.IsNone())

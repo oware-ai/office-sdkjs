@@ -2540,7 +2540,7 @@ CTable.prototype.GetCellPageContentFrame = function(CurPage, RowIndex, CellIndex
 	{
 		var Table_Border_Top = this.Get_Borders().Top;
 		if (border_Single === Table_Border_Top.Value)
-			Y += Table_Border_Top.Size;
+			Y += Table_Border_Top.GetLineWidth();
 
 		if (true === bHeader || 0 === CurPage || ( 1 === CurPage && true != this.RowsInfo[0].FirstPage ))
 			Y += CellSpacing;
@@ -2599,8 +2599,8 @@ CTable.prototype.Get_MaxTopBorder = function(RowIndex)
 
 			var ResultBorder = this.private_ResolveBordersConflict(CurBorder, TableBorders.Top, false, true);
 
-			if (border_Single === ResultBorder.Value && MaxTopBorder < ResultBorder.Size)
-				MaxTopBorder = ResultBorder.Size;
+			if (border_Single === ResultBorder.Value && MaxTopBorder < ResultBorder.GetLineWidth())
+				MaxTopBorder = ResultBorder.GetLineWidth();
 		}
 	}
 
@@ -2638,13 +2638,13 @@ CTable.prototype.private_GetLeadingTableOffsetCorrection = function()
 	{
 		var TableBorder_Left = this.Get_Borders().Left;
 		if (border_None != TableBorder_Left.Value)
-			X += TableBorder_Left.Size / 2;
+			X += TableBorder_Left.GetLineWidth() / 2;
 
 		X += CellSpacing;
 
 		var CellBorder_Left = Cell.Get_Borders().Left;
 		if (border_None != CellBorder_Left.Value)
-			X += CellBorder_Left.Size;
+			X += CellBorder_Left.GetLineWidth();
 
 		X += Margins.Left.W;
 	}
@@ -2655,7 +2655,7 @@ CTable.prototype.private_GetLeadingTableOffsetCorrection = function()
 		var Result_Border    = this.private_ResolveBordersConflict(TableBorder_Left, CellBorder_Left, true, false);
 
 		if (border_None != Result_Border.Value)
-			X += Math.max(Result_Border.Size / 2, Margins.Left.W);
+			X += Math.max(Result_Border.GetLineWidth() / 2, Margins.Left.W);
 		else
 			X += Margins.Left.W;
 	}
@@ -2682,13 +2682,13 @@ CTable.prototype.private_GetTrailingTableOffsetCorrection = function()
 	{
 		var TableBorder_Right = this.Get_Borders().Right;
 		if (border_None != TableBorder_Right.Value)
-			X += TableBorder_Right.Size / 2;
+			X += TableBorder_Right.GetLineWidth() / 2;
 
 		X += CellSpacing;
 
 		var CellBorder_Right = Cell.Get_Borders().Right;
 		if (border_None != CellBorder_Right.Value)
-			X += CellBorder_Right.Size;
+			X += CellBorder_Right.GetLineWidth();
 
 		X += Margins.Right.W;
 	}
@@ -2699,7 +2699,7 @@ CTable.prototype.private_GetTrailingTableOffsetCorrection = function()
 		var Result_Border     = this.private_ResolveBordersConflict(TableBorder_Right, CellBorder_Right, true, false);
 
 		if (border_None != Result_Border.Value)
-			X += Math.max(Result_Border.Size / 2, Margins.Right.W);
+			X += Math.max(Result_Border.GetLineWidth() / 2, Margins.Right.W);
 		else
 			X += Margins.Right.W;
 	}
@@ -15368,12 +15368,8 @@ CTable.prototype.private_ResolveBordersConflict = function(oBorder1, oBorder2, i
 		}
 	}
 
-	// TODO: As soon as we implement drawing of more than just simple borders,
-	//       add handling here. W_b = Border.Size * Border_Num,
-	//       where Border_Num depends on Border.Value
-
-	var W_b_1 = oBorder1.Size;
-	var W_b_2 = oBorder2.Size;
+	var W_b_1 = oBorder1.GetLineWidth();
+	var W_b_2 = oBorder2.GetLineWidth();
 	if (W_b_1 > W_b_2)
 		return oBorder1;
 	else if (W_b_2 > W_b_1)
@@ -16179,6 +16175,9 @@ CTable.prototype.Internal_CompareBorders2 = function(Border1, Border2)
 	else
 		ResultBorder.Value = Border1.Value;
 
+	if (Border1.Type === Border2.Type)
+		ResultBorder.CopyType(Border1);
+
 	if (Border1.Size != Border2.Size)
 		ResultBorder.Size = undefined;
 	else
@@ -16193,7 +16192,7 @@ CTable.prototype.Internal_CompareBorders2 = function(Border1, Border2)
 };
 CTable.prototype.Internal_CompareBorders3 = function(Border1, Border2)
 {
-	if (Border1.Value != Border2.Value)
+	if (Border1.Value != Border2.Value || Border1.Type !== Border2.Type)
 		return false;
 
 	if (Border1.Size != Border2.Size)
@@ -18596,20 +18595,20 @@ CTable.prototype.GetMinWidth = function(isReturnByColumns)
 				nCellMarginsRightW = oCellMargins.Right.W;
 
 				if (border_None !== oCellRBorder.Value)
-					nCellMarginsRightW += oCellRBorder.Size;
+					nCellMarginsRightW += oCellRBorder.GetLineWidth();
 
 				if (border_None !== oCellLBorder.Value)
-					nCellMarginsLeftW += oCellLBorder.Size;
+					nCellMarginsLeftW += oCellLBorder.GetLineWidth();
 			}
 			else
 			{
 				if (border_None !== oCellRBorder.Value)
-					nCellMarginsRightW += Math.max(oCellRBorder.Size / 2, oCellMargins.Right.W);
+					nCellMarginsRightW += Math.max(oCellRBorder.GetLineWidth() / 2, oCellMargins.Right.W);
 				else
 					nCellMarginsRightW += oCellMargins.Right.W;
 
 				if (border_None !== oCellLBorder.Value)
-					nCellMarginsLeftW += Math.max(oCellLBorder.Size / 2, oCellMargins.Left.W);
+					nCellMarginsLeftW += Math.max(oCellLBorder.GetLineWidth() / 2, oCellMargins.Left.W);
 				else
 					nCellMarginsLeftW += oCellMargins.Left.W;
 			}
@@ -18669,11 +18668,11 @@ CTable.prototype.GetMinHeight = function()
 			var oCellBBorder  = oCell.GetBorder(2);
 
 
-			if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.Size)
-				nMaxTopBorder = oCellTBorder.Size;
+			if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.GetLineWidth())
+				nMaxTopBorder = oCellTBorder.GetLineWidth();
 
-			if (border_None !== oCellBBorder.Value && nMaxBottomBorder < oCellBBorder.Size)
-				nMaxBottomBorder = oCellBBorder.Size;
+			if (border_None !== oCellBBorder.Value && nMaxBottomBorder < oCellBBorder.GetLineWidth())
+				nMaxBottomBorder = oCellBBorder.GetLineWidth();
 
 			if (nMaxTopMargin < oCellMargins.Top.W)
 				nMaxTopMargin = oCellMargins.Top.W;
@@ -18732,8 +18731,8 @@ CTable.prototype.GetMinRowHeight = function(nCurRow)
 		var oCellTBorder = oCell.GetBorder(0);
 		var oCellBBorder = oCell.GetBorder(2);
 
-		if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.Size)
-			nMaxTopBorder = oCellTBorder.Size;
+		if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.GetLineWidth())
+			nMaxTopBorder = oCellTBorder.GetLineWidth();
 
 		if (nMaxTopMargin < oCellMargins.Top.W)
 			nMaxTopMargin = oCellMargins.Top.W;

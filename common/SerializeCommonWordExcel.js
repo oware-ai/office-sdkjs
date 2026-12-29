@@ -85,7 +85,9 @@ var c_oSerBorderType = {
 	ColorTheme: 4,
 	SpacePoint: 5,
 	Size8Point: 6,
-	ValueType: 7
+	ValueType: 7,
+	Frame: 200,
+	Shadow: 201
 };
 var c_oSerBordersType = {
     left: 0,
@@ -245,6 +247,18 @@ BinaryCommonWriter.prototype.WriteBorder = function(border)
 		this.memory.WriteByte(c_oSerBorderType.ValueType);
 		this.memory.WriteByte(c_oSerPropLenType.Long);
 		this.memory.WriteLong(border.getValue());
+		if (border.Frame)
+		{
+			this.memory.WriteByte(c_oSerBorderType.Frame);
+			this.memory.WriteByte(c_oSerPropLenType.Byte);
+			this.memory.WriteByte(1);
+		}
+		if (border.Shadow)
+		{
+			this.memory.WriteByte(c_oSerBorderType.Shadow);
+			this.memory.WriteByte(c_oSerPropLenType.Byte);
+			this.memory.WriteByte(1);
+		}
     }
 };
 BinaryCommonWriter.prototype.WriteBorders = function(Borders)

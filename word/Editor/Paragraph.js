@@ -2616,7 +2616,7 @@ Paragraph.prototype.drawRunHighlight = function(CurPage, pGraphics, Pr, drawStat
 					x1 = Math.max(x1, x_right);
 
 					if (Pr.ParaPr.Brd.Right.Value === border_Single)
-						x1 += 0.5 + Pr.ParaPr.Brd.Right.Size + Pr.ParaPr.Brd.Right.Space;
+						x1 += 0.5 + Pr.ParaPr.Brd.Right.GetLineWidth() + Pr.ParaPr.Brd.Right.Space;
 					else
 						x1 += 0.5;
 				}
@@ -2627,7 +2627,7 @@ Paragraph.prototype.drawRunHighlight = function(CurPage, pGraphics, Pr, drawStat
 					x0 = Math.min(x0, x_left);
 
 					if (Pr.ParaPr.Brd.Left.Value === border_Single)
-						x0 -= 0.5 + Pr.ParaPr.Brd.Left.Size + Pr.ParaPr.Brd.Left.Space;
+						x0 -= 0.5 + Pr.ParaPr.Brd.Left.GetLineWidth() + Pr.ParaPr.Brd.Left.Space;
 					else
 						x0 -= 0.5;
 				}
@@ -3035,6 +3035,10 @@ Paragraph.prototype.drawRunHighlight = function(CurPage, pGraphics, Pr, drawStat
 			let TempTop    = this.Lines[CurLine].Top;
 			let TempBottom = this.Lines[CurLine].Bottom;
 
+			// The horizontal borders at the ends of this line
+			const topBorder    = 0 === CurLine && true === Pr.ParaPr.Brd.First ? Pr.ParaPr.Brd.Top : null;
+			const bottomBorder = this.Lines.length - 1 === CurLine && true === Pr.ParaPr.Brd.Last ? Pr.ParaPr.Brd.Bottom : null;
+
 			if (0 === CurLine)
 			{
 				if (Pr.ParaPr.Brd.Top.Value === border_Single || Asc.c_oAscShdClear === Pr.ParaPr.Shd.Value)
@@ -3065,7 +3069,7 @@ Paragraph.prototype.drawRunHighlight = function(CurPage, pGraphics, Pr, drawStat
 				let RGBA = Pr.ParaPr.Brd.Right.Get_Color(this);
 				pGraphics.p_color(RGBA.r, RGBA.g, RGBA.b, 255);
 				pGraphics.SetBorder(Pr.ParaPr.Brd.Right);
-				pGraphics.drawVerLine(c_oAscLineDrawingRule.Right, x1 + 0.5 + Pr.ParaPr.Brd.Right.Size + Pr.ParaPr.Brd.Right.Space, this.Pages[CurPage].Y + TempTop, this.Pages[CurPage].Y + TempBottom, Pr.ParaPr.Brd.Right.Size);
+				Pr.ParaPr.Brd.Right.DrawVerLine(pGraphics, c_oAscLineDrawingRule.Right, x1 + 0.5 + Pr.ParaPr.Brd.Right.GetLineWidth() + Pr.ParaPr.Brd.Right.Space, this.Pages[CurPage].Y + TempTop, this.Pages[CurPage].Y + TempBottom, {isReverse : true, start : topBorder, end : bottomBorder});
 			}
 
 			if (Pr.ParaPr.Brd.Left.Value === border_Single)
@@ -3073,7 +3077,7 @@ Paragraph.prototype.drawRunHighlight = function(CurPage, pGraphics, Pr, drawStat
 				let RGBA = Pr.ParaPr.Brd.Left.Get_Color(this);
 				pGraphics.p_color(RGBA.r, RGBA.g, RGBA.b, 255);
 				pGraphics.SetBorder(Pr.ParaPr.Brd.Left);
-				pGraphics.drawVerLine(c_oAscLineDrawingRule.Left, x0 - 0.5 - Pr.ParaPr.Brd.Left.Size - Pr.ParaPr.Brd.Left.Space, this.Pages[CurPage].Y + TempTop, this.Pages[CurPage].Y + TempBottom, Pr.ParaPr.Brd.Left.Size);
+				Pr.ParaPr.Brd.Left.DrawVerLine(pGraphics, c_oAscLineDrawingRule.Left, x0 - 0.5 - Pr.ParaPr.Brd.Left.GetLineWidth() - Pr.ParaPr.Brd.Left.Space, this.Pages[CurPage].Y + TempTop, this.Pages[CurPage].Y + TempBottom, {start : topBorder, end : bottomBorder});
 			}
 		}
 		pGraphics.End_Command();
@@ -3524,8 +3528,9 @@ Paragraph.prototype.drawPolygons = function(graphics, areas, colors, lineWidth, 
 		graphics.drawPolygonByRects(areas[i], lineWidth[i], shift);
 	}
 };
-Paragraph.prototype.drawHorizontalBorder = function(graphics, curLine, border, lineAlign, y, isEmptyPara, X_left, X_right, leftMW, rightMW)
+Paragraph.prototype.drawHorizontalBorder = function(graphics, curLine, border, lineAlign, y, isEmptyPara, X_left, X_right, leftMW, rightMW, brd)
 {
+	const isBottom = border === brd.Bottom;
 	let isRtl = this.isRtlDirection();
 	let RGBA = border.Get_Color(this);
 	graphics.p_color(RGBA.r, RGBA.g, RGBA.b, 255);
@@ -3553,7 +3558,7 @@ Paragraph.prototype.drawHorizontalBorder = function(graphics, curLine, border, l
 		}
 
 		if (!this.IsEmptyRange(curLine, curRange) || (isEmptyPara && 1 === rangeCount))
-			graphics.drawHorLineExt(lineAlign, y, x0, x1, border.Size, lMW, rMW);
+			border.DrawHorLine(graphics, lineAlign, y, x0, x1, lMW, rMW, {isReverse : isBottom, start : lMW ? brd.Left : null, end : rMW ? brd.Right : null});
 	}
 
 	graphics.End_Command();
@@ -3594,8 +3599,8 @@ Paragraph.prototype.Internal_Draw_6 = function(CurPage, pGraphics, Pr)
 	else
 		X_right += 0.5;
 
-	let leftMW  = -( border_Single === paraPr.Brd.Left.Value ? paraPr.Brd.Left.Size : 0 );
-	let rightMW = ( border_Single === paraPr.Brd.Right.Value ? paraPr.Brd.Right.Size : 0 );
+	let leftMW  = -( border_Single === paraPr.Brd.Left.Value ? paraPr.Brd.Left.GetLineWidth() : 0 );
+	let rightMW = ( border_Single === paraPr.Brd.Right.Value ? paraPr.Brd.Right.GetLineWidth() : 0 );
 
 	var bEmptyPagesWithBreakBefore = false;
 	var bCurEmptyPageWithBreak     = false;
@@ -3659,14 +3664,14 @@ Paragraph.prototype.Internal_Draw_6 = function(CurPage, pGraphics, Pr)
 			y += paraPr.Spacing.Before;
 
 		let startLine = this.Pages[CurPage].StartLine;
-		this.drawHorizontalBorder(pGraphics, startLine, paraPr.Brd.Top, c_oAscLineDrawingRule.Top, y, bEmpty, X_left, X_right, leftMW, rightMW);
+		this.drawHorizontalBorder(pGraphics, startLine, paraPr.Brd.Top, c_oAscLineDrawingRule.Top, y, bEmpty, X_left, X_right, leftMW, rightMW, paraPr.Brd);
 	}
 
 	if (bDrawBetween)
 	{
 		let y = this.Pages[CurPage].Y + paraPr.Spacing.Before;
 		let startLine = this.Pages[CurPage].StartLine;
-		this.drawHorizontalBorder(pGraphics, startLine, paraPr.Brd.Between, c_oAscLineDrawingRule.Top, y, bEmpty, X_left, X_right, leftMW, rightMW);
+		this.drawHorizontalBorder(pGraphics, startLine, paraPr.Brd.Between, c_oAscLineDrawingRule.Top, y, bEmpty, X_left, X_right, leftMW, rightMW, paraPr.Brd);
 	}
 
 	var CurLine = this.Pages[CurPage].EndLine;
@@ -3704,7 +3709,7 @@ Paragraph.prototype.Internal_Draw_6 = function(CurPage, pGraphics, Pr)
 		}
 
 		let endLine = this.Pages[CurPage].EndLine;
-		this.drawHorizontalBorder(pGraphics, endLine, paraPr.Brd.Bottom, lineAlign, y, bEmpty, X_left, X_right, leftMW, rightMW);
+		this.drawHorizontalBorder(pGraphics, endLine, paraPr.Brd.Bottom, lineAlign, y, bEmpty, X_left, X_right, leftMW, rightMW, paraPr.Brd);
 	}
 };
 /**
@@ -12059,10 +12064,11 @@ Paragraph.prototype.Set_Borders = function(Borders)
 		if (undefined != Borders.Between.Value /*&& border_Single === Borders.Between.Value*/)
 		{
 			NewBorder         = new CDocumentBorder();
-			NewBorder.Color   = ( undefined != Borders.Between.Color ? new CDocumentColor(Borders.Between.Color.r, Borders.Between.Color.g, Borders.Between.Color.b) : new CDocumentColor(OldBorders.Between.Color.r, OldBorders.Between.Color.g, OldBorders.Between.Color.b) );
+			NewBorder.Color   = AscWord.CDocumentColor.FromObject(undefined != Borders.Between.Color ? Borders.Between.Color : OldBorders.Between.Color);
 			NewBorder.Space   = ( undefined != Borders.Between.Space ? Borders.Between.Space : OldBorders.Between.Space );
 			NewBorder.Size    = ( undefined != Borders.Between.Size ? Borders.Between.Size : OldBorders.Between.Size  );
 			NewBorder.Value   = ( undefined != Borders.Between.Value ? Borders.Between.Value : OldBorders.Between.Value );
+			NewBorder.CopyType(Borders.Between);
 			NewBorder.Unifill = ( undefined != Borders.Between.Unifill ? Borders.Between.Unifill.createDuplicate() : OldBorders.Between.Unifill );
 		}
 
@@ -12077,10 +12083,11 @@ Paragraph.prototype.Set_Borders = function(Borders)
 		if (undefined != Borders.Top.Value /*&& border_Single === Borders.Top.Value*/)
 		{
 			NewBorder         = new CDocumentBorder();
-			NewBorder.Color   = ( undefined != Borders.Top.Color ? new CDocumentColor(Borders.Top.Color.r, Borders.Top.Color.g, Borders.Top.Color.b) : new CDocumentColor(OldBorders.Top.Color.r, OldBorders.Top.Color.g, OldBorders.Top.Color.b) );
+			NewBorder.Color   = AscWord.CDocumentColor.FromObject(undefined != Borders.Top.Color ? Borders.Top.Color : OldBorders.Top.Color);
 			NewBorder.Space   = ( undefined != Borders.Top.Space ? Borders.Top.Space : OldBorders.Top.Space );
 			NewBorder.Size    = ( undefined != Borders.Top.Size ? Borders.Top.Size : OldBorders.Top.Size  );
 			NewBorder.Value   = ( undefined != Borders.Top.Value ? Borders.Top.Value : OldBorders.Top.Value );
+			NewBorder.CopyType(Borders.Top);
 			NewBorder.Unifill = ( undefined != Borders.Top.Unifill ? Borders.Top.Unifill.createDuplicate() : OldBorders.Top.Unifill );
 
 		}
@@ -12096,10 +12103,11 @@ Paragraph.prototype.Set_Borders = function(Borders)
 		if (undefined != Borders.Right.Value /*&& border_Single === Borders.Right.Value*/)
 		{
 			NewBorder         = new CDocumentBorder();
-			NewBorder.Color   = ( undefined != Borders.Right.Color ? new CDocumentColor(Borders.Right.Color.r, Borders.Right.Color.g, Borders.Right.Color.b) : new CDocumentColor(OldBorders.Right.Color.r, OldBorders.Right.Color.g, OldBorders.Right.Color.b) );
+			NewBorder.Color   = AscWord.CDocumentColor.FromObject(undefined != Borders.Right.Color ? Borders.Right.Color : OldBorders.Right.Color);
 			NewBorder.Space   = ( undefined != Borders.Right.Space ? Borders.Right.Space : OldBorders.Right.Space );
 			NewBorder.Size    = ( undefined != Borders.Right.Size ? Borders.Right.Size : OldBorders.Right.Size  );
 			NewBorder.Value   = ( undefined != Borders.Right.Value ? Borders.Right.Value : OldBorders.Right.Value );
+			NewBorder.CopyType(Borders.Right);
 			NewBorder.Unifill = ( undefined != Borders.Right.Unifill ? Borders.Right.Unifill.createDuplicate() : OldBorders.Right.Unifill );
 
 		}
@@ -12115,10 +12123,11 @@ Paragraph.prototype.Set_Borders = function(Borders)
 		if (undefined != Borders.Bottom.Value /*&& border_Single === Borders.Bottom.Value*/)
 		{
 			NewBorder         = new CDocumentBorder();
-			NewBorder.Color   = ( undefined != Borders.Bottom.Color ? new CDocumentColor(Borders.Bottom.Color.r, Borders.Bottom.Color.g, Borders.Bottom.Color.b) : new CDocumentColor(OldBorders.Bottom.Color.r, OldBorders.Bottom.Color.g, OldBorders.Bottom.Color.b) );
+			NewBorder.Color   = AscWord.CDocumentColor.FromObject(undefined != Borders.Bottom.Color ? Borders.Bottom.Color : OldBorders.Bottom.Color);
 			NewBorder.Space   = ( undefined != Borders.Bottom.Space ? Borders.Bottom.Space : OldBorders.Bottom.Space );
 			NewBorder.Size    = ( undefined != Borders.Bottom.Size ? Borders.Bottom.Size : OldBorders.Bottom.Size  );
 			NewBorder.Value   = ( undefined != Borders.Bottom.Value ? Borders.Bottom.Value : OldBorders.Bottom.Value );
+			NewBorder.CopyType(Borders.Bottom);
 			NewBorder.Unifill = ( undefined != Borders.Bottom.Unifill ? Borders.Bottom.Unifill.createDuplicate() : OldBorders.Bottom.Unifill );
 		}
 
@@ -12133,10 +12142,11 @@ Paragraph.prototype.Set_Borders = function(Borders)
 		if (undefined != Borders.Left.Value /*&& border_Single === Borders.Left.Value*/)
 		{
 			NewBorder         = new CDocumentBorder();
-			NewBorder.Color   = ( undefined != Borders.Left.Color ? new CDocumentColor(Borders.Left.Color.r, Borders.Left.Color.g, Borders.Left.Color.b) : new CDocumentColor(OldBorders.Left.Color.r, OldBorders.Left.Color.g, OldBorders.Left.Color.b) );
+			NewBorder.Color   = AscWord.CDocumentColor.FromObject(undefined != Borders.Left.Color ? Borders.Left.Color : OldBorders.Left.Color);
 			NewBorder.Space   = ( undefined != Borders.Left.Space ? Borders.Left.Space : OldBorders.Left.Space );
 			NewBorder.Size    = ( undefined != Borders.Left.Size ? Borders.Left.Size : OldBorders.Left.Size  );
 			NewBorder.Value   = ( undefined != Borders.Left.Value ? Borders.Left.Value : OldBorders.Left.Value );
+			NewBorder.CopyType(Borders.Left);
 			NewBorder.Unifill = ( undefined != Borders.Left.Unifill ? Borders.Left.Unifill.createDuplicate() : OldBorders.Left.Unifill );
 
 		}
@@ -13365,7 +13375,7 @@ Paragraph.prototype.Get_FrameBounds = function(FrameX, FrameY, FrameW, FrameH)
 		var _X0 = FrameX;
 
 		if (undefined !== Brd.Left && border_None !== Brd.Left.Value)
-			_X0 -= Brd.Left.Size + Brd.Left.Space + 1;
+			_X0 -= Brd.Left.GetLineWidth() + Brd.Left.Space + 1;
 
 		if (_X0 < X0)
 			X0 = _X0;
@@ -13375,7 +13385,7 @@ Paragraph.prototype.Get_FrameBounds = function(FrameX, FrameY, FrameW, FrameH)
 		if (undefined !== Brd.Right && border_None !== Brd.Right.Value)
 		{
 			_X1 = Math.max(_X1, _X1 - ParaPr.Ind.Right);
-			_X1 += Brd.Right.Size + Brd.Right.Space + 1;
+			_X1 += Brd.Right.GetLineWidth() + Brd.Right.Space + 1;
 		}
 
 		if (_X1 > X1)
@@ -13385,7 +13395,7 @@ Paragraph.prototype.Get_FrameBounds = function(FrameX, FrameY, FrameW, FrameH)
 	var _Y1          = Y1;
 	var BottomBorder = Paras[Count - 1].Get_CompiledPr2(false).ParaPr.Brd.Bottom;
 	if (undefined !== BottomBorder && border_None !== BottomBorder.Value)
-		_Y1 += BottomBorder.Size + BottomBorder.Space;
+		_Y1 += BottomBorder.GetLineWidth() + BottomBorder.Space;
 
 	if (_Y1 > Y1 && ( Asc.linerule_Auto === FramePr.HRule || ( Asc.linerule_AtLeast === FramePr.HRule && FrameH >= FramePr.H ) ))
 		Y1 = _Y1;

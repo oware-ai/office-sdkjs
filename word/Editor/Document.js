@@ -5630,45 +5630,45 @@ CDocument.prototype.DrawPageBorders = function(Graphics, oSectPr, nPageIndex)
 		// Draw the left border
 		if (border_None !== LBorder.Value)
 		{
-			var X  = LBorder.Space + LBorder.Size / 2;
-			var Y0 = ( border_None !== TBorder.Value ? TBorder.Space + TBorder.Size / 2 : 0 );
-			var Y1 = ( border_None !== BBorder.Value ? H - BBorder.Space - BBorder.Size / 2 : H );
+			var X  = LBorder.Space + LBorder.GetLineWidth() / 2;
+			var Y0 = ( border_None !== TBorder.Value ? TBorder.Space : 0 );
+			var Y1 = ( border_None !== BBorder.Value ? H - BBorder.Space : H );
 
 			Graphics.p_color(LBorder.Color.r, LBorder.Color.g, LBorder.Color.b, 255);
-			Graphics.drawVerLine(c_oAscLineDrawingRule.Center, X, Y0, Y1, LBorder.Size);
+			LBorder.DrawVerLine(Graphics, c_oAscLineDrawingRule.Center, X, Y0, Y1, {start : TBorder, end : BBorder});
 		}
 
 		// Draw the right border
 		if (border_None !== RBorder.Value)
 		{
-			var X  = W - RBorder.Space - RBorder.Size / 2;
-			var Y0 = ( border_None !== TBorder.Value ? TBorder.Space + TBorder.Size / 2 : 0 );
-			var Y1 = ( border_None !== BBorder.Value ? H - BBorder.Space - BBorder.Size / 2 : H );
+			var X  = W - RBorder.Space - RBorder.GetLineWidth() / 2;
+			var Y0 = ( border_None !== TBorder.Value ? TBorder.Space : 0 );
+			var Y1 = ( border_None !== BBorder.Value ? H - BBorder.Space : H );
 
 			Graphics.p_color(RBorder.Color.r, RBorder.Color.g, RBorder.Color.b, 255);
-			Graphics.drawVerLine(c_oAscLineDrawingRule.Center, X, Y0, Y1, RBorder.Size);
+			RBorder.DrawVerLine(Graphics, c_oAscLineDrawingRule.Center, X, Y0, Y1, {isReverse : true, start : TBorder, end : BBorder});
 		}
 
 		// Draw the top border
 		if (border_None !== TBorder.Value)
 		{
 			var Y  = TBorder.Space;
-			var X0 = ( border_None !== LBorder.Value ? LBorder.Space + LBorder.Size / 2 : 0 );
-			var X1 = ( border_None !== RBorder.Value ? W - RBorder.Space - RBorder.Size / 2 : W );
+			var X0 = ( border_None !== LBorder.Value ? LBorder.Space + LBorder.GetLineWidth() / 2 : 0 );
+			var X1 = ( border_None !== RBorder.Value ? W - RBorder.Space - RBorder.GetLineWidth() / 2 : W );
 
 			Graphics.p_color(TBorder.Color.r, TBorder.Color.g, TBorder.Color.b, 255);
-			Graphics.drawHorLineExt(c_oAscLineDrawingRule.Top, Y, X0, X1, TBorder.Size, ( border_None !== LBorder.Value ? -LBorder.Size / 2 : 0 ), ( border_None !== RBorder.Value ? RBorder.Size / 2 : 0 ));
+			TBorder.DrawHorLine(Graphics, c_oAscLineDrawingRule.Top, Y, X0, X1, ( border_None !== LBorder.Value ? -LBorder.GetLineWidth() / 2 : 0 ), ( border_None !== RBorder.Value ? RBorder.GetLineWidth() / 2 : 0 ), {start : LBorder, end : RBorder});
 		}
 
 		// Draw the bottom border
 		if (border_None !== BBorder.Value)
 		{
 			var Y  = H - BBorder.Space;
-			var X0 = ( border_None !== LBorder.Value ? LBorder.Space + LBorder.Size / 2 : 0 );
-			var X1 = ( border_None !== RBorder.Value ? W - RBorder.Space - RBorder.Size / 2 : W );
+			var X0 = ( border_None !== LBorder.Value ? LBorder.Space + LBorder.GetLineWidth() / 2 : 0 );
+			var X1 = ( border_None !== RBorder.Value ? W - RBorder.Space - RBorder.GetLineWidth() / 2 : W );
 
 			Graphics.p_color(BBorder.Color.r, BBorder.Color.g, BBorder.Color.b, 255);
-			Graphics.drawHorLineExt(c_oAscLineDrawingRule.Bottom, Y, X0, X1, BBorder.Size, ( border_None !== LBorder.Value ? -LBorder.Size / 2 : 0 ), ( border_None !== RBorder.Value ? RBorder.Size / 2 : 0 ));
+			BBorder.DrawHorLine(Graphics, c_oAscLineDrawingRule.Bottom, Y, X0, X1, ( border_None !== LBorder.Value ? -LBorder.GetLineWidth() / 2 : 0 ), ( border_None !== RBorder.Value ? RBorder.GetLineWidth() / 2 : 0 ), {isReverse : true, start : LBorder, end : RBorder});
 		}
 	}
 	else
@@ -5684,22 +5684,22 @@ CDocument.prototype.DrawPageBorders = function(Graphics, oSectPr, nPageIndex)
 		if (border_None !== LBorder.Value)
 		{
 			var X  = _X0 - LBorder.Space;
-			var Y0 = ( border_None !== TBorder.Value ? _Y0 - TBorder.Space - TBorder.Size / 2 : _Y0 );
-			var Y1 = ( border_None !== BBorder.Value ? _Y1 + BBorder.Space + BBorder.Size / 2 : _Y1 );
+			var Y0 = ( border_None !== TBorder.Value ? _Y0 - TBorder.Space - TBorder.GetLineWidth() : _Y0 );
+			var Y1 = ( border_None !== BBorder.Value ? _Y1 + BBorder.Space + BBorder.GetLineWidth() : _Y1 );
 
 			Graphics.p_color(LBorder.Color.r, LBorder.Color.g, LBorder.Color.b, 255);
-			Graphics.drawVerLine(c_oAscLineDrawingRule.Right, X, Y0, Y1, LBorder.Size);
+			LBorder.DrawVerLine(Graphics, c_oAscLineDrawingRule.Right, X, Y0, Y1, {start : TBorder, end : BBorder});
 		}
 
 		// Draw the right border
 		if (border_None !== RBorder.Value)
 		{
 			var X  = _X1 + RBorder.Space;
-			var Y0 = ( border_None !== TBorder.Value ? _Y0 - TBorder.Space - TBorder.Size / 2 : _Y0 );
-			var Y1 = ( border_None !== BBorder.Value ? _Y1 + BBorder.Space + BBorder.Size / 2 : _Y1 );
+			var Y0 = ( border_None !== TBorder.Value ? _Y0 - TBorder.Space - TBorder.GetLineWidth() : _Y0 );
+			var Y1 = ( border_None !== BBorder.Value ? _Y1 + BBorder.Space + BBorder.GetLineWidth() : _Y1 );
 
 			Graphics.p_color(RBorder.Color.r, RBorder.Color.g, RBorder.Color.b, 255);
-			Graphics.drawVerLine(c_oAscLineDrawingRule.Left, X, Y0, Y1, RBorder.Size);
+			RBorder.DrawVerLine(Graphics, c_oAscLineDrawingRule.Left, X, Y0, Y1, {isReverse : true, start : TBorder, end : BBorder});
 		}
 
 		// Draw the top border
@@ -5710,7 +5710,7 @@ CDocument.prototype.DrawPageBorders = function(Graphics, oSectPr, nPageIndex)
 			var X1 = ( border_None !== RBorder.Value ? _X1 + RBorder.Space : _X1 );
 
 			Graphics.p_color(TBorder.Color.r, TBorder.Color.g, TBorder.Color.b, 255);
-			Graphics.drawHorLineExt(c_oAscLineDrawingRule.Bottom, Y, X0, X1, TBorder.Size, ( border_None !== LBorder.Value ? -LBorder.Size : 0 ), ( border_None !== RBorder.Value ? RBorder.Size : 0 ));
+			TBorder.DrawHorLine(Graphics, c_oAscLineDrawingRule.Bottom, Y, X0, X1, ( border_None !== LBorder.Value ? -LBorder.GetLineWidth() : 0 ), ( border_None !== RBorder.Value ? RBorder.GetLineWidth() : 0 ), {start : LBorder, end : RBorder});
 		}
 
 		// Draw the bottom border
@@ -5721,15 +5721,11 @@ CDocument.prototype.DrawPageBorders = function(Graphics, oSectPr, nPageIndex)
 			var X1 = ( border_None !== RBorder.Value ? _X1 + RBorder.Space : _X1 );
 
 			Graphics.p_color(BBorder.Color.r, BBorder.Color.g, BBorder.Color.b, 255);
-			Graphics.drawHorLineExt(c_oAscLineDrawingRule.Top, Y, X0, X1, BBorder.Size, ( border_None !== LBorder.Value ? -LBorder.Size : 0 ), ( border_None !== RBorder.Value ? RBorder.Size : 0 ));
+			BBorder.DrawHorLine(Graphics, c_oAscLineDrawingRule.Top, Y, X0, X1, ( border_None !== LBorder.Value ? -LBorder.GetLineWidth() : 0 ), ( border_None !== RBorder.Value ? RBorder.GetLineWidth() : 0 ), {isReverse : true, start : LBorder, end : RBorder});
 		}
 	}
 
-	// TODO: Implement:
-	//       1. ArtBorders
-	//       2. Different types of regular borders. Moreover, if intersecting borders have the same type and size,
-	//          then the places where these lines join must be specially drawn.
-
+	// TODO: Implement ArtBorders, the frame and the shadow
 };
 CDocument.prototype.setBackgroundColor = function(color, unifill)
 {

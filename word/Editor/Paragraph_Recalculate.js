@@ -1358,7 +1358,7 @@ Paragraph.prototype.private_RecalculateLineMetrics     = function(CurLine, CurPa
 Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPage, PRS, ParaPr)
 {
 	// Important: the Border.Space value is always taken into account, even when Border.Value = none, while
-	//        Border.Size already depends on Border.Value
+	//        Border.GetLineWidth() already depends on Border.Value
 
     var BaseLineOffset = 0;
     if (CurLine === this.Pages[CurPage].FirstLine)
@@ -1394,13 +1394,13 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 			{
 				BaseLineOffset += ParaPr.Brd.Top.Space;
 				if (border_Single === ParaPr.Brd.Top.Value)
-					BaseLineOffset += ParaPr.Brd.Top.Size;
+					BaseLineOffset += ParaPr.Brd.Top.GetLineWidth();
 			}
 			else if (false === ParaPr.Brd.First)
 			{
 				BaseLineOffset += ParaPr.Brd.Between.Space;
 				if (border_Single === ParaPr.Brd.Between.Value)
-					BaseLineOffset += ParaPr.Brd.Between.Size;
+					BaseLineOffset += ParaPr.Brd.Between.GetLineWidth();
 			}
 		}
 
@@ -1437,8 +1437,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 					Bottom2 += ParaPr.Brd.Top.Space;
 					if (border_Single === ParaPr.Brd.Top.Value)
 					{
-						Top2 += ParaPr.Brd.Top.Size;
-						Bottom2 += ParaPr.Brd.Top.Size;
+						Top2 += ParaPr.Brd.Top.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 					}
 				}
 				else if (false === ParaPr.Brd.First)
@@ -1448,8 +1448,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 					if (border_Single === ParaPr.Brd.Between.Value)
 					{
-						Top2 += ParaPr.Brd.Between.Size;
-						Bottom2 += ParaPr.Brd.Between.Size;
+						Top2 += ParaPr.Brd.Between.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Between.GetLineWidth();
 					}
 				}
 			}
@@ -1463,8 +1463,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 				if (border_Single === ParaPr.Brd.Top.Value)
 				{
-					Top2 += ParaPr.Brd.Top.Size;
-					Bottom2 += ParaPr.Brd.Top.Size;
+					Top2 += ParaPr.Brd.Top.GetLineWidth();
+					Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 				}
 			}
 		}
@@ -1507,8 +1507,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 					if (border_Single === ParaPr.Brd.Top.Value)
 					{
-						Top2 += ParaPr.Brd.Top.Size;
-						Bottom2 += ParaPr.Brd.Top.Size;
+						Top2 += ParaPr.Brd.Top.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 					}
 				}
 				else if (false === ParaPr.Brd.First)
@@ -1518,8 +1518,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 					if (border_Single === ParaPr.Brd.Between.Value)
 					{
-						Top2 += ParaPr.Brd.Between.Size;
-						Bottom2 += ParaPr.Brd.Between.Size;
+						Top2 += ParaPr.Brd.Between.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Between.GetLineWidth();
 					}
 				}
 			}
@@ -1533,8 +1533,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 				if (border_Single === ParaPr.Brd.Top.Value)
 				{
-					Top2 += ParaPr.Brd.Top.Size;
-					Bottom2 += ParaPr.Brd.Top.Size;
+					Top2 += ParaPr.Brd.Top.GetLineWidth();
+					Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 				}
 			}
 		}
@@ -1557,7 +1557,7 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 			Bottom += ParaPr.Brd.Bottom.Space;
 
 			if (border_Single === ParaPr.Brd.Bottom.Value)
-				Bottom += ParaPr.Brd.Bottom.Size;
+				Bottom += ParaPr.Brd.Bottom.GetLineWidth();
 		}
 		else
 		{

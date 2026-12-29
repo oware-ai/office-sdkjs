@@ -1024,27 +1024,27 @@ CTableCell.prototype =
 
 					if (border_Single === oBorders.Left.Value)
 					{
-						nAdd += oBorders.Left.Size;
+						nAdd += oBorders.Left.GetLineWidth();
 					}
 					if (border_Single === oBorders.Right.Value)
 					{
-						nAdd += oBorders.Right.Size;
+						nAdd += oBorders.Right.GetLineWidth();
 					}
 				}
 				else
 				{
-					if (border_Single === oBorders.Left.Value && oBorders.Left.Size / 2 > oMargins.Left.W)
+					if (border_Single === oBorders.Left.Value && oBorders.Left.GetLineWidth() / 2 > oMargins.Left.W)
 					{
-						nAdd += oBorders.Left.Size / 2;
+						nAdd += oBorders.Left.GetLineWidth() / 2;
 					}
 					else
 					{
 						nAdd += oMargins.Left.W;
 					}
 
-					if (border_Single === oBorders.Right.Value && oBorders.Right.Size / 2 > oMargins.Right.W)
+					if (border_Single === oBorders.Right.Value && oBorders.Right.GetLineWidth() / 2 > oMargins.Right.W)
 					{
-						nAdd += oBorders.Right.Size / 2;
+						nAdd += oBorders.Right.GetLineWidth() / 2;
 					}
 					else
 					{
@@ -1826,11 +1826,15 @@ CTableCell.prototype =
 		{
 			var NewBorder = this.Get_Border(Type).Copy();
 
+			if (null != Border.Value)
+				NewBorder.CopyType(Border);
 			NewBorder.Value   = null != Border.Value ? Border.Value : NewBorder.Value;
 			NewBorder.Size    = null != Border.Size ? Border.Size : NewBorder.Size;
 			NewBorder.Color.r = null != Border.Color ? Border.Color.r : NewBorder.Color.r;
 			NewBorder.Color.g = null != Border.Color ? Border.Color.g : NewBorder.Color.g;
 			NewBorder.Color.b = null != Border.Color ? Border.Color.b : NewBorder.Color.b;
+			if (null != Border.Color)
+				NewBorder.Color.Auto = true === Border.Color.Auto;
 			NewBorder.Unifill = null != Border.Unifill ? Border.Unifill : NewBorder.Unifill;
 
 			this.private_AddPrChange();
@@ -1872,11 +1876,13 @@ CTableCell.prototype =
 			if (undefined === DefBorder)
 				DefBorder = new CDocumentBorder();
 
+			NewBorder.CopyType(null != Border.Value ? Border : DefBorder);
 			NewBorder.Value   = null != Border.Value ? Border.Value : DefBorder.Value;
 			NewBorder.Size    = null != Border.Size ? Border.Size : DefBorder.Size;
 			NewBorder.Color.r = null != Border.Color ? Border.Color.r : DefBorder.Color.r;
 			NewBorder.Color.g = null != Border.Color ? Border.Color.g : DefBorder.Color.g;
 			NewBorder.Color.b = null != Border.Color ? Border.Color.b : DefBorder.Color.b;
+			NewBorder.Color.Auto = true === (null != Border.Color ? Border.Color : DefBorder.Color).Auto;
 			NewBorder.Unifill = null != Border.Unifill ? Border.Unifill : DefBorder.Unifill;
 
 			this.private_AddPrChange();
