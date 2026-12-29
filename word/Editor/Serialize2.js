@@ -2103,6 +2103,8 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
 				}});
 		}
 		//Write Footnotes
+		this.saveParams.footnotesIndex = addUnusedNotes(this.Document.Footnotes, this.saveParams.footnotes, this.saveParams.footnotesIndex);
+		this.saveParams.endnotesIndex = addUnusedNotes(this.Document.Endnotes, this.saveParams.endnotes, this.saveParams.endnotesIndex);
 		if (this.saveParams.footnotesIndex > 0) {
 			this.WriteTable(c_oSerTableTypes.Footnotes, new BinaryNotesTableWriter(this.memory, this.Document, oNumIdMap, oMapCommentId, null, this.saveParams, this.saveParams.footnotes));
 		}
@@ -8094,6 +8096,25 @@ function BinarySettingsTableWriter(memory, doc, saveParams)
 		}
 	}
 }
+/**
+ * Notes that nothing in the text refers to. They can't be seen, but somebody has written them, so they are saved again.
+ * A note whose reference is deleted in the editor isn't one of them
+ */
+function keepUnusedNotes(controller, notes)
+{
+	controller.unusedNotes = Object.keys(notes).map(function(id) {
+		return notes[id];
+	}).filter(function(note) {
+		return !note.isUsed && footnote_Separator !== note.type && footnote_ContinuationSeparator !== note.type && footnote_ContinuationNotice !== note.type;
+	});
+}
+function addUnusedNotes(controller, notes, index)
+{
+	(controller && controller.unusedNotes || []).forEach(function(note) {
+		notes[++index] = {type: null, content: note.content};
+	});
+	return index;
+}
 function BinaryNotesTableWriter(memory, doc, oNumIdMap, oMapCommentId, copyParams, saveParams, notes)
 {
 	this.memory = memory;
@@ -8676,6 +8697,8 @@ function BinaryFileReader(doc, openParams)
 					}
 				}
 			}
+			keepUnusedNotes(this.oReadResult.logicDocument.Footnotes, this.oReadResult.footnotes);
+			keepUnusedNotes(this.oReadResult.logicDocument.Endnotes, this.oReadResult.endnotes);
 		}
 		//split runs after styles because rPr can have a RStyle
 		for (let id in this.oReadResult.runsToSplitBySym) {
@@ -12625,6 +12648,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 			});
 			var footnote = this.oReadResult.footnotes[ref.id];
 			if (footnote && this.oReadResult.logicDocument) {
+				footnote.isUsed = true;
 				this.oReadResult.logicDocument.Footnotes.AddFootnote(footnote.content);
 				oNewElem = new AscWord.CRunFootnoteReference(footnote.content, ref.customMark);
 			}
@@ -12641,6 +12665,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 			});
 			var endnote = this.oReadResult.endnotes[ref.id];
 			if (endnote && this.oReadResult.logicDocument) {
+				endnote.isUsed = true;
 				this.oReadResult.logicDocument.Endnotes.AddEndnote(endnote.content);
 				oNewElem = new AscWord.CRunEndnoteReference(endnote.content, ref.customMark);
 			}
@@ -14088,6 +14113,7 @@ function Binary_oMathReader(stream, oReadResult, curNote, openParams)
 			});
 			var footnote = this.oReadResult.footnotes[ref.id];
 			if (footnote) {
+				footnote.isUsed = true;
 				this.oReadResult.logicDocument.Footnotes.AddFootnote(footnote.content);
 				oNewElem = new AscWord.CRunFootnoteReference(footnote.content, ref.customMark);
 			}
@@ -14106,6 +14132,7 @@ function Binary_oMathReader(stream, oReadResult, curNote, openParams)
 			});
 			var note = this.oReadResult.endnotes[ref.id];
 			if (note) {
+				note.isUsed = true;
 				this.oReadResult.logicDocument.Endnotes.AddEndnote(note.content);
 				oNewElem = new AscWord.CRunEndnoteReference(note.content, ref.customMark);
 			}

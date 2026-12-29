@@ -521,6 +521,49 @@ $(function ()
 		assert.strictEqual(getKept(result, 1), undefined, "The other cell has none");
 	});
 
+	QUnit.test("Notes without a reference", function (assert)
+	{
+		AscTest.ClearDocument();
+		const paragraph = AscTest.CreateParagraph();
+		logicDocument.AddToContent(0, paragraph);
+		const addText = function(note, text)
+		{
+			const run = new AscWord.CRun(note.GetElement(0));
+			run.AddText(text);
+			note.GetElement(0).AddToContent(0, run);
+		};
+		const addNote = function(controller, text, Reference)
+		{
+			const note = controller.CreateFootnote ? controller.CreateFootnote() : controller.CreateEndnote();
+			addText(note, text);
+			const run = new AscWord.CRun(paragraph);
+			run.AddToContent(0, new Reference(note));
+			paragraph.AddToContent(0, run);
+			return run;
+		};
+		const getTexts = function(controller)
+		{
+			return (controller.unusedNotes || []).map(function(note) {return note.content.GetElement(0).GetText().trim();});
+		};
+		const unused = new AscCommonWord.CFootEndnote(logicDocument.Footnotes);
+		addText(unused, "Nobody refers to it");
+		logicDocument.Footnotes.unusedNotes = [{type : null, content : unused}];
+		addNote(logicDocument.Footnotes, "Used", AscWord.CRunFootnoteReference);
+		addNote(logicDocument.Endnotes, "Used at the end", AscWord.CRunEndnoteReference);
+
+		for (let trip = 1; trip < 3; ++trip)
+		{
+			Reopen();
+			assert.deepEqual(getTexts(logicDocument.Footnotes), ["Nobody refers to it"], "Kept after trip " + trip);
+			assert.deepEqual(getTexts(logicDocument.Endnotes), [], "Not the endnote that is used, trip " + trip);
+		}
+
+		logicDocument.GetElement(0).Content.slice(0, 2).forEach(function(run) {run.ClearContent && run.ClearContent();});
+		Reopen();
+		assert.deepEqual(getTexts(logicDocument.Footnotes), ["Nobody refers to it"], "A note that is deleted in the editor doesn't come back");
+		assert.deepEqual(getTexts(logicDocument.Endnotes), [], "Nor an endnote");
+	});
+
 	QUnit.test("Ink that is shown as a picture", function (assert)
 	{
 		const drawing = AscTest.CreateImage(50, 50);
