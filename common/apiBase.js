@@ -2385,7 +2385,7 @@
             };
 
 			this.SpellCheckApi.spellCheck = function (spellData) {
-				window["AscDesktopEditor"]["SpellCheck"](JSON.stringify(spellData));
+				window["AscDesktopEditor"]["SpellCheck"](JSON.stringify(Asc.getSpellCheckMessage(spellData)));
 			};
 			this.SpellCheckApi.disconnect = function () {
 			};

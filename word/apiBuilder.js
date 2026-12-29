@@ -16524,7 +16524,7 @@
 	 */
 	ApiTextPr.prototype.SetLanguage = function(sLangId)
 	{
-		var nLcid = Asc.g_oLcidNameToIdMap[sLangId];
+		var nLcid = Asc.getLanguageId(sLangId, true);
 		if (undefined !== nLcid)
 		{
 			this.TextPr.Lang.Val = nLcid;
@@ -16547,7 +16547,7 @@
 		
 		if (nLcid !== undefined)
 		{
-			return Asc.g_oLcidIdToNameMap[nLcid];
+			return Asc.getLanguageName(nLcid);
 		}
 
 		return undefined;
@@ -26979,7 +26979,7 @@
 		let nLcid	= oDatePr.GetLangId();
 
 		if (nLcid !== undefined)
-			return Asc.g_oLcidIdToNameMap[nLcid];
+			return Asc.getLanguageName(nLcid);
 
 		return undefined;
 	};
@@ -26997,7 +26997,7 @@
 	ApiDateForm.prototype.SetLanguage = function(sLangId)
 	{
 		return executeNoFormLockCheck(function(){
-			var nLcid = Asc.g_oLcidNameToIdMap[sLangId];
+			var nLcid = Asc.getLanguageId(sLangId, true);
 			if (undefined === nLcid)
 				return false;
 			
@@ -32482,7 +32482,7 @@
 		if (!pr)
 			return datePickerPr;
 		
-		let lcid = Asc.g_oLcidNameToIdMap[pr["lang"]];
+		let lcid = Asc.getLanguageId(pr["lang"], true);
 		if (undefined === lcid)
 			lcid = 1033;
 		

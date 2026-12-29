@@ -3568,19 +3568,19 @@ function Binary_rPrWriter(memory, saveParams)
 			{
 				this.memory.WriteByte(c_oSerProp_rPrType.Lang);
 				this.memory.WriteByte(c_oSerPropLenType.Variable);
-				this.memory.WriteString2(Asc.g_oLcidIdToNameMap[rPr.Lang.Val]);
+				this.memory.WriteString2(Asc.getLanguageName(rPr.Lang.Val));
 			}
 			if(null != rPr.Lang.Bidi)
 			{
 				this.memory.WriteByte(c_oSerProp_rPrType.LangBidi);
 				this.memory.WriteByte(c_oSerPropLenType.Variable);
-				this.memory.WriteString2(Asc.g_oLcidIdToNameMap[rPr.Lang.Bidi]);
+				this.memory.WriteString2(Asc.getLanguageName(rPr.Lang.Bidi));
 			}
 			if(null != rPr.Lang.EastAsia)
 			{
 				this.memory.WriteByte(c_oSerProp_rPrType.LangEA);
 				this.memory.WriteByte(c_oSerPropLenType.Variable);
-				this.memory.WriteString2(Asc.g_oLcidIdToNameMap[rPr.Lang.EastAsia]);
+				this.memory.WriteString2(Asc.getLanguageName(rPr.Lang.EastAsia));
 			}
 		}
 		if (null != rPr.Unifill || (null != rPr.Color && rPr.Color.Auto)) {
@@ -7281,7 +7281,7 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 			this.memory.WriteByte(c_oSerSdt.DateFormat);
 			this.memory.WriteString2(val.DateFormat);
 		}
-		var lid = Asc.g_oLcidIdToNameMap[val.LangId];
+		var lid = Asc.getLanguageName(val.LangId);
 		if (lid) {
 			this.memory.WriteByte(c_oSerSdt.Lid);
 			this.memory.WriteString2(lid);
@@ -10698,15 +10698,15 @@ function Binary_rPrReader(doc, oReadResult, stream)
                 break;
 			case c_oSerProp_rPrType.Lang:
 				var sLang = this.stream.GetString2LE(length);
-				rPr.Lang.Val = Asc.g_oLcidNameToIdMap[sLang];
+				rPr.Lang.Val = Asc.getLanguageId(sLang);
                 break;
 			case c_oSerProp_rPrType.LangBidi:
 				var sLang = this.stream.GetString2LE(length);
-				rPr.Lang.Bidi = Asc.g_oLcidNameToIdMap[sLang];
+				rPr.Lang.Bidi = Asc.getLanguageId(sLang);
                 break;
 			case c_oSerProp_rPrType.LangEA:
 				var sLang = this.stream.GetString2LE(length);
-				rPr.Lang.EastAsia = Asc.g_oLcidNameToIdMap[sLang];
+				rPr.Lang.EastAsia = Asc.getLanguageId(sLang);
                 break;
 			case c_oSerProp_rPrType.ColorTheme:
                 var themeColor = {Auto: null, Color: null, Tint: null, Shade: null};
@@ -13834,7 +13834,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		} else if (c_oSerSdt.DateFormat === type) {
 			val.DateFormat = this.stream.GetString2LE(length);
 		} else if (c_oSerSdt.Lid === type) {
-			var langId = Asc.g_oLcidNameToIdMap[this.stream.GetString2LE(length)];
+			var langId = Asc.getLanguageId(this.stream.GetString2LE(length));
 			val.LangId = langId || val.LangId;
 		} else if (c_oSerSdt.StoreMappedDataAs === type) {
 			this.addKeptValue(oSdtPr, "storeMappedDataAs", this.stream.GetUChar());

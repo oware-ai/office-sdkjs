@@ -7915,7 +7915,7 @@
 			"date": oSdtPr.Date ? {
 				"calendar":   ToXml_ST_CalendarType(oSdtPr.Date.Calendar),
 				"dateFormat": oSdtPr.Date.DateFormat,
-				"lid":        oSdtPr.Date.LangId != null ? Asc.g_oLcidIdToNameMap[oSdtPr.Date.LangId] : undefined,
+				"lid":        oSdtPr.Date.LangId != null ? Asc.getLanguageName(oSdtPr.Date.LangId) : undefined,
 				"fullDate":   oSdtPr.Date.FullDate
 			} : undefined,
 
@@ -11563,7 +11563,7 @@
 			var oDate = new AscWord.CSdtDatePickerPr();
 
 			oDate.FullDate   = oParsedSdtPr["date"]["fullDate"];
-			oDate.LangId     = Asc.g_oLcidNameToIdMap[oParsedSdtPr["date"]["lid"]];
+			oDate.LangId     = Asc.getLanguageId(oParsedSdtPr["date"]["lid"]);
 			oDate.DateFormat = oParsedSdtPr["date"]["dateFormat"];
 			oDate.Calendar   = FromXml_ST_CalendarType(oParsedSdtPr["date"]["calendar"]);
 
@@ -16815,7 +16815,7 @@
 		if (bFromDocument === false)
 		{
 			// lang
-			oResult["lang"] = Asc.g_oLcidIdToNameMap[this.Lang.Val];
+			oResult["lang"] = Asc.getLanguageName(this.Lang.Val);
 			if(this.FontSize !== null && this.FontSize !== undefined) {
 				oResult["sz"] = this.FontSize * 100 >> 0;
 			}
@@ -16959,11 +16959,11 @@
 				oResult["lang"] = {};
 
 				if (this.Lang.Bidi != null)
-					oResult["lang"]["bidi"] = Asc.g_oLcidIdToNameMap[this.Lang.Bidi];
+					oResult["lang"]["bidi"] = Asc.getLanguageName(this.Lang.Bidi);
 				if (this.Lang.EastAsia != null)
-					oResult["lang"]["eastAsia"] = Asc.g_oLcidIdToNameMap[this.Lang.EastAsia];
+					oResult["lang"]["eastAsia"] = Asc.getLanguageName(this.Lang.EastAsia);
 				if (this.Lang.Val != null)
-					oResult["lang"]["val"] = Asc.g_oLcidIdToNameMap[this.Lang.Val];
+					oResult["lang"]["val"] = Asc.getLanguageName(this.Lang.Val);
 			}
 
 			if (this.TextOutline != null)
@@ -17080,7 +17080,7 @@
 
 			if (oParsedJson["lang"] != null)
 			{
-				let nLcid = Asc.g_oLcidNameToIdMap[oParsedJson["lang"]];
+				let nLcid = Asc.getLanguageId(oParsedJson["lang"]);
 				if(nLcid)
 					this.Lang.Val = nLcid;
 			}
@@ -17192,11 +17192,11 @@
 			if (oParsedJson["lang"])
 			{
 				if (oParsedJson["lang"]["bidi"] != null)
-					this.Lang.Bidi = Asc.g_oLcidNameToIdMap[oParsedJson["lang"]["bidi"]];
+					this.Lang.Bidi = Asc.getLanguageId(oParsedJson["lang"]["bidi"]);
 				if (oParsedJson["lang"]["eastAsia"] != null)
-					this.Lang.EastAsia = Asc.g_oLcidNameToIdMap[oParsedJson["lang"]["eastAsia"]];
+					this.Lang.EastAsia = Asc.getLanguageId(oParsedJson["lang"]["eastAsia"]);
 				if (oParsedJson["lang"]["val"] != null)
-					this.Lang.Val = Asc.g_oLcidNameToIdMap[oParsedJson["lang"]["val"]];
+					this.Lang.Val = Asc.getLanguageId(oParsedJson["lang"]["val"]);
 			}
 			
 			if (oParsedJson["outline"] != null)

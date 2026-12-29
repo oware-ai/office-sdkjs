@@ -127,7 +127,7 @@
 		if (!this.DateFormat && !this.NumberFormat)
 			return text;
 
-		let cultureInfo = (undefined !== lcid && AscCommon.g_aCultureInfos[lcid]) || AscCommon.g_oDefaultCultureInfo;
+		let cultureInfo = (undefined !== lcid && AscCommon.g_aCultureInfos[Asc.getDictionaryLanguage(lcid)]) || AscCommon.g_oDefaultCultureInfo;
 		let parsed = AscCommon.g_oFormatParser.parse(text, AscCommon.g_oDefaultCultureInfo);
 
 		let format = null;

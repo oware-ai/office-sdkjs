@@ -1342,7 +1342,7 @@ CComplexField.prototype.private_CalculateTIME = function(ms)
 	var sDate   = "";
 	if (oFormat)
 	{
-		var oCultureInfo = AscCommon.g_aCultureInfos[nLangId];
+		var oCultureInfo = AscCommon.g_aCultureInfos[Asc.getDictionaryLanguage(nLangId)];
 
 		if (undefined !== ms)
 		{

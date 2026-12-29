@@ -57,7 +57,6 @@
 	var CColor = AscCommon.CColor;
 	var g_oCellAddressUtils = AscCommon.g_oCellAddressUtils;
 	var c_oAscFileType = Asc.c_oAscFileType;
-	var languages = window['Asc'].g_oLcidIdToNameMap;
 	var availableIdeographLanguages = window['Asc'].availableIdeographLanguages;
 	var availableBidiLanguages = window['Asc'].availableBidiLanguages;
 	const fontslot_ASCII    = 0x01;
@@ -4956,7 +4955,7 @@
 
 	function getANDConjunctionLang(nLang)
 	{
-		const sLang = languages[nLang];
+		const sLang = window["Asc"].getLanguageName(nLang);
 		switch (sLang)
 		{
 			case "tr-TR":
@@ -9126,7 +9125,7 @@
 	function IntToOrdinal(nValue, nLang)
 	{
 		var sResult = '';
-		var textLang = languages[nLang];
+		var textLang = window["Asc"].getLanguageName(nLang);
 		sResult	+= nValue;
 		switch (textLang)
 		{
@@ -9409,7 +9408,7 @@
 
 	function IntToOrdinalText(nValue, nLang)
 	{
-		var textLang = languages[nLang];
+		var textLang = window["Asc"].getLanguageName(nLang);
 		var alphaBet = getAlphaBetForOrdinalText(textLang);
 		if (nValue === 0)
 		{
@@ -10084,7 +10083,7 @@
 	function NumberToDollarText(nValue, nLang, bIsSkipFractValue)
 	{
 		const nIntValue = Math.floor(nValue);
-		const oCardinalText = getCardinalTextFromValue(languages[nLang], nIntValue);
+		const oCardinalText = getCardinalTextFromValue(window["Asc"].getLanguageName(nLang), nIntValue);
 		const sIntResult = oCardinalText.getConcatStringByRule(oCardinalText.arrAnswer);
 		if (!bIsSkipFractValue)
 		{
@@ -10328,10 +10327,10 @@
 		if (oLang)
 		{
 			nLang = oLang.Val;
-			if (availableIdeographLanguages.indexOf(languages[nLang]) !== -1)
+			if (availableIdeographLanguages.indexOf(window["Asc"].getLanguageName(nLang)) !== -1)
 			{
 				nLang = oLang.EastAsia;
-			} else if (availableBidiLanguages.indexOf(languages[nLang]) !== -1)
+			} else if (availableBidiLanguages.indexOf(window["Asc"].getLanguageName(nLang)) !== -1)
 			{
 				nLang = oLang.Bidi;
 			}
@@ -10600,8 +10599,8 @@
 				sResult = IntToThaiLetters(nValue);
 				break;
 			case Asc.c_oAscNumberingFormat.CardinalText:
-				var cardinalText = getCardinalTextFromValue(languages[nLang], nValue);
-				sResult = getCardinalTextToSentenceCase(cardinalText.getConcatStringByRule(cardinalText.arrAnswer), languages[nLang]);
+				var cardinalText = getCardinalTextFromValue(window["Asc"].getLanguageName(nLang), nValue);
+				sResult = getCardinalTextToSentenceCase(cardinalText.getConcatStringByRule(cardinalText.arrAnswer), window["Asc"].getLanguageName(nLang));
 				break;
 
 			case Asc.c_oAscNumberingFormat.Custom:

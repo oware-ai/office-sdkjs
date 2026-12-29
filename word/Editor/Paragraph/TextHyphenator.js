@@ -222,7 +222,7 @@
 			return false;
 		}
 		
-		if (AscHyphenation.setLang(this.lang, getWaitingLangCallback(this.lang, this)))
+		if (AscHyphenation.setLang(Asc.getDictionaryLanguage(this.lang), getWaitingLangCallback(this.lang, this)))
 			return true;
 		
 		if (!this.waitingLangs[this.lang])

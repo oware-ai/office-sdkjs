@@ -144,7 +144,7 @@ function CSpellchecker(settings)
 	this.oncommand = function(message) { console.log(message); };
 
 	this.checkDictionary = function(lang) {
-		return (undefined !== this.languages["" + lang]) ? true : false;
+		return (undefined !== this.languages["" + Asc.getDictionaryLanguage(lang)]) ? true : false;
 	};
 	this.getLanguages = function() {
 		var ret = [];
@@ -171,7 +171,7 @@ function CSpellchecker(settings)
 
 		this.command = function(message)
 		{
-			_port && _port.postMessage(message);
+			_port && _port.postMessage(Asc.getSpellCheckMessage(message));
 		};
 	};
 

@@ -1455,7 +1455,7 @@
 	 */
     ApiPresentation.prototype.SetLanguage = function(sLangId)
     {
-        var nLcid = Asc.g_oLcidNameToIdMap[sLangId];
+        var nLcid = Asc.getLanguageId(sLangId, true);
         if (nLcid === undefined)
             return false;
 

@@ -280,4 +280,41 @@ $(function ()
 		assert.ok(keys.includes("90,false,true,false,true"), "Shift+Cmd+Z");
 		assert.ok(keys.includes("89,false,false,false,true"), "Cmd+Y still works");
 	});
+
+	QUnit.test("Languages without a number of their own keep their name", function (assert)
+	{
+		["en-DK", "en-150", "es-419", "de-IT", "fil-US", "haw", "x-none", "ca-ES-valencia", "en-US", "sr-Latn-RS"].forEach(function (name)
+		{
+			const id = Asc.getLanguageId(name);
+			assert.strictEqual(Asc.getLanguageName(id), name, name);
+			assert.strictEqual(id | 0, id, name + " fits in the changes");
+		});
+		assert.strictEqual(Asc.getLanguageId("en-us"), 1033, "Another case");
+		assert.strictEqual(Asc.getLanguageId(""), undefined);
+		assert.strictEqual(Asc.getLanguageName(null), undefined);
+		assert.strictEqual(Asc.getLanguageId("not a language", true), undefined, "The API refuses other names");
+
+		const getDictionary = function (name) {return Asc.getLanguageName(Asc.getDictionaryLanguage(Asc.getLanguageId(name)));};
+		assert.strictEqual(getDictionary("en-DK"), "en-GB");
+		const message = {"type" : "spell", "usrLang" : [Asc.getLanguageId("en-DK"), 1030]};
+		assert.deepEqual(Asc.getSpellCheckMessage(message)["usrLang"], [2057, 1030], "Languages of the words to check");
+		assert.strictEqual(message["usrLang"][0], Asc.getLanguageId("en-DK"), "The message itself is not changed");
+		assert.strictEqual(Asc.getLanguageId("x-private"), undefined, "Without a number that is the same everywhere");
+		assert.strictEqual(getDictionary("de-IT"), "de-DE");
+		assert.strictEqual(getDictionary("en-US"), "en-US");
+		assert.strictEqual(getDictionary("x-none"), "x-none");
+	});
+
+	QUnit.test("The language of a text is saved", function (assert)
+	{
+		const textPr = new AscWord.CTextPr();
+		textPr.Lang.Val = Asc.getLanguageId("en-DK");
+		textPr.Lang.EastAsia = Asc.getLanguageId("x-none");
+		const memory = new AscCommon.CMemory();
+		textPr.Write_ToBinary(memory);
+		const result = new AscWord.CTextPr();
+		result.Read_FromBinary(new AscCommon.FT_Stream2(memory.data, memory.pos));
+		assert.strictEqual(Asc.getLanguageName(result.Lang.Val), "en-DK");
+		assert.strictEqual(Asc.getLanguageName(result.Lang.EastAsia), "x-none");
+	});
 });
