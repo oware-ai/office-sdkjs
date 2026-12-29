@@ -661,4 +661,51 @@ $(function () {
 			assert.strictEqual(AscCommonExcel.shiftFormulaText(item[0], 3, 2), item[1], item[0]);
 		});
 	});
+
+	QUnit.module("Notes");
+
+	QUnit.test("A note of the file stays a note until it gets a reply", function (assert) {
+		const wb = reopen(function (wb, ws) {
+			["A1", "A2", "A3"].forEach(function (ref, index) {
+				const comment = new Asc.asc_CCommentData();
+				comment.asc_putDocumentFlag(false);
+				comment.asc_putRow(index);
+				comment.asc_putCol(0);
+				comment.asc_putUserName("Ann");
+				comment.asc_putText("text");
+				comment.coords = new AscCommonExcel.asc_CCommentCoords();
+				comment.coords.nRow = index;
+				comment.coords.nCol = 0;
+				if (index < 2) {
+					comment.note = new AscCommonExcel.CCommentNote();
+					comment.note.text = "<text><t>text</t></text>";
+					comment.note.shape = "<v:shape/>";
+					comment.note.author = "Ann";
+					comment.note.plainText = "text";
+				}
+				if (1 === index) {
+					const reply = new Asc.asc_CCommentData();
+					reply.asc_putUserName("Bo");
+					reply.asc_putText("answer");
+					comment.aReplies.push(reply);
+				}
+				ws.aComments.push(comment);
+			});
+		});
+		const comments = wb.getWorksheet(0).aComments;
+		assert.strictEqual(comments.length, 3, "All comments are saved");
+		assert.deepEqual(comments.map(function (comment) {
+			return comment.isNote();
+		}), [true, false, false], "Only the untouched one is a note");
+		assert.strictEqual(comments[1].aReplies.length, 1, "The reply is saved");
+		const note = comments[0].note;
+		assert.deepEqual([note.text, note.shape, note.author, note.plainText], ["<text><t>text</t></text>", "<v:shape/>", "Ann", "text"], "Content of the note");
+
+		const memory = new AscCommon.CMemory();
+		comments[0].Write_ToBinary2(memory);
+		const copy = new Asc.asc_CCommentData();
+		copy.Read_FromBinary2(new AscCommon.FT_Stream2(memory.data, memory.GetCurPosition()));
+		assert.deepEqual(copy.note, note, "Sent to other editors");
+		assert.strictEqual(comments[0].clone().isNote(), true, "Copied");
+	});
 });

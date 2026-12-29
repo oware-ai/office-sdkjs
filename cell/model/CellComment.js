@@ -177,6 +177,30 @@ function (window, undefined) {
 		return this.nCol !== nColOld || this.nRow !== nRowOld;
 	};
 
+	/**
+	 * What a note (the comment of Excel before threads) had in the file, for writing it back. It is not changed after reading.
+	 * @constructor
+	 */
+	function CCommentNote() {
+		this.text = "";			// xml of the text
+		this.shape = "";		// xml of the shape
+		this.image = "";		// picture in the shape, base64
+		this.imageExt = "";
+		this.author = "";
+		this.plainText = "";	// text that the editor shows for it
+	}
+	CCommentNote.prototype.fields = ["text", "shape", "image", "imageExt", "author", "plainText"];
+	CCommentNote.prototype.Write_ToBinary2 = function (w) {
+		this.fields.forEach(function (name) {
+			w.WriteString2(this[name]);
+		}, this);
+	};
+	CCommentNote.prototype.Read_FromBinary2 = function (r) {
+		this.fields.forEach(function (name) {
+			this[name] = r.GetString2();
+		}, this);
+	};
+
 	/** @constructor */
 	function asc_CCommentData() {
 		this.bHidden = false;
@@ -200,6 +224,7 @@ function (window, undefined) {
 		this.m_sUserData = ""; 	// For compatibility with 'Word Comment Control'
 		this.aReplies = [];
 
+		this.note = null;	// CCommentNote, for a note of the file
 		this.coords = null;
 	}
 
@@ -231,6 +256,7 @@ function (window, undefined) {
 		this.bDocument = comment.bDocument;
 		this.bSolved = comment.bSolved;
 		this.m_sUserData = comment.m_sUserData;
+		this.note = comment.note;
 		this.aReplies = [];
 
 		for (var i = 0; i < comment.aReplies.length; i++) {
@@ -406,6 +432,10 @@ function (window, undefined) {
 			reply.Read_FromBinary2(r);
 			this.aReplies.push(reply);
 		}
+		if (r.GetBool()) {
+			this.note = new CCommentNote();
+			this.note.Read_FromBinary2(r);
+		}
 	};
 
 	asc_CCommentData.prototype.Write_ToBinary2 = function(w) {
@@ -428,6 +458,10 @@ function (window, undefined) {
 		w.WriteLong(this.aReplies.length);
 		for (var i = 0; i < this.aReplies.length; ++i) {
 			this.aReplies[i].Write_ToBinary2(w);
+		}
+		w.WriteBool(!!this.note);
+		if (this.note) {
+			this.note.Write_ToBinary2(w);
 		}
 	};
 
@@ -452,6 +486,12 @@ function (window, undefined) {
 		if (this.sText && this.sText.startsWith(prefix)) {
 			this.sText = this.sText.slice(prefix.length);
 		}
+	};
+	/**
+	 * Notes stay notes. A note can't have replies or be resolved, with these it becomes a threaded comment.
+	 */
+	asc_CCommentData.prototype.isNote = function () {
+		return !!this.note && 0 === this.aReplies.length && !this.bSolved;
 	};
 	asc_CCommentData.prototype.isValidThreadComment = function () {
 		//CT_ThreadedComment.personId, CT_ThreadedComment.id, CT_Person.id also required but they generated
@@ -1600,6 +1640,7 @@ CCellCommentator.prototype.Redo = function(type, data) {
 	var prot;
 	window['AscCommonExcel'] = window['AscCommonExcel'] || {};
 	window["AscCommonExcel"].asc_CCommentCoords = asc_CCommentCoords;
+	window["AscCommonExcel"].CCommentNote = CCommentNote;
 	window["AscCommonExcel"].CCellCommentator = CCellCommentator;
 
 	window['Asc'] = window['Asc'] || {};

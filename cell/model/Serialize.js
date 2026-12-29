@@ -886,7 +886,18 @@
         HeightMM: 15,
         MoveWithCells: 16,
         SizeWithCells: 17,
-        ThreadedComment: 18
+        ThreadedComment: 18,
+        Note: 200
+    };
+    /** @enum */
+    var c_oSer_Note =
+    {
+        Text: 0,
+        Shape: 1,
+        Image: 2,
+        ImageExt: 3,
+        Author: 4,
+        TextChanged: 5
     };
     var c_oSer_CommentData =
     {
@@ -7073,7 +7084,11 @@
                 this.memory.WriteByte(c_oSerPropLenType.Byte);
                 this.memory.WriteBool(coords.bSizeWithCells);
             }
-            if (this.saveThreadedComments && comment.isValidThreadComment()) {
+            if (comment.isNote()) {
+                this.memory.WriteByte(c_oSer_Comments.Note);
+                this.memory.WriteByte(c_oSerPropLenType.Variable);
+                this.bs.WriteItemWithLength(function(){oThis.WriteNote(comment);});
+            } else if (this.saveThreadedComments && comment.isValidThreadComment()) {
                 this.memory.WriteByte(c_oSer_Comments.ThreadedComment);
                 this.memory.WriteByte(c_oSerPropLenType.Variable);
                 this.bs.WriteItemWithLength(function(){oThis.WriteThreadedComment(comment);});
@@ -7145,6 +7160,20 @@
             var oThis = this;
             for(var i = 0, length = aReplies.length; i < length; ++i)
                 this.bs.WriteItem( c_oSer_CommentData.Reply, function(){oThis.WriteCommentData(aReplies[i]);});
+        };
+        this.WriteNote = function(oCommentData)
+        {
+            var oThis = this;
+            var note = oCommentData.note;
+            [[c_oSer_Note.Text, note.text], [c_oSer_Note.Shape, note.shape], [c_oSer_Note.Image, note.image],
+                [c_oSer_Note.ImageExt, note.imageExt], [c_oSer_Note.Author, note.author]].forEach(function(item) {
+                if (item[1]) {
+                    oThis.bs.WriteItem(item[0], function(){oThis.memory.WriteString3(item[1]);});
+                }
+            });
+            if (note.plainText !== oCommentData.asc_getText()) {
+                this.bs.WriteItem(c_oSer_Note.TextChanged, function(){oThis.memory.WriteBool(true);});
+            }
         };
         this.WriteThreadedComment = function(oCommentData)
         {
@@ -12886,6 +12915,12 @@
                 oCommentCoords.bMoveWithCells = this.stream.GetBool();
             else if ( c_oSer_Comments.SizeWithCells == type )
                 oCommentCoords.bSizeWithCells = this.stream.GetBool();
+            else if ( c_oSer_Comments.Note == type ) {
+                oAdditionalData.note = new AscCommonExcel.CCommentNote();
+                res = this.bcr.Read1(length, function(t, l) {
+                    return oThis.ReadNote(t, l, oAdditionalData.note);
+                });
+            }
             else if ( c_oSer_Comments.ThreadedComment == type ) {
                 if (aCommentData.length > 0) {
                     oAdditionalData.isThreadedComment = true;
@@ -13646,6 +13681,24 @@
             }
             else
                 res = c_oSerConstants.ReadUnknown;
+            return res;
+        };
+        this.ReadNote = function(type, length, note)
+        {
+            var res = c_oSerConstants.ReadOk;
+            if ( c_oSer_Note.Text === type ) {
+                note.text = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.Shape === type ) {
+                note.shape = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.Image === type ) {
+                note.image = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.ImageExt === type ) {
+                note.imageExt = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.Author === type ) {
+                note.author = this.stream.GetString2LE(length);
+            } else {
+                res = c_oSerConstants.ReadUnknown;
+            }
             return res;
         };
         this.ReadThreadedComment = function(type, length, oCommentData)
@@ -15969,6 +16022,10 @@
 
                 if (!oAdditionalData.isThreadedComment) {
                     elem.convertToThreadedComment();
+                }
+                if (0 === i && oAdditionalData.note) {
+                    oAdditionalData.note.plainText = elem.asc_getText();
+                    elem.note = oAdditionalData.note;
                 }
 
                 if (elem.asc_getDocumentFlag()) {
