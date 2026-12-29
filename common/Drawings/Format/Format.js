@@ -10582,6 +10582,7 @@
 			for (var i = 0; i < this.extraClrSchemeLst.length; ++i) {
 				oTheme.addExtraClrSceme(this.extraClrSchemeLst[i].createDuplicate());
 			}
+			oTheme.keptParts = this.keptParts;
 			return oTheme;
 		};
 		CTheme.prototype.Document_Get_AllFontNames = function (AllFonts) {

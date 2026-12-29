@@ -5123,6 +5123,17 @@ function BinaryPPTYLoader()
                         s.Skip2(1); // type
                         theme.extraClrSchemeLst[i] = this.ReadExtraColorScheme();
                     }
+                    break;
+                }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.ReadKeptPart(theme);
+                    break;
+                }
+                default:
+                {
+                    s.SkipRecord();
+                    break;
                 }
             }
         }

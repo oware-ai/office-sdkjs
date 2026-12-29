@@ -1412,6 +1412,7 @@ function CBinaryFileWriter()
         this.WriteRecord2(3, _theme.txDef, this.WriteDefaultShapeDefinition);
 
         this.WriteRecordArray(4, 0, _theme.extraClrSchemeLst, this.WriteExtraClrScheme);
+        this.WriteKeptParts(_theme);
 
         this.EndRecord();
     };

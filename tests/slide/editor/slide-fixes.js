@@ -834,6 +834,21 @@ $(function ()
 			"A new notes master has one of each placeholder");
 	});
 
+	QUnit.test("What the editor doesn't know about a theme is saved again", function (assert)
+	{
+		const parts = [{name : "custClrLst", xml : "<a:custClrLst/>"}, {name : "ext", xml : "<a:ext uri=\"{1}\"/>"}];
+		const result = AscFormat.ExecuteNoHistory(function () {
+			const theme = logicDocument.slideMasters[0].Theme.createDuplicate();
+			theme.keptParts = parts;
+			return ReadRecord(function (writer) {
+				writer.WriteTheme(theme.createDuplicate());
+			}, function (loader) {
+				return loader.ReadTheme();
+			});
+		}, this, []);
+		assert.deepEqual(result.keptParts, parts, "Also from a copy");
+	});
+
 	QUnit.test("The creation id of a slide is saved, but not copied", function (assert)
 	{
 		const id = 4011969123; // Over the limit of signed numbers
