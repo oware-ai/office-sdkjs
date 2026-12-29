@@ -747,7 +747,8 @@ var c_oSer_CommentsType = {
 	ProviderId: 12,
 	CommentContent: 13,
 	DateUtc: 14,
-	UserData: 15
+	UserData: 15,
+	KeepContent: 16
 };
 
 var c_oSerPermission = {
@@ -1401,6 +1402,8 @@ var c_oToNextParType = {
 	MoveToRangeStart: 4,
 	MoveToRangeEnd: 5
 };
+// Kinds of content controls that the editor treats like any other text
+const KeptSdtTypes = [0, 1, 4, 8, 10];
 var ESdtType = {
 	sdttypeUnknown: 255,
 	sdttypeBibliography: 0,
@@ -1977,6 +1980,7 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
 	this.WriteMainTableContent = function()
     {
 		var t = this;
+		this.saveParams.styleIds = GetStyleIdsForWrite(this.Document.Styles);
         //Write SignatureTable
         this.WriteTable(c_oSerTableTypes.Signature, new BinarySigTableWriter(this.memory, this.Document));
 		if (this.Document.App) {
@@ -2130,8 +2134,8 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
 		
 		var oMapCommentId = {};
 		var commentUniqueGuids = {};
-		this.WriteTable(c_oSerTableTypes.Comments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, false));
-		this.WriteTable(c_oSerTableTypes.DocumentComments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, true));
+		this.WriteTable(c_oSerTableTypes.Comments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, false, true));
+		this.WriteTable(c_oSerTableTypes.DocumentComments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, true, true));
 		this.copyParams.bdtw.oMapCommentId = oMapCommentId;
 		
 		this.copyParams.nDocumentWriterTablePos = this.WriteTableStart(c_oSerTableTypes.Document);
@@ -2255,6 +2259,53 @@ function IsStyleEqualToDefault(oStyle, oNameToId, oDefaultStyle, oDefaultStyles)
 	}
 	return oStyle.Is_Equal(oDefaultView);
 }
+// Boolean settings of a style that the editor doesn't use
+const KeptStyleTypes = {
+	21 : AscWord.KeptValues.LenType.Byte, // AutoRedefine
+	22 : AscWord.KeptValues.LenType.Byte, // Locked
+	23 : AscWord.KeptValues.LenType.Byte, // Personal
+	24 : AscWord.KeptValues.LenType.Byte, // PersonalCompose
+	25 : AscWord.KeptValues.LenType.Byte  // PersonalReply
+};
+/**
+ * The ids that styles get in the file. A style from the file keeps its id, so other programs, templates and the content
+ * of comments still find it.
+ * @param styles {CStyles}
+ * @returns {Object} map from the id in the editor
+ */
+function GetStyleIdsForWrite(styles)
+{
+	const result = Object.create(null);
+	const used   = Object.create(null);
+	const ids    = Object.keys(styles.Style).filter(id => styles.Style[id]);
+	ids.forEach(id =>
+	{
+		const kept   = styles.Style[id].Kept;
+		const fileId = kept && kept.Get("id");
+		if (fileId && !used[fileId])
+		{
+			result[id]   = fileId;
+			used[fileId] = true;
+		}
+	});
+	ids.forEach(id =>
+	{
+		if (result[id])
+			return;
+
+		let newId = id;
+		for (let index = 1; used[newId]; ++index)
+			newId = id + "_" + index;
+
+		result[id]  = newId;
+		used[newId] = true;
+	});
+	return result;
+}
+function GetStyleIdForWrite(saveParams, id)
+{
+	return saveParams && saveParams.styleIds && saveParams.styleIds[id] || id;
+}
 function BinaryStyleTableWriter(memory, doc, oNumIdMap, copyParams, saveParams)
 {
     this.memory = memory;
@@ -2317,6 +2368,7 @@ function BinaryStyleTableWriter(memory, doc, oNumIdMap, copyParams, saveParams)
 		{
 			var oStyle = styles.Style[styleId];
 			if (!oStyle.IsTableStyle()
+				|| (oStyle.Kept && oStyle.Kept.Get("id")) // was in the file
 				|| styleId === styles.Get_Default_Table()
 				|| styleId === styles.Get_Default_TableGrid())
 				continue;
@@ -2372,7 +2424,7 @@ function BinaryStyleTableWriter(memory, doc, oNumIdMap, copyParams, saveParams)
         if(null != id)
         {
             this.memory.WriteByte(c_oSer_sts.Style_Id);
-            this.memory.WriteString2(id.toString());
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, id).toString());
         }
         //Name
         if(null != style.Name)
@@ -2400,18 +2452,18 @@ function BinaryStyleTableWriter(memory, doc, oNumIdMap, copyParams, saveParams)
         if(null != style.BasedOn)
         {
             this.memory.WriteByte(c_oSer_sts.Style_BasedOn);
-            this.memory.WriteString2(style.BasedOn.toString());
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, style.BasedOn).toString());
         }
         //Next
         if(null != style.Next)
         {
             this.memory.WriteByte(c_oSer_sts.Style_Next);
-            this.memory.WriteString2(style.Next.toString());
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, style.Next).toString());
         }
 		if(null != style.Link)
 		{
 			this.memory.WriteByte(c_oSer_sts.Style_Link);
-			this.memory.WriteString2(style.Link);
+			this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, style.Link));
 		}
         //qFormat
         if(null != style.qFormat)
@@ -2479,20 +2531,15 @@ function BinaryStyleTableWriter(memory, doc, oNumIdMap, copyParams, saveParams)
 		}
 		if(style.IsCustom())
 			this.bs.WriteItem(c_oSer_sts.Style_CustomStyle, function(){oThis.memory.WriteBool(true);});
-		// if(null != style.Aliases){
-		// 	this.memory.WriteByte(c_oSer_sts.Style_Aliases);
-		// 	this.memory.WriteString2(style.Aliases);
-		// }
-		// if(null != style.AutoRedefine)
-		// 	this.bs.WriteItem(c_oSer_sts.Style_AutoRedefine, function(){oThis.memory.WriteBool(style.AutoRedefine);});
-		// if(null != style.Locked)
-		// 	this.bs.WriteItem(c_oSer_sts.Style_Locked, function(){oThis.memory.WriteBool(style.Locked);});
-		// if(null != style.Personal)
-		// 	this.bs.WriteItem(c_oSer_sts.Style_Personal, function(){oThis.memory.WriteBool(style.Personal);});
-		// if(null != style.PersonalCompose)
-		// 	this.bs.WriteItem(c_oSer_sts.Style_PersonalCompose, function(){oThis.memory.WriteBool(style.PersonalCompose);});
-		// if(null != style.PersonalReply)
-		// 	this.bs.WriteItem(c_oSer_sts.Style_PersonalReply, function(){oThis.memory.WriteBool(style.PersonalReply);});
+		if (style.Kept && !this.copyParams)
+		{
+			if (style.Kept.Get("aliases"))
+			{
+				this.memory.WriteByte(c_oSer_sts.Style_Aliases);
+				this.memory.WriteString2(style.Kept.Get("aliases"));
+			}
+			AscWord.KeptValues.WriteItemsWithLength(style.Kept, KeptStyleTypes, this.memory);
+		}
     };
 	this.WriteTblStylePr = function(aTblStylePr)
     {
@@ -2534,7 +2581,7 @@ function Binary_pPrWriter(memory, oNumIdMap, oBinaryHeaderFooterTableWriter, sav
         {
             this.memory.WriteByte(c_oSerProp_pPrType.ParaStyle);
             this.memory.WriteByte(c_oSerPropLenType.Variable);
-            this.memory.WriteString2(pPr.PStyle);
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, pPr.PStyle));
         }
         // Lists must be written after styles, since on opening the styles are checked in the list-adding methods
         if(null != pPr.NumPr)
@@ -3383,7 +3430,7 @@ function Binary_rPrWriter(memory, saveParams)
         {
 		    this.memory.WriteByte(c_oSerProp_rPrType.RStyle);
             this.memory.WriteByte(c_oSerPropLenType.Variable);
-            this.memory.WriteString2(rPr.RStyle);
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, rPr.RStyle));
 		}
 		//Spacing
         if(null != rPr.Spacing)
@@ -4644,7 +4691,7 @@ Binary_tblPrWriter.prototype =
 		if (styleId)
 		{
 			this.memory.WriteByte(c_oSerProp_tblPrType.Style);
-			this.memory.WriteString2(styleId);
+			this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, styleId));
 		}
 		
 		this.WriteTblPr(table.Pr, table);
@@ -5216,12 +5263,12 @@ function BinaryNumberingTableWriter(memory, doc, oNumIdMap, oUsedNumIdMap, saveP
 		if(null != num.NumStyleLink)
 		{
             this.memory.WriteByte(c_oSerNumTypes.NumStyleLink);
-            this.memory.WriteString2(num.NumStyleLink);
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, num.NumStyleLink));
 		}
         if(null != num.StyleLink)
 		{
             this.memory.WriteByte(c_oSerNumTypes.StyleLink);
-            this.memory.WriteString2(num.StyleLink);
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, num.StyleLink));
 		}
 		let nsid = num.GetNsid();
 		if (undefined !== nsid && null !== nsid)
@@ -5296,7 +5343,7 @@ function BinaryNumberingTableWriter(memory, doc, oNumIdMap, oUsedNumIdMap, saveP
         {
             this.memory.WriteByte(c_oSerNumTypes.lvl_PStyle);
             this.memory.WriteByte(c_oSerPropLenType.Variable);
-            this.memory.WriteString2(lvl.PStyle);
+            this.memory.WriteString2(GetStyleIdForWrite(this.saveParams, lvl.PStyle));
         }
         //ParaPr
         if(null != lvl.ParaPr)
@@ -5690,7 +5737,7 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 					                        oThis.memory.WriteLong(commentId);
 					                    })
 					                });
-					            });
+					            }, oThis.GetCommentReferenceRun());
 					        }
 					    }
 					}
@@ -5868,6 +5915,18 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
         }
         return sCurText;
     };
+	// Word formats the mark of a comment in the text with this style
+	this.GetCommentReferenceRun = function()
+	{
+		const styles = this.copyParams ? null : this.Document.Styles;
+		const style  = styles && styles.Get(styles.GetStyleIdByName("annotation reference"));
+		if (!style || styletype_Character !== style.Type)
+			return null;
+
+		const textPr  = new CTextPr();
+		textPr.RStyle = style.GetId();
+		return {Pr : textPr};
+	};
     this.WriteRun2 = function (fWriter, oRun) {
         var oThis = this;
         this.bs.WriteItem(c_oSerParType.Run, function () {
@@ -6910,9 +6969,6 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 		if (null != val.DataBinding) {
 			oThis.bs.WriteItem(c_oSerSdt.DataBinding, function (){oThis.WriteSdtPrDataBinding(val.DataBinding);});
 		}
-		// if (null != val.DocPartList) {
-		// 	oThis.bs.WriteItem(c_oSerSdt.DocPartList, function (){oThis.WriteDocPartList(val.DocPartList);});
-		// }
 		if (null != val.Id) {
 			oThis.bs.WriteItem(c_oSerSdt.Id, function (){oThis.memory.WriteLong(val.Id);});
 		}
@@ -6935,9 +6991,10 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 		if (oSdt.IsShowingPlcHdr()) {
 			oThis.bs.WriteItem(c_oSerSdt.ShowingPlcHdr, function (){oThis.memory.WriteBool(true);});
 		}
-		// if (null != val.TabIndex) {
-		// 	oThis.bs.WriteItem(c_oSerSdt.TabIndex, function (){oThis.memory.WriteLong(val.TabIndex);});
-		// }
+		const kept = val.Kept || new AscWord.KeptValues();
+		if (undefined !== kept.Get("tabIndex")) {
+			oThis.bs.WriteItem(c_oSerSdt.TabIndex, function (){oThis.memory.WriteLong(kept.Get("tabIndex"));});
+		}
 		if (null != val.Tag) {
 			this.memory.WriteByte(c_oSerSdt.Tag);
 			this.memory.WriteString2(val.Tag);
@@ -6945,9 +7002,6 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 		if (oSdt.IsContentControlTemporary()) {
 			oThis.bs.WriteItem(c_oSerSdt.Temporary, function (){oThis.memory.WriteBool(true);});
 		}
-		// if (null != val.MultiLine) {
-		// 	oThis.bs.WriteItem(c_oSerSdt.MultiLine, function (){oThis.memory.WriteBool(val.MultiLine);});
-		// }
 		if (oSdt.IsComboBox()) {
 			type = ESdtType.sdttypeComboBox;
 			oThis.bs.WriteItem(c_oSerSdt.ComboBox, function (){oThis.WriteSdtComboBox(oSdt.GetComboBoxPr());});
@@ -6969,10 +7023,21 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 			oThis.bs.WriteItem(c_oSerSdt.DropDownList, function (){oThis.WriteSdtComboBox(oSdt.GetDropDownListPr());});
 		} else if (oSdt.IsDatePicker()) {
 			type = ESdtType.sdttypeDate;
-			oThis.bs.WriteItem(c_oSerSdt.PrDate, function (){oThis.WriteSdtPrDate(oSdt.GetDatePickerPr());});
+			oThis.bs.WriteItem(c_oSerSdt.PrDate, function (){oThis.WriteSdtPrDate(oSdt.GetDatePickerPr(), kept);});
 		} else if (undefined !== val.CheckBox) {
 			type = ESdtType.sdttypeCheckBox;
 			oThis.bs.WriteItem(c_oSerSdt.Checkbox, function (){oThis.WriteSdtCheckBox(val.CheckBox);});
+		} else if (oSdt.IsPlainTextContent()) {
+			type = ESdtType.sdttypeText;
+			if (undefined !== kept.Get("multiLine")) {
+				oThis.bs.WriteItem(c_oSerSdt.MultiLine, function (){oThis.memory.WriteByte(kept.Get("multiLine"));});
+			}
+		} else if (undefined !== kept.Get("type")) {
+			type = kept.Get("type");
+			const docPartList = kept.Get("docPartList");
+			if (ESdtType.sdttypeDocPartList === type && docPartList) {
+				oThis.bs.WriteItem(c_oSerSdt.DocPartList, function (){AscWord.KeptValues.WriteBytes(oThis.memory, AscCommon.Base64.decode(docPartList));});
+			}
 		}
 		var formPr = oSdt.GetFormPr();
 		if (formPr) {
@@ -7081,7 +7146,7 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 			this.memory.WriteString2(val.storeItemCheckSum);
 		}
 	};
-	this.WriteSdtPrDate = function (val)
+	this.WriteSdtPrDate = function (val, kept)
 	{
 		var oThis = this;
 		if (null != val.FullDate) {
@@ -7100,9 +7165,9 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 			this.memory.WriteByte(c_oSerSdt.Lid);
 			this.memory.WriteString2(lid);
 		}
-		// if (null != val.StoreMappedDataAs) {
-		// 	oThis.bs.WriteItem(c_oSerSdt.StoreMappedDataAs, function (){oThis.memory.WriteByte(val.StoreMappedDataAs);});
-		// }
+		if (kept && undefined !== kept.Get("storeMappedDataAs")) {
+			oThis.bs.WriteItem(c_oSerSdt.StoreMappedDataAs, function (){oThis.memory.WriteByte(kept.Get("storeMappedDataAs"));});
+		}
 	};
 	this.WriteDocPartList = function (val)
 	{
@@ -7253,8 +7318,9 @@ function BinaryOtherTableWriter(memory, doc)
 		this.bs.WriteItem(c_oSerOtherTableTypes.DocxTheme, function(){pptx_content_writer.WriteTheme(oThis.memory, oThis.Document.theme);});
     };
 };
-function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuids, isDocument)
+function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuids, isDocument, isCopyPaste)
 {
+	this.isCopyPaste = isCopyPaste;
     this.memory = memory;
     this.Document = doc;
     this.oMapCommentId = oMapCommentId;
@@ -7315,6 +7381,8 @@ function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuid
 		{
 			this.bs.WriteItem(c_oSer_CommentsType.Solved, function(){oThis.memory.WriteBool(comment.m_bSolved);});
 		}
+		// The converter would write the text without its formatting
+		const fileContent = this.isCopyPaste ? null : this.Document.Comments.GetFileContent(comment);
 		if(null != comment.m_nDurableId)
 		{
 			while (this.commentUniqueGuids[comment.m_nDurableId]) {
@@ -7328,6 +7396,8 @@ function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuid
 			this.memory.WriteByte(c_oSer_CommentsType.Text);
 			this.memory.WriteString2(comment.m_sText);
 		}
+		if (fileContent)
+			this.bs.WriteItem(c_oSer_CommentsType.CommentContent, function(){AscWord.KeptValues.WriteBytes(oThis.memory, AscCommon.Base64.decode(fileContent));});
 		if(null != comment.m_aReplies && comment.m_aReplies.length > 0)
 		{
 			this.bs.WriteItem(c_oSer_CommentsType.Replies, function(){oThis.WriteReplies(comment.m_aReplies);});
@@ -8547,6 +8617,7 @@ function BinaryFileReader(doc, openParams)
 		}
 
 		var setting = this.oReadResult.setting;        
+		const fileComments = this.Document.Comments;
 		var fInitCommentData = function(comment)
 		{
 			var oCommentObj = new AscCommon.CCommentData();
@@ -8570,6 +8641,8 @@ function BinaryFileReader(doc, openParams)
 				oCommentObj.m_bSolved = comment.Solved;
 			if(null != comment.DurableId)
 				oCommentObj.m_nDurableId = comment.DurableId;
+			if (comment.KeepContent && comment.Content)
+				fileComments.SetFileContent(oCommentObj, comment.Content);
 			if(null != comment.Replies)
 			{
 				for(var  i = 0, length = comment.Replies.length; i < length; ++i)
@@ -9128,12 +9201,22 @@ function BinaryStyleTableReader(doc, oReadResult, stream)
             if(c_oSerConstants.ReadOk != res)
                 return res;
             if(null != oNewId.id)
+			{
+				if (!this.oReadResult.bCopyPaste)
+					this.addKeptValue(oNewStyle, "id", oNewId.id);
 				this.oReadResult.styles[oNewId.id] = {style: oNewStyle, param: oNewId};
+			}
         }
         else
             res = c_oSerConstants.ReadUnknown;
         return res;
     };
+	this.addKeptValue = function(style, key, value)
+	{
+		if (!style.Kept)
+			style.Kept = new AscWord.KeptValues();
+		style.Kept.Add(key, value);
+	};
     this.ReadStyleContent = function(type, length, style, oId)
     {
         var res = c_oSerConstants.ReadOk;
@@ -9218,30 +9301,14 @@ function BinaryStyleTableReader(doc, oReadResult, stream)
 		{
 			style.SetCustom(this.stream.GetBool());
 		}
-		// else if(c_oSer_sts.Style_Aliases == type)
-		// {
-		// 	style.Aliases = this.stream.GetString2LE(length);
-		// }
-		// else if(c_oSer_sts.Style_AutoRedefine == type)
-		// {
-		// 	style.AutoRedefine = this.stream.GetBool();
-		// }
-		// else if(c_oSer_sts.Style_Locked == type)
-		// {
-		// 	style.Locked = this.stream.GetBool();
-		// }
-		// else if(c_oSer_sts.Style_Personal == type)
-		// {
-		// 	style.Personal = this.stream.GetBool();
-		// }
-		// else if(c_oSer_sts.Style_PersonalCompose == type)
-		// {
-		// 	style.PersonalCompose = this.stream.GetBool();
-		// }
-		// else if(c_oSer_sts.Style_PersonalReply == type)
-		// {
-		// 	style.PersonalReply = this.stream.GetBool();
-		// }
+		else if(c_oSer_sts.Style_Aliases == type)
+		{
+			this.addKeptValue(style, "aliases", this.stream.GetString2LE(length));
+		}
+		else if (AscWord.KeptValues.ReadItem(style, KeptStyleTypes, this.stream, type, length))
+		{
+			// The editor only keeps it
+		}
         else
             res = c_oSerConstants.ReadUnknown;
         return res;
@@ -13380,6 +13447,11 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		}
 		return res;
 	};
+	this.addKeptValue = function(oSdtPr, key, value) {
+		if (!oSdtPr.Kept)
+			oSdtPr.Kept = new AscWord.KeptValues();
+		oSdtPr.Kept.Add(key, value);
+	};
 	this.ReadSdtPr = function(type, length, oSdtPr, oSdt) {
 		var res = c_oSerConstants.ReadOk;
 		var oThis = this;
@@ -13391,6 +13463,8 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 				oSdt.SetContentControlText(true);
 			} else if (ESdtType.sdttypeEquation === type) {
 				oSdt.SetContentControlEquation(true);
+			} else if (-1 !== KeptSdtTypes.indexOf(type)) {
+				this.addKeptValue(oSdtPr, "type", type);
 			}
 		} else if (c_oSerSdt.Alias === type) {
 			oSdtPr.Alias = this.stream.GetString2LE(length);
@@ -13421,14 +13495,11 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		else if (c_oSerSdt.PrDate === type) {
 			var datePicker = new AscWord.CSdtDatePickerPr();
 			res = this.bcr.Read1(length, function(t, l) {
-				return oThis.ReadSdtPrDate(t, l, datePicker);
+				return oThis.ReadSdtPrDate(t, l, datePicker, oSdtPr);
 			});
 			oSdt.SetDatePickerPr(datePicker);
-		// } else if (c_oSerSdt.DocPartList === type) {
-		// 	oSdtPr.DocPartList = {};
-		// 	res = this.bcr.Read1(length, function(t, l) {
-		// 		return oThis.ReadDocPartList(t, l, oSdtPr.DocPartList);
-		// 	});
+		} else if (c_oSerSdt.DocPartList === type) {
+			this.addKeptValue(oSdtPr, "docPartList", AscWord.KeptValues.ReadBytes(this.stream, length));
 		} else if (c_oSerSdt.DocPartObj === type) {
 			res = this.bcr.Read1(length, function(t, l) {
 				return oThis.ReadDocPartList(t, l, oSdtPr.DocPartObj);
@@ -13453,14 +13524,14 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 			oSdt.SetDefaultTextPr(rPr);
 		} else if (c_oSerSdt.ShowingPlcHdr === type) {
 			oSdt.SetShowingPlcHdr(this.stream.GetBool());
-		// } else if (c_oSerSdt.TabIndex === type) {
-		// 	oSdtPr.TabIndex = this.stream.GetLongLE();
+		} else if (c_oSerSdt.TabIndex === type) {
+			this.addKeptValue(oSdtPr, "tabIndex", this.stream.GetLongLE());
 		} else if (c_oSerSdt.Tag === type) {
 			oSdtPr.Tag = this.stream.GetString2LE(length);
 		} else if (c_oSerSdt.Temporary === type) {
 			oSdt.SetContentControlTemporary(this.stream.GetBool());
-		// } else if (c_oSerSdt.MultiLine === type) {
-		// 	oSdtPr.MultiLine = (this.stream.GetUChar() != 0);
+		} else if (c_oSerSdt.MultiLine === type) {
+			this.addKeptValue(oSdtPr, "multiLine", this.stream.GetUChar());
 		} else if (c_oSerSdt.Checkbox === type && oSdt.SetCheckBoxPr) {
 			var checkBoxPr = new AscWord.CSdtCheckBoxPr();
 			res = this.bcr.Read1(length, function(t, l) {
@@ -13577,7 +13648,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		}
 		return res;
 	};
-	this.ReadSdtPrDate = function(type, length, val) {
+	this.ReadSdtPrDate = function(type, length, val, oSdtPr) {
 		var res = c_oSerConstants.ReadOk;
 		var oThis = this;
 		if (c_oSerSdt.FullDate === type) {
@@ -13589,8 +13660,8 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		} else if (c_oSerSdt.Lid === type) {
 			var langId = Asc.g_oLcidNameToIdMap[this.stream.GetString2LE(length)];
 			val.LangId = langId || val.LangId;
-		// } else if (c_oSerSdt.StoreMappedDataAs === type) {
-		// 	val.StoreMappedDataAs = this.stream.GetUChar();
+		} else if (c_oSerSdt.StoreMappedDataAs === type) {
+			this.addKeptValue(oSdtPr, "storeMappedDataAs", this.stream.GetUChar());
 		} else {
 			res = c_oSerConstants.ReadUnknown;
 		}
@@ -16613,6 +16684,14 @@ function Binary_CommentsTableReader(doc, oReadResult, stream, oComments)
 		{
 			oNewImage.DurableId = AscCommon.FixDurableId(this.stream.GetULong());
 		}
+		else if ( c_oSer_CommentsType.CommentContent === type )
+		{
+			oNewImage.Content = AscWord.KeptValues.ReadBytes(this.stream, length);
+		}
+		else if ( c_oSer_CommentsType.KeepContent === type )
+		{
+			oNewImage.KeepContent = this.stream.GetBool();
+		}
         else
             res = c_oSerConstants.ReadUnknown;
         return res;
@@ -17657,6 +17736,7 @@ function DocSaveParams(bMailMergeDocx, bMailMergeHtml, isCompatible, docParts) {
 	this.placeholders = {};
 	this.docParts = docParts;
 	this.fieldMastersPartMap = {};
+	this.styleIds = null; // see GetStyleIdsForWrite
 };
 DocSaveParams.prototype.WriteRunRevisionMove = function(par, callback) {
 	let oEndRun = par.GetParaEndRun();

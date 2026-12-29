@@ -804,6 +804,7 @@ function CCommentDrawingRect(X, Y, W, H, CommentId, InvertTransform)
     this.m_arrCommentsById = {};    // associative array
     this.m_sCurrent        = null;  // current comment
 	this.m_arrComments     = [];    // Array
+	this.m_oFileContents   = {};    // Content of comments from the file, by durable id
 
     this.Pages = [];
 
@@ -888,6 +889,25 @@ function CCommentDrawingRect(X, Y, W, H, CommentId, InvertTransform)
     // Add this class to the Id table (must be at the end of the constructor)
 	AscCommon.g_oTableId.Add( this, this.Id );
 }
+	/**
+	 * Remember the content a comment has in the file, because the editor has only its text
+	 * @param {CCommentData} data
+	 * @param {string} content - base64
+	 */
+	CComments.prototype.SetFileContent = function(data, content)
+	{
+		if (null !== data.m_nDurableId)
+			this.m_oFileContents[data.m_nDurableId] = {text : data.m_sText, content : content};
+	};
+	/**
+	 * @param {CCommentData} data
+	 * @returns {?string} null if the text has changed since
+	 */
+	CComments.prototype.GetFileContent = function(data)
+	{
+		const item = null !== data.m_nDurableId ? this.m_oFileContents[data.m_nDurableId] : null;
+		return item && item.text === data.m_sText ? item.content : null;
+	};
 	CComments.prototype.isUse = function()
 	{
 		return this.Is_Use();

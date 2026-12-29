@@ -154,6 +154,7 @@ const allTests = [
 	'word/styles/tableStylesWrite.html',
 	'word/styles/tableStyleBorders.html',
 	'word/styles/keptValues.html',
+	'word/styles/keptFile.html',
 	'word/text-autocorrection/as-you-type.html',
 	'word/plugins/pluginsApi.html',
 	'word/plugins/pasteHtml.html',

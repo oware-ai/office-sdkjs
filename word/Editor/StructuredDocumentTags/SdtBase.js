@@ -157,6 +157,56 @@ CSdtBase.prototype.IsContentControlText = function()
 	return this.Pr.Text;
 };
 /**
+ * Was this a plain text control in the file, and can it still be one? The editor lets people put anything into it,
+ * but other editors refuse a file with formatted content in such a control
+ * @returns {boolean}
+ */
+CSdtBase.prototype.IsPlainTextContent = function()
+{
+	if (!this.Pr.Text)
+		return false;
+
+	let content = this.Content;
+	if (this.IsBlockLevel())
+	{
+		const paragraphs = this.Content.Content;
+		if (1 !== paragraphs.length || !paragraphs[0].IsParagraph())
+			return false;
+
+		// The last run is the paragraph mark
+		content = paragraphs[0].Content.slice(0, -1);
+	}
+
+	const isMultiLine = !!(this.Pr.Kept && this.Pr.Kept.Get("multiLine"));
+	let textPr = null;
+	return content.every(run =>
+	{
+		if (!(run instanceof AscWord.CRun))
+			return false;
+		if (!run.Content.length)
+			return true;
+
+		const pr = run.Pr.Copy();
+		pr.Lang = new CLang();
+		if (!textPr)
+			textPr = pr;
+
+		return pr.Is_Equal(textPr) && run.Content.every(item => (item.IsText() || item.IsSpace() || item.IsTab()
+			|| (isMultiLine && item.IsBreak() && item.IsLineBreak())));
+	});
+};
+/**
+ * @param {?AscWord.KeptValues} kept
+ */
+CSdtBase.prototype.SetKeptValues = function(kept)
+{
+	if (AscWord.KeptValues.IsEqual(this.Pr.Kept, kept))
+		return;
+
+	History.Add(new CChangesSdtPrKeptValues(this, this.Pr.Kept, kept));
+	this.Pr.Kept = kept;
+};
+/**
  * Set the parameter that this control is special for inserting formulas
  * @param {boolean} isEquation
  */

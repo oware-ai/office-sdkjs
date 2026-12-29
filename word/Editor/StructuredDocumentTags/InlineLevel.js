@@ -233,6 +233,8 @@ CInlineLevelSdt.prototype.private_CopyPrTo = function(oContentControl, oPr)
 	oContentControl.SetContentControlId(this.GetContentControlId());
 	oContentControl.SetAppearance(this.GetAppearance());
 	oContentControl.SetColor(this.GetColor());
+	oContentControl.SetContentControlText(this.Pr.Text);
+	oContentControl.SetKeptValues(this.Pr.Kept);
 
 	if (undefined !== this.Pr.DocPartObj)
 		oContentControl.SetDocPartObj(this.Pr.DocPartObj.Category, this.Pr.DocPartObj.Gallery, this.Pr.DocPartObj.Unique);
@@ -2017,6 +2019,9 @@ CInlineLevelSdt.prototype.SetPr = function(oPr)
 
 	if (undefined !== oPr.DataBinding)
 		this.setDataBinding(oPr.DataBinding);
+
+	if (undefined !== oPr.Kept)
+		this.SetKeptValues(oPr.Kept);
 };
 /**
  * Set the default text settings for this control

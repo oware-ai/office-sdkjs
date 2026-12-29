@@ -2383,6 +2383,7 @@
 	window['AscDFH'].historyitem_SdtPr_BorderColor          = window['AscDFH'].historyitem_type_SdtPr | 28;
 	window['AscDFH'].historyitem_SdtPr_RepeatingSection     = window['AscDFH'].historyitem_type_SdtPr | 29;
 	window['AscDFH'].historyitem_SdtPr_RepeatingSectionItem = window['AscDFH'].historyitem_type_SdtPr | 30;
+	window['AscDFH'].historyitem_SdtPr_KeptValues           = window['AscDFH'].historyitem_type_SdtPr | 31;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the CSdtPr class
 	//------------------------------------------------------------------------------------------------------------------

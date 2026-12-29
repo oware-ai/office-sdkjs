@@ -1,0 +1,233 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Euro-Office contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+"use strict";
+
+// Whole documents go through the binary format: styles, comments and content controls come back as they were
+$(function ()
+{
+	const logicDocument = AscTest.CreateLogicDocument();
+
+	// The forms addon packs its part with a wasm module that the test page doesn't load
+	function MemoryZLib()
+	{
+		this.files = {};
+	}
+	MemoryZLib.prototype.create     = function() {this.files = {}; return true;};
+	MemoryZLib.prototype.addFile    = function(path, data) {this.files[path] = Array.from(data); return true;};
+	MemoryZLib.prototype.getFile    = function(path) {return this.files[path] ? new Uint8Array(this.files[path]) : null;};
+	MemoryZLib.prototype.removeFile = function(path) {return delete this.files[path];};
+	MemoryZLib.prototype.getPaths   = function() {return Object.keys(this.files);};
+	MemoryZLib.prototype.save       = function() {return new TextEncoder().encode(JSON.stringify(this.files));};
+	MemoryZLib.prototype.open       = function(data) {this.files = JSON.parse(new TextDecoder().decode(data)); return true;};
+	MemoryZLib.prototype.close      = function() {this.files = {};};
+
+	function WithZLib(func)
+	{
+		const api = logicDocument.DrawingDocument.m_oWordControl.m_oApi;
+		if (!api.macros)
+			api.macros = new AscCommon.CDocumentMacros();
+
+		const zLib = AscCommon.ZLib;
+		try
+		{
+			AscCommon.ZLib = MemoryZLib;
+			return func();
+		}
+		finally
+		{
+			AscCommon.ZLib = zLib;
+		}
+	}
+	function Save()
+	{
+		return WithZLib(function() {return new AscCommonWord.BinaryFileWriter(logicDocument).Write();});
+	}
+	function Open(data)
+	{
+		WithZLib(function() {new AscCommonWord.BinaryFileReader(logicDocument, {}).Read(data);});
+	}
+	function Reopen()
+	{
+		Open(Save());
+	}
+	function GetStyle(name)
+	{
+		return logicDocument.Styles.Get(logicDocument.Styles.GetStyleIdByName(name));
+	}
+	function AddStyle(name, fileId, type)
+	{
+		const style = new AscWord.CStyle(name, null, null, type);
+		if (fileId)
+		{
+			style.Kept = new AscWord.KeptValues();
+			style.Kept.Add("id", fileId);
+		}
+		logicDocument.Styles.Add(style);
+		return style;
+	}
+	function GetFileIds()
+	{
+		const result = {};
+		const styles = logicDocument.Styles.Style;
+		Object.keys(styles).forEach(function(id) {result[styles[id].Name] = styles[id].Kept && styles[id].Kept.Get("id");});
+		return result;
+	}
+
+	QUnit.module("Settings of a file that the editor doesn't use", {
+		beforeEach : function()
+		{
+			AscTest.ClearDocument();
+			logicDocument.Styles = new AscWord.CStyles();
+			logicDocument.Comments = new AscCommon.CComments(logicDocument);
+			logicDocument.AddToContent(0, AscTest.CreateParagraph());
+		}
+	});
+
+	QUnit.test("Styles keep their ids", function (assert)
+	{
+		const base  = AddStyle("My base", "MyBase");
+		const style = AddStyle("My style", "MyStyle");
+		style.Set_BasedOn(base.GetId());
+		style.Set_Next(base.GetId());
+		style.Kept.Add("aliases", "short");
+		style.Kept.Add("w22", 1);
+		logicDocument.GetElement(0).SetPStyle(style.GetId());
+
+		for (let trip = 1; trip < 3; ++trip)
+		{
+			Reopen();
+			const result = GetStyle("My style");
+			assert.strictEqual(result.Kept.Get("id"), "MyStyle", "Id after trip " + trip);
+			assert.strictEqual(GetStyle("My base").Kept.Get("id"), "MyBase", "Id of the base after trip " + trip);
+			assert.strictEqual(result.BasedOn, GetStyle("My base").GetId(), "Base after trip " + trip);
+			assert.strictEqual(result.Next, GetStyle("My base").GetId(), "Next after trip " + trip);
+			assert.strictEqual(result.Kept.Get("aliases"), "short", "Aliases after trip " + trip);
+			assert.strictEqual(result.Kept.Get("w22"), 1, "Locked after trip " + trip);
+			assert.strictEqual(logicDocument.GetElement(0).GetParagraphStyle(), result.GetId(), "Used after trip " + trip);
+		}
+	});
+
+	QUnit.test("Ids of styles stay unique", function (assert)
+	{
+		const own = AddStyle("Own", null);
+		AddStyle("Taken", own.GetId());
+		AddStyle("First", "Same");
+		AddStyle("Second", "Same");
+		Reopen();
+
+		const ids = GetFileIds();
+		assert.strictEqual(ids["Taken"], own.GetId(), "The style from the file keeps its id");
+		assert.notStrictEqual(ids["Own"], own.GetId(), "The new style gets another one");
+		assert.strictEqual(ids["First"], "Same", "The first one keeps the id");
+		assert.notStrictEqual(ids["Second"], "Same", "The second one gets another");
+		const values = Object.values(ids).filter(function(id) {return !!id;}); // the others were not in the file
+		assert.strictEqual(new Set(values).size, values.length, "All ids are different");
+	});
+
+	QUnit.test("Content of comments", function (assert)
+	{
+		const CONTENT = AscCommon.Base64.encode(new Uint8Array([1, 2, 3, 4, 5]));
+		function CreateData(text, id)
+		{
+			const data = new AscCommon.CCommentData();
+			data.m_sText      = text;
+			data.m_sUserName  = "A & B";
+			data.m_nDurableId = id;
+			return data;
+		}
+		// What the writer sends to the converter
+		function GetWritten()
+		{
+			const memory = new AscCommon.CMemory();
+			const writer = new BinaryCommentsTableWriter(memory, logicDocument, {}, {}, comment.IsGlobalComment());
+			writer.WriteComments();
+			const stream = new AscCommon.FT_Stream2(memory.GetData(), memory.GetCurPosition());
+			const comments = {};
+			const reader = new Binary_CommentsTableReader(logicDocument, {}, stream, comments);
+			reader.bcr.Read1(memory.GetCurPosition(), function(t, l) {return reader.ReadComments(t, l);});
+			return Object.values(comments);
+		}
+
+		const data  = CreateData("text", 100);
+		const reply = CreateData("reply", 101);
+		data.Add_Reply(reply);
+		logicDocument.Comments.SetFileContent(data, CONTENT);
+		logicDocument.Comments.SetFileContent(reply, CONTENT);
+		const comment = new AscCommon.CComment(logicDocument.Comments, data);
+		logicDocument.Comments.Add(comment);
+
+		assert.strictEqual(GetWritten()[0].Content, CONTENT, "Unchanged comment");
+		assert.strictEqual(GetWritten()[0].Replies[0].Content, CONTENT, "Unchanged reply");
+
+		data.m_bSolved = true;
+		assert.strictEqual(GetWritten()[0].Content, CONTENT, "Solved comment");
+
+		data.m_sText = "other";
+		assert.strictEqual(GetWritten()[0].Content, undefined, "Edited comment");
+		assert.strictEqual(GetWritten()[0].Text, "other", "Text of the edited comment");
+		assert.strictEqual(GetWritten()[0].Replies[0].Content, CONTENT, "Its reply is still the same");
+	});
+
+	QUnit.test("Content controls", function (assert)
+	{
+		function AddControl(text)
+		{
+			const paragraph = AscTest.CreateParagraph();
+			logicDocument.AddToContent(0, paragraph);
+			const control = new AscWord.CInlineLevelSdt();
+			paragraph.AddToContent(0, control);
+			control.ReplacePlaceHolderWithContent();
+			const run = AscTest.CreateRun();
+			control.AddToContent(0, run);
+			run.AddText(text);
+			return control;
+		}
+		function CreateKept(values)
+		{
+			const kept = new AscWord.KeptValues();
+			Object.keys(values).forEach(function(key) {kept.Add(key, values[key]);});
+			return kept;
+		}
+		function Find()
+		{
+			return logicDocument.GetElement(0).GetAllContentControls()[0];
+		}
+
+		let control = AddControl("some text");
+		control.SetContentControlText(true);
+		control.SetKeptValues(CreateKept({"multiLine" : 1, "tabIndex" : 3}));
+		assert.true(control.IsPlainTextContent(), "Plain text");
+		assert.true(control.Copy(false).IsPlainTextContent(), "Copy is plain text too");
+		assert.strictEqual(control.Copy(false).Pr.Kept.Get("tabIndex"), 3, "Copy has the kept values");
+		Reopen();
+		assert.true(Find().Pr.Text, "Still a plain text control");
+		assert.strictEqual(Find().Pr.Kept.Get("multiLine"), 1, "Multiple lines");
+		assert.strictEqual(Find().Pr.Kept.Get("tabIndex"), 3, "Tab index");
+
+		control = Find();
+		const bold = AscTest.CreateRun();
+		bold.AddText("bold");
+		bold.SetBold(true);
+		control.AddToContent(control.Content.length, bold);
+		assert.false(control.IsPlainTextContent(), "Partly bold text is not plain");
+		Reopen();
+		assert.false(!!Find().Pr.Text, "Written as rich text, because Word refuses the file otherwise");
+
+		AscTest.ClearDocument();
+		control = AddControl("citation");
+		control.SetKeptValues(CreateKept({"type" : 1}));
+		Reopen();
+		assert.strictEqual(Find().Pr.Kept.Get("type"), 1, "Citation");
+
+		logicDocument.StartAction(0);
+		Find().SetKeptValues(undefined);
+		logicDocument.FinalizeAction();
+		assert.strictEqual(Find().Pr.Kept, undefined, "Removed");
+		AscCommon.History.Undo();
+		assert.strictEqual(Find().Pr.Kept.Get("type"), 1, "Back after undo");
+	});
+});

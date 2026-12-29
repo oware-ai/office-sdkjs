@@ -69,6 +69,7 @@ AscDFH.changesFactory[AscDFH.historyitem_SdtPr_ComplexFormPr]			= CChangesSdtPrC
 AscDFH.changesFactory[AscDFH.historyitem_SdtPr_OForm]					= CChangesSdtPrOForm;
 AscDFH.changesFactory[AscDFH.historyitem_SdtPr_DataBinding]				= CChangesSdtPrDataBinding;
 AscDFH.changesFactory[AscDFH.historyitem_SdtPr_ShdColor]				= CChangesSdtPrShdColor;
+AscDFH.changesFactory[AscDFH.historyitem_SdtPr_KeptValues]			= CChangesSdtPrKeptValues;
 AscDFH.changesFactory[AscDFH.historyitem_SdtPr_BorderColor]				= CChangesSdtPrBorderColor;
 //----------------------------------------------------------------------------------------------------------------------
 // Dependency map of changes
@@ -158,6 +159,9 @@ AscDFH.changesRelationMap[AscDFH.historyitem_SdtPr_ComplexFormPr] = [
 ];
 AscDFH.changesRelationMap[AscDFH.historyitem_SdtPr_ShdColor] = [
 	AscDFH.historyitem_SdtPr_ShdColor
+];
+AscDFH.changesRelationMap[AscDFH.historyitem_SdtPr_KeptValues] = [
+	AscDFH.historyitem_SdtPr_KeptValues
 ];
 AscDFH.changesRelationMap[AscDFH.historyitem_SdtPr_BorderColor] = [
 	AscDFH.historyitem_SdtPr_BorderColor
@@ -964,3 +968,23 @@ CChangesSdtPrBorderColor.prototype.IsNeedRecalculate = function()
 	return false;
 };
 CChangesSdtPrBorderColor.prototype.CheckLock = private_SdtPrChangesCheckLock;
+/**
+ * @constructor
+ * @extends {AscDFH.CChangesBaseObjectProperty}
+ */
+function CChangesSdtPrKeptValues(Class, Old, New)
+{
+	AscDFH.CChangesBaseObjectProperty.call(this, Class, Old, New);
+}
+CChangesSdtPrKeptValues.prototype = Object.create(AscDFH.CChangesBaseObjectProperty.prototype);
+CChangesSdtPrKeptValues.prototype.constructor = CChangesSdtPrKeptValues;
+CChangesSdtPrKeptValues.prototype.Type = AscDFH.historyitem_SdtPr_KeptValues;
+CChangesSdtPrKeptValues.prototype.private_SetValue = function(Value)
+{
+	this.Class.Pr.Kept = Value;
+};
+CChangesSdtPrKeptValues.prototype.private_CreateObject = function()
+{
+	return new AscWord.KeptValues();
+};
+CChangesSdtPrKeptValues.prototype.CheckLock = private_SdtPrChangesCheckLock;
