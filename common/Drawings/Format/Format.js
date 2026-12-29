@@ -3509,6 +3509,9 @@
 			this.Effects = [];
 			this.type = c_oAscFillBlipType.STRETCH;
 			this.texture_id = null;
+
+			// The record of the file with what the editor doesn't use: extensions, compression, link. Base64
+			this.kept = null;
 		}
 		InitClass(CBlipFill, CBaseFill, 0);
 
@@ -3552,6 +3555,7 @@
 			for (var i = 0; i < this.Effects.length; ++i) {
 				this.Effects[i].Write_ToBinary(w);
 			}
+			writeString(w, this.kept);
 		};
 		CBlipFill.prototype.Read_FromBinary = function (r) {
 			// Attributes:
@@ -3595,6 +3599,7 @@
 					break;
 				this.Effects.push(effect);
 			}
+			this.kept = readString(r);
 		};
 		CBlipFill.prototype.Refresh_RecalcData = function () {
 		};
@@ -3614,11 +3619,16 @@
 			return AscDFH.historyitem_type_BlipFill;
 		};
 		CBlipFill.prototype.setRasterImageId = function (rasterImageId) {
-			this.RasterImageId = checkRasterImageId(rasterImageId);
+			const id = checkRasterImageId(rasterImageId);
+			if (id !== this.RasterImageId) {
+				this.kept = null; // it belongs to the picture of the file
+			}
+			this.RasterImageId = id;
 		};
 		CBlipFill.prototype.createDuplicate = function () {
 			var duplicate = new CBlipFill();
 			duplicate.RasterImageId = this.RasterImageId;
+			duplicate.kept = this.kept;
 
 			if (isRealObject(this.stretch)) {
 				duplicate.stretch = this.stretch.createDuplicate();

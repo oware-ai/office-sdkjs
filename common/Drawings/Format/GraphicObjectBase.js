@@ -176,8 +176,16 @@
 			noDrilldown: 4194304,
 			noTextEdit: 8388608,
 			noCrop: 16777216,
-			txBox: 33554432
+			txBox: 33554432,
+			preferRelativeResize: 134217728 // of a picture, not a lock but next to them in the file
 		};
+
+	// The locks of a frame come on top of the ones of its object, which has some that a frame doesn't have
+	function mergeLocks(locks, frameLocks) {
+		return [LOCKS_MASKS.noGrp, LOCKS_MASKS.noSelect, LOCKS_MASKS.noChangeAspect, LOCKS_MASKS.noMove, LOCKS_MASKS.noResize, LOCKS_MASKS.noDrilldown].reduce(function (result, mask) {
+			return frameLocks & mask ? (result & ~(mask << 1)) | (frameLocks & (mask | mask << 1)) : result;
+		}, locks);
+	}
 
 	function checkNormalRotate(rot) {
 		var _rot = normalizeRotate(rot);
@@ -4287,6 +4295,7 @@
 	window['AscFormat'].CCopyObjectProperties = CCopyObjectProperties;
 	window['AscFormat'].CClientData = CClientData;
 	window['AscFormat'].LOCKS_MASKS = LOCKS_MASKS;
+	window['AscFormat'].mergeLocks = mergeLocks;
 	window['AscFormat'].MACRO_PREFIX = "jsaProject_";
 	window['AscFormat'].canSelectDrawing = canSelectDrawing;
 	window['AscFormat'].IsTrueDrawing = IsTrueDrawing;

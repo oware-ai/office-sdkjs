@@ -609,7 +609,7 @@ $(function ()
 		const slide = AddSlide();
 		const shape = AddTextShape(slide, "q");
 		const record = function (type) {return {type : type, data : new Uint8Array([type, 2, 3])};};
-		shape.spPr.keptRecords = [record(5), record(6)];
+		shape.spPr.keptRecords = [record(5), record(6), record(200)];
 		shape.nvSpPr.cNvPr.keptRecords = [record(2), record(200)];
 		shape.nvSpPr.nvPr.keptRecords = [record(200)];
 		const getTypes = function (object) {return (object.keptRecords || []).map(function (kept) {return kept.type;});};
@@ -620,7 +620,7 @@ $(function ()
 			reader.ReadSpPr(result);
 			return result;
 		});
-		assert.deepEqual(getTypes(spPr), [5, 6], "3D settings are saved");
+		assert.deepEqual(getTypes(spPr), [5, 6, 200], "3D settings and extensions are saved");
 		assert.deepEqual(Array.from(spPr.keptRecords[1].data), [6, 2, 3], "As they were");
 		assert.ok(spPr.geometry && spPr.Fill, "The other settings are still read");
 
@@ -632,9 +632,38 @@ $(function ()
 		assert.deepEqual(getTypes(nvSpPr.nvPr), [200], "Tags are saved");
 
 		const copy = shape.copy();
-		assert.deepEqual(getTypes(copy.spPr), [5, 6], "A copy has the 3D settings");
+		assert.deepEqual(getTypes(copy.spPr), [5, 6, 200], "A copy has the 3D settings and extensions");
 		assert.deepEqual(getTypes(copy.nvSpPr.cNvPr), [200], "But not the id of the original");
 		assert.deepEqual(getTypes(copy.nvSpPr.nvPr), [200], "And has the tags");
+	});
+
+	QUnit.test("Settings of a picture that the editor doesn't use", function (assert)
+	{
+		const KEPT = AscCommon.Base64.encode(new Uint8Array([1, 0, 0, 0, 65, 0, 200]));
+		const unifill = AscFormat.CreateBlipFillUniFillFromUrl("image1.png");
+		unifill.fill.kept = KEPT;
+		const read = function (reader) {return reader.ReadUniFill();};
+		const result = ReadBack(unifill, function (writer, value) {writer.WriteUniFill(value);}, read);
+		assert.strictEqual(result.fill.kept, KEPT, "Saved and opened");
+		assert.strictEqual(result.createDuplicate().fill.kept, KEPT, "Copied");
+
+		const memory = new AscCommon.CMemory();
+		unifill.fill.Write_ToBinary(memory);
+		const received = new AscFormat.CBlipFill();
+		received.Read_FromBinary(new AscCommon.FT_Stream2(memory.data, memory.GetCurPosition()));
+		assert.strictEqual(received.kept, KEPT, "For others and for the server");
+
+		result.fill.setRasterImageId(result.fill.RasterImageId);
+		assert.strictEqual(result.fill.kept, KEPT, "The same picture");
+		result.fill.setRasterImageId("image2.png");
+		assert.strictEqual(result.fill.kept, null, "Another picture has another original");
+
+		const masks = AscFormat.LOCKS_MASKS;
+		const lock = function (mask, value) {return AscFormat.fUpdateLocksValue(0, mask, value);};
+		assert.strictEqual(AscFormat.mergeLocks(lock(masks.noChangeArrowheads, true) | lock(masks.noChangeAspect, true), lock(masks.noChangeAspect, false) | lock(masks.noMove, true)),
+			lock(masks.noChangeArrowheads, true) | lock(masks.noChangeAspect, false) | lock(masks.noMove, true), "Locks of a frame and its picture");
+		const isFree = function (name) {return "preferRelativeResize" === name || masks[name] * 2 < masks.preferRelativeResize;};
+		assert.ok(Object.keys(masks).every(isFree), "Its bits are not those of a lock");
 	});
 
 	QUnit.test("Round adjust handles of a custom shape stay round", function (assert)

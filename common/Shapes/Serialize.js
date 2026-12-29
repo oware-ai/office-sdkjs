@@ -3301,6 +3301,16 @@ function BinaryPPTYLoader()
     }
 
 
+    // Comes after the picture: another picture would remove it
+    this.ReadKeptPicture = function(type, fill)
+    {
+        const s = this.stream;
+        const length = s.GetULong();
+        if (200 === type)
+            fill.kept = AscCommon.Base64.encode(s.data, s.cur, length);
+        s.Skip2(length);
+    };
+
     this.ReadUniFill = function(oSpPr, oImageShape, oLn, oParagraph, oBullet)
     {
         var s = this.stream;
@@ -3463,9 +3473,7 @@ function BinaryPPTYLoader()
                             }
                             default:
                             {
-                                // there are no gradient settings yet
-                                var _len = s.GetULong();
-                                s.Skip2(_len);
+                                this.ReadKeptPicture(rec, uni_fill.fill);
                             }
                         }
                     }
@@ -5863,6 +5871,7 @@ function BinaryPPTYLoader()
                 }
                 case 5: // scene3d
                 case 6: // sp3d
+                case 200: // extensions
                 {
                     this.KeepRecord(spPr, _at);
                     break;
@@ -5917,6 +5926,7 @@ function BinaryPPTYLoader()
                 }
                 case 2: // effects
                 case 3: // scene3d
+                case 200: // extensions
                 {
                     this.KeepRecord(spPr, _at);
                     break;
@@ -8145,6 +8155,7 @@ function BinaryPPTYLoader()
                                     {
                                         case 0 :{
                                             value = s.GetBool();
+                                            locks = AscFormat.fUpdateLocksValue(locks, AscFormat.LOCKS_MASKS.preferRelativeResize, value);
                                             break;
                                         }
                                         case 1 :{

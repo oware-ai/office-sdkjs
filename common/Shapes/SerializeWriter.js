@@ -3317,6 +3317,17 @@ function CBinaryFileWriter()
 
     }
 
+    this.WriteKeptPicture = function(fill)
+    {
+        if (!fill.kept)
+            return;
+
+        const kept = AscCommon.Base64.decode(fill.kept);
+        oThis.StartRecord(200);
+        oThis.WriteBuffer(kept, 0, kept.length);
+        oThis.EndRecord();
+    };
+
     this.WriteUniFill = function(unifill)
     {
         if (undefined === unifill || null == unifill)
@@ -3458,6 +3469,8 @@ function CBinaryFileWriter()
                     oThis.WriteRecord2(0, fill.stretch.fillRect, oThis.WriteUniFillRect);
                     oThis.EndRecord();
                 }
+
+                oThis.WriteKeptPicture(fill);
 
                 if (oThis.IsUseFullUrl) {
 					var additionalUrl = AscCommon.g_oDocumentUrls.getImageUrlsWithOtherExtention(imageLocal);
@@ -4805,6 +4818,8 @@ function CBinaryFileWriter()
 
     this.WritePicCNvPr = function (locks) {
         oThis.WriteUChar(g_nodeAttributeStart);
+        if(locks & AscFormat.LOCKS_MASKS.preferRelativeResize)
+            oThis._WriteBool2(0,  !!(locks & (AscFormat.LOCKS_MASKS.preferRelativeResize << 1)));
         if(locks & AscFormat.LOCKS_MASKS.noAdjustHandles)
             oThis._WriteBool2(1,  !!(locks & (AscFormat.LOCKS_MASKS.noAdjustHandles << 1)));
         if(locks & AscFormat.LOCKS_MASKS.noChangeArrowheads)
