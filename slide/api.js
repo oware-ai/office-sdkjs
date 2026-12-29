@@ -5593,6 +5593,9 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype.sync_RemoveComment = function(Id)
 	{
 		this.sendEvent("asc_onRemoveComment", Id);
+
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent("onRemoveComment", {"Id" : Id});
 	};
 
 	asc_docs_api.prototype.sync_AddComment = function(Id, CommentData)
@@ -5602,6 +5605,9 @@ background-repeat: no-repeat;\
 			var AscCommentData = new asc_CCommentDataSlide(CommentData);
 			AscCommentData.asc_putQuoteText("");
 			this.sendEvent("asc_onAddComment", Id, AscCommentData);
+
+			if (window.g_asc_plugins)
+				window.g_asc_plugins.onPluginEvent("onAddComment", {"Id" : Id, "Data" : CommentData.ConvertToSimpleObject()});
 		}
 	};
 
@@ -5632,6 +5638,9 @@ background-repeat: no-repeat;\
 	{
 		var AscCommentData = new asc_CCommentDataSlide(CommentData);
 		this.sendEvent("asc_onChangeCommentData", Id, AscCommentData);
+
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent("onChangeCommentData", {"Id" : Id, "Data" : CommentData.ConvertToSimpleObject()});
 	};
 
 	asc_docs_api.prototype.sync_LockComment = function(Id, UserId)

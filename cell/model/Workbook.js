@@ -4207,6 +4207,7 @@
 			if(opt_sheet) {
 				this.addingWorksheet = null;
 			}
+			AscCommonExcel.sendCommentsOfSheetToPlugins(newSheet, true);
 		}
 		return renameParams;
 	};
@@ -4227,6 +4228,7 @@
 		// restoring the list of cells with formulas for the sheet
 		sheet._BuildDependencies(sheet.getCwf());
 		this.sortDependency();
+		AscCommonExcel.sendCommentsOfSheetToPlugins(sheet, true);
 	};
 	Workbook.prototype._insertTablePartsName = function (sheet) {
 		if(sheet && sheet.TableParts && sheet.TableParts.length)
@@ -4365,6 +4367,7 @@
 			!moveSheet && this.dependencyFormulas.removeSheet(prepared);
 			this.dependencyFormulas.unlockRecal();
 			this.handlers && this.handlers.trigger("asc_onSheetDeleted", nIndex);
+			AscCommonExcel.sendCommentsOfSheetToPlugins(removedSheet, false);
 			this.handlers && this.handlers.trigger("changeDocument", AscCommonExcel.docChangedType.sheetRemove, nIndex);
 			return wsActive.getIndex();
 		}

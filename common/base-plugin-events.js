@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 
 /**
@@ -93,3 +98,13 @@
  * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onChangeRestrictions.js
  */
 
+/**
+ * Event: onCommentActionClick
+ * @event Plugin#onCommentActionClick
+ * @memberof Plugin
+ * @typeofeditors ["CDE", "CSE", "CPE"]
+ * @alias onCommentActionClick
+ * @description The function called when the user clicks an action which the plugin has set with the *SetCommentActions* method.
+ * @param {Object} action - The *ActionId* and the comment: its *Id* and *Data*, as in the *GetAllComments* method.
+ * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onCommentActionClick.js
+ */

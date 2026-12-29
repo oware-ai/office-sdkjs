@@ -4080,7 +4080,7 @@
 				this.bs.WriteItem(c_oSerWorkbookTypes.OleSize, function () {oThis.memory.WriteString3(sRange)});
 			}
 
-            if (this.wb.timelineCaches && this.wb.timelineCaches.length > 0) {
+            if (this.hasTimelineCaches()) {
                 this.bs.WriteItem(c_oSerWorkbookTypes.TimelineCaches, function () {oThis.WriteTimelineCaches(oThis.wb.timelineCaches);});
             }
 
@@ -4327,6 +4327,9 @@
             }
         };
 
+        this.hasTimelineCaches = function () {
+            return !!this.wb.timelineCaches && this.wb.timelineCaches.length > 0;
+        };
         this.WriteTimelineCaches = function (timelineCaches) {
             let oThis = this;
             for (let id in timelineCaches) {

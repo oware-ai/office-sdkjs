@@ -5459,6 +5459,37 @@
 	{
 		this.onPluginCloseToolbarMenuItem(guid);
 		this.onPluginCloseContextMenuItem(guid);
+		this.setPluginCommentActions(guid, []);
+	};
+
+	// actions of plugins in the comments
+	baseEditorsApi.prototype.setPluginCommentActions = function(guid, items)
+	{
+		if (!this.pluginsWithCommentActions)
+			this.pluginsWithCommentActions = {};
+
+		if (0 === items.length && !this.pluginsWithCommentActions[guid])
+			return;
+
+		if (0 === items.length)
+			delete this.pluginsWithCommentActions[guid];
+		else
+			this.pluginsWithCommentActions[guid] = true;
+		this.sendEvent("onPluginCommentActions", [{ "guid" : guid, "items" : items }]);
+	};
+	baseEditorsApi.prototype["onPluginCommentActionClick"] = function(guid, itemId, commentId)
+	{
+		let data = this.getPluginCommentData(commentId);
+		if (!data)
+			return;
+
+		let guids = {}; guids[guid] = true;
+		window.g_asc_plugins.onPluginEvent2("onCommentActionClick", { "ActionId" : itemId, "Id" : commentId, "Data" : data }, guids);
+	};
+	baseEditorsApi.prototype.getPluginCommentData = function(commentId)
+	{
+		let comment = this["pluginMethod_GetAllComments"]().find(function(item) { return commentId === item["Id"]; });
+		return comment ? comment["Data"] : null;
 	};
 
 	// ---------------------------------------------------- wopi ---------------------------------------------

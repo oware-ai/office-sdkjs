@@ -781,8 +781,10 @@ CCellCommentator.prototype.updateCommentsDependencies = function(bInsert, operTy
 
 			if (changeArray.length)
 				t.model.workbook.handlers.trigger("asc_onChangeComments", changeArray);
-			if (removeArray.length)
+			if (removeArray.length) {
 				t.model.workbook.handlers.trigger("asc_onRemoveComments", removeArray);
+				removeArray.forEach(sendRemoveCommentToPlugins);
+			}
 		}
 	}
 
@@ -1219,7 +1221,7 @@ CCellCommentator.prototype.changeComment = function(id, oComment, bChangeCoords,
 				comment.asc_addReply(oComment.asc_getReply(i));
 			}
 			if ( !bNoEvent )
-				t.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+				t._onChangeCommentData(comment);
 		}
 
 		if ( t.bSaveHistory ) {
@@ -1362,8 +1364,21 @@ CCellCommentator.prototype._addComment = function (oComment, bChange, bIsNotUpda
 		if (!bIsNotUpdate)
 			this.drawCommentCells();
 	}
-	this.model.workbook.handlers.trigger('addComment', oComment.asc_getId(), oComment);
+	this._onAddComment(oComment);
 };
+
+	CCellCommentator.prototype._onAddComment = function (comment) {
+		this.model.workbook.handlers.trigger('addComment', comment.asc_getId(), comment);
+		sendCommentToPlugins("onAddComment", comment);
+	};
+	CCellCommentator.prototype._onChangeCommentData = function (comment) {
+		this.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+		sendCommentToPlugins("onChangeCommentData", comment);
+	};
+	CCellCommentator.prototype._onRemoveComment = function (id) {
+		this.model.workbook.handlers.trigger('removeComment', id);
+		sendRemoveCommentToPlugins(id);
+	};
 
 	CCellCommentator.prototype._removeComment = function (comment, bNoEvent, isDraw) {
 		if (!comment) {
@@ -1418,7 +1433,7 @@ CCellCommentator.prototype._addComment = function (oComment, bChange, bIsNotUpda
 			this.drawCommentCells();
 		}
 		if (!bNoEvent) {
-			this.model.workbook.handlers.trigger('removeComment', id);
+			this._onRemoveComment(id);
 		}
 	};
 
@@ -1497,7 +1512,7 @@ CCellCommentator.prototype.Undo = function(type, data) {
 				for (i = 0; i < aComments.length; i++) {
 					if (aComments[i].asc_getId() == data.asc_getId()) {
 						aComments.splice(i, 1);
-						this.model.workbook.handlers.trigger('removeComment', data.asc_getId());
+						this._onRemoveComment(data.asc_getId());
 						break;
 					}
 				}
@@ -1512,7 +1527,7 @@ CCellCommentator.prototype.Undo = function(type, data) {
 				}
 			} else {
 				aComments.push(data);
-				this.model.workbook.handlers.trigger('addComment', data.asc_getId(), data);
+				this._onAddComment(data);
 			}
 			break;
 
@@ -1532,7 +1547,7 @@ CCellCommentator.prototype.Undo = function(type, data) {
 				comment = this.findComment(data.to.asc_getId());
 				if (comment) {
 					comment.updateData(data.from);
-					this.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+					this._onChangeCommentData(comment);
 				}
 			}
 			break;
@@ -1561,7 +1576,7 @@ CCellCommentator.prototype.Redo = function(type, data) {
 				}
 			} else {
 				aComments.push(data);
-				this.model.workbook.handlers.trigger('addComment', data.asc_getId(), data);
+				this._onAddComment(data);
 			}
 			break;
 
@@ -1580,7 +1595,7 @@ CCellCommentator.prototype.Redo = function(type, data) {
 				for (i = 0; i < aComments.length; i++) {
 					if (aComments[i].asc_getId() == data.asc_getId()) {
 						aComments.splice(i, 1);
-						this.model.workbook.handlers.trigger('removeComment', data.asc_getId());
+						this._onRemoveComment(data.asc_getId());
 						break;
 					}
 				}
@@ -1603,7 +1618,7 @@ CCellCommentator.prototype.Redo = function(type, data) {
 				comment = this.findComment(data.from.asc_getId());
 				if (comment) {
 					comment.updateData(data.to);
-					this.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+					this._onChangeCommentData(comment);
 				}
 			}
 			break;
@@ -1636,12 +1651,32 @@ CCellCommentator.prototype.Redo = function(type, data) {
 		return false;
 	};
 
+	// The same events and data as in the other editors, the ids are those of the plugin method GetAllComments
+	function sendCommentToPlugins(name, comment) {
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent(name, {"Id": comment.asc_getId(), "Data": comment.ConvertToSimpleObject()});
+	}
+	function sendRemoveCommentToPlugins(id) {
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent("onRemoveComment", {"Id": id});
+	}
+	// The comments of a sheet come and go with it
+	function sendCommentsOfSheetToPlugins(sheet, isAdd) {
+		sheet.aComments.forEach(function (comment) {
+			if (isAdd)
+				sendCommentToPlugins("onAddComment", comment);
+			else
+				sendRemoveCommentToPlugins(comment.asc_getId());
+		});
+	}
+
 	//----------------------------------------------------------export----------------------------------------------------
 	var prot;
 	window['AscCommonExcel'] = window['AscCommonExcel'] || {};
 	window["AscCommonExcel"].asc_CCommentCoords = asc_CCommentCoords;
 	window["AscCommonExcel"].CCommentNote = CCommentNote;
 	window["AscCommonExcel"].CCellCommentator = CCellCommentator;
+	window["AscCommonExcel"].sendCommentsOfSheetToPlugins = sendCommentsOfSheetToPlugins;
 
 	window['Asc'] = window['Asc'] || {};
 	window["Asc"]["asc_CCommentData"] = window["Asc"].asc_CCommentData = asc_CCommentData;
