@@ -15520,6 +15520,10 @@
         //use only excel
         if(!(this.copyPasteObj && this.copyPasteObj.isCopyPaste && typeof editor != "undefined" && editor)) {
             this.setFormulaOpen(tmp);
+            // vm of dynamic arrays (cm) belongs to the formula. Pasted cells may come from another file with other metadata
+            if (null == tmp.formula.cm) {
+                tmp.cell.setRichValue(tmp.formula.vm);
+            }
         }
         tmp.cell.saveContent();
         if (tmp.cell.nCol >= tmp.ws.nColsCount) {

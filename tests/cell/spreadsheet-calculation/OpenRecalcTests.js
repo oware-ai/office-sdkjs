@@ -956,4 +956,52 @@ $(function () {
 		wb.copyWorksheet(0, 1);
 		assert.strictEqual(wb.getWorksheet(1).chartSheetFlags, 1, "A copy");
 	});
+
+	QUnit.test("Rich values stay with their cells", function (assert) {
+		function getRichValue(ws, name) {
+			let result;
+			ws.getRange2(name)._foreachNoEmpty(function (cell) {
+				result = cell.getRichValue();
+			});
+			return result || null;
+		}
+		function setError(ws, name, richValue) {
+			ws.getRange2(name)._foreach(function (cell) {
+				cell.setTypeInternal(CellValueType.Error);
+				cell.setValueTextInternal("#VALUE!");
+				cell.setRichValue(richValue);
+				cell.saveContent(true);
+			});
+		}
+		let wb = reopen(function (wb, ws) {
+			ws.getRange2("C1").setValue("text");
+			setError(ws, "A1", 2);
+			setError(ws, "A2", 1);
+			setError(ws, "A3", null);
+		});
+		let ws = wb.getWorksheet(0);
+		assert.deepEqual(["A1", "A2", "A3", "C1"].map(function (name) {return getRichValue(ws, name);}), [2, 1, null, null], "Opened");
+		assert.strictEqual(ws.getRange2("A1").getValue(), "#VALUE!", "Shown text");
+
+		AscCommon.History.Create_NewPoint();
+		ws.insertRowsBefore(0, 1);
+		assert.deepEqual([getRichValue(ws, "A2"), getRichValue(ws, "A3")], [2, 1], "Moved by a new row");
+		ws.getRange2("A2").move(new Asc.Range(4, 1, 4, 1), true);
+		assert.deepEqual([getRichValue(ws, "A2"), getRichValue(ws, "E2")], [2, 2], "Copied");
+
+		let oldValue;
+		ws.getRange2("A2")._foreach(function (cell) {
+			oldValue = cell.getValueData();
+		});
+		ws.getRange2("A2").setValue("new");
+		assert.strictEqual(getRichValue(ws, "A2"), null, "A new value");
+		ws.getRange2("A2").setValue("#VALUE!");
+		assert.strictEqual(getRichValue(ws, "A2"), null, "The same text as a new value");
+		ws.getRange2("A2")._foreach(function (cell) {
+			cell.setValueData(oldValue);
+		});
+		assert.strictEqual(getRichValue(ws, "A2"), 2, "Undo");
+		wb.copyWorksheet(0, 1);
+		assert.strictEqual(getRichValue(wb.getWorksheet(1), "A3"), 1, "A copy of the sheet");
+	});
 });

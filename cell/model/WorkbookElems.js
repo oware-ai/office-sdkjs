@@ -7489,7 +7489,8 @@ var g_oCCellValueProperties = {
 		text: 0,
 		multiText: 1,
 		number: 2,
-		type: 3
+		type: 3,
+		richValue: 4
 	};
 
 function CCellValue(opt_cell)
@@ -7499,11 +7500,13 @@ function CCellValue(opt_cell)
 		this.multiText = opt_cell.multiText;
 		this.number = opt_cell.number;
 		this.type = opt_cell.type;
+		this.richValue = opt_cell.getRichValue ? opt_cell.getRichValue() : null;
 	} else {
 		this.text = null;
 		this.multiText = null;
 		this.number = null;
 		this.type = CellValueType.Number;
+		this.richValue = null;
 	}
 }
 CCellValue.prototype =
@@ -7518,6 +7521,8 @@ CCellValue.prototype =
 		if(this.number != val.number)
 			return false;
 		if(this.type != val.type)
+			return false;
+		if(this.richValue != (val.getRichValue ? val.getRichValue() : val.richValue))
 			return false;
 		if(null != this.multiText && null != val.multiText)
 		{
@@ -7557,6 +7562,7 @@ CCellValue.prototype =
 			case this.Properties.multiText: return this.multiText;break;
 			case this.Properties.number: return this.number;break;
 			case this.Properties.type: return this.type;break;
+			case this.Properties.richValue: return this.richValue;
 		}
 	},
 	setProperty : function(nType, value)
@@ -7567,6 +7573,7 @@ CCellValue.prototype =
 			case this.Properties.multiText: this.multiText = value;break;
 			case this.Properties.number: this.number = value;break;
 			case this.Properties.type: this.type = value;break;
+			case this.Properties.richValue: this.richValue = value;break;
 		}
 	},
 	getTextValue : function(num)
@@ -13283,9 +13290,34 @@ function RangeDataManagerElem(bbox, data)
 		this.all = [];
 		this.text = Object.create(null);
 		this.multiTextMap = Object.create(null);
+		this.richValues = {}; // index -> value metadata of the cells with this text
+		this.richValueTexts = Object.create(null); // value metadata and text -> index
 
 		this.bssr = null;
 	}
+
+	/**
+	 * Text of a cell with a rich value, like a picture in a cell. The editor shows only the text. It gets an index of its own,
+	 * so that the rich value goes wherever the text of the cell goes and is gone with the first new value of the cell.
+	 * @param {string} text
+	 * @param {number} valueMetadata - vm of the cell, 1-based index in the metadata of the workbook
+	 * @returns {number}
+	 */
+	CSharedStrings.prototype.addRichValueText = function(text, valueMetadata) {
+		const key = valueMetadata + " " + text;
+		if (!this.richValueTexts[key]) {
+			this.all.push(text);
+			this.richValueTexts[key] = this.all.length;
+			this.richValues[this.all.length] = valueMetadata;
+		}
+		return this.richValueTexts[key];
+	};
+	CSharedStrings.prototype.getRichValue = function(index) {
+		return this.richValues[index] || null;
+	};
+	CSharedStrings.prototype.hasRichValues = function() {
+		return Object.keys(this.richValues).length > 0;
+	};
 
 	CSharedStrings.prototype.addText = function(text) {
 		var textMap = this.text;

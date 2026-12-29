@@ -3525,7 +3525,11 @@
 		if (!vmIndex || vmIndex < 1) {
 			return null;
 		}
-		
+		if (this.sharedStrings.hasRichValues()) {
+			// cells point to the entries after this one, an unused entry does no harm
+			return null;
+		}
+
 		let isHaveReference = false;
 
 		const depGraph = this.dependencyFormulas;
@@ -15524,6 +15528,7 @@
 		oNewCell.number = this.number;
 		oNewCell.text = this.text;
 		oNewCell.multiText = this.multiText;
+		oNewCell.setRichValue(this.getRichValue());
 		this.processFormula(function(parsed) {
 			//todo without parse
 			var newFormula = new parserFormula(parsed.getFormula(), oNewCell, t.ws);
@@ -15556,6 +15561,9 @@
 		oNewCell.number = this.number;
 		oNewCell.text = this.text;
 		oNewCell.multiText = this.multiText;
+		if (oNewWs.workbook === this.ws.workbook) {
+			oNewCell.setRichValue(this.getRichValue());
+		}
 		this.processFormula(function(parsed) {
 			var newFormula;
 			if (oNewWs != oThis.ws && renameParams) {
@@ -16637,6 +16645,16 @@
 		}
 		return this.textIndex;
 	};
+	// Value metadata (vm) of the file, null when the cell has a new value
+	Cell.prototype.getRichValue = function() {
+		return null !== this.text && null !== this.textIndex ? this.ws.workbook.sharedStrings.getRichValue(this.textIndex) : null;
+	};
+	Cell.prototype.setRichValue = function(valueMetadata) {
+		if (valueMetadata && null !== this.text) {
+			this.textIndex = this.ws.workbook.sharedStrings.addRichValueText(this.text, valueMetadata);
+			this._hasChanged = true;
+		}
+	};
 	Cell.prototype.getValueMultiText = function() {
 		this._checkDirty();
 		return this.multiText;
@@ -17703,6 +17721,7 @@
 		this.textIndex = null;
 		this.type = val.type;
 		this._hasChanged = true;
+		this.setRichValue(val.richValue);
 	};
 	Cell.prototype._getValue2 = function(dDigitsCount, fIsFitMeasurer, opt_numFormat, opt_cultureInfo, opt_AffectingText) {
 		var aRes = null;
@@ -18412,6 +18431,12 @@
 		}
 		return hasFormat;
 	};
+	Cell.prototype.getValueMetadataToWrite = function(formulaToWrite) {
+		if (!AscCommonExcel.bIsSupportDynamicArrays) {
+			return null;
+		}
+		return formulaToWrite && null != formulaToWrite.vm ? formulaToWrite.vm : this.getRichValue();
+	};
 	Cell.prototype.toXLSB = function(stream, nXfsId, formulaToWrite, oSharedStrings) {
 		var len = 4 + 4 + 2;
 		var type = AscCommonExcel.XLSB.rt_CELL_BLANK;
@@ -18478,7 +18503,8 @@
 			nFlags2 |= 0x2000000;
 			len += 4;
 		}
-		if (formulaToWrite && formulaToWrite.vm != null && AscCommonExcel.bIsSupportDynamicArrays) {
+		const valueMetadata = this.getValueMetadataToWrite(formulaToWrite);
+		if (null !== valueMetadata) {
 			nFlags2 |= 0x4000000;
 			len += 4;
 		}
@@ -18558,8 +18584,8 @@
 		if (formulaToWrite && formulaToWrite.cm != null && AscCommonExcel.bIsSupportDynamicArrays) {
 			stream.WriteULong(formulaToWrite.cm);
 		}
-		if (formulaToWrite && formulaToWrite.vm != null && AscCommonExcel.bIsSupportDynamicArrays) {
-			stream.WriteULong(formulaToWrite.vm);
+		if (null !== valueMetadata) {
+			stream.WriteULong(valueMetadata);
 		}
 
 		stream.XlsbEndRecord();
