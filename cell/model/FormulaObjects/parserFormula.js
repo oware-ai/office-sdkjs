@@ -10521,6 +10521,10 @@ function parserFormula( formula, parent, _ws ) {
 	};
 
 	parserFormula.prototype._assembleExec = function (locale, digitDelim, bLocale) {
+		// a formula that could not be parsed has only its text
+		if (0 === this.outStack.length) {
+			return this.Formula;
+		}
 		// _numberPrevArg - number of function arguments in the stack
 		var currentElement = null, _count = this.outStack.length, elemArr = new Array(_count), res = undefined,
 			_count_arg, _numberPrevArg, _argDiff, onlyRangesElements = true, rangesStr;
@@ -12818,6 +12822,81 @@ function parserFormula( formula, parent, _ws ) {
 		return minValue;
 	}
 
+	/**
+	 * Moves the relative references in the text of a formula that the parser can't read.
+	 * Text in quotes and brackets is left alone. References wrap at the edge of the sheet, like in a shared formula.
+	 * @param {string} text
+	 * @param {number} offsetRow
+	 * @param {number} offsetCol
+	 * @returns {string}
+	 */
+	function shiftFormulaText(text, offsetRow, offsetCol) {
+		if (0 === offsetRow && 0 === offsetCol) {
+			return text;
+		}
+		const maxRow = AscCommon.gc_nMaxRow;
+		const maxCol = AscCommon.gc_nMaxCol;
+		const wrap = function (value, max) {
+			return ((value - 1) % max + max) % max + 1;
+		};
+		const row = function (abs, value) {
+			value = parseInt(value, 10);
+			return value < 1 || value > maxRow ? null : (abs ? "$" + value : "" + wrap(value + offsetRow, maxRow));
+		};
+		const col = function (abs, value) {
+			const index = AscCommon.g_oCellAddressUtils.colstrToColnum(value.toUpperCase());
+			if (index > maxCol) {
+				return null;
+			}
+			return abs ? "$" + value : AscCommon.g_oCellAddressUtils.colnumToColstr(wrap(index + offsetCol, maxCol));
+		};
+		const refs = /(^|[^\w.$\\\u0080-\uFFFF])(?:(\$?)([A-Z]{1,3})(\$?)(\d{1,7})|(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})|(\$?)(\d{1,7}):(\$?)(\d{1,7}))(?![\w.(!\u0080-\uFFFF])/gi;
+		const shiftPart = function (part) {
+			return part.replace(refs, function (all, before, c, colName, r, rowName, c1, col1, c2, col2, r1, row1, r2, row2) {
+				let first, last, delim = "";
+				if (colName) {
+					first = col(c, colName);
+					last = row(r, rowName);
+				} else {
+					delim = ":";
+					first = col1 ? col(c1, col1) : row(r1, row1);
+					last = col1 ? col(c2, col2) : row(r2, row2);
+				}
+				return null === first || null === last ? all : before + first + delim + last;
+			});
+		};
+
+		let res = "";
+		let start = 0;
+		let i = 0;
+		while (i < text.length) {
+			const symbol = text[i];
+			if ("\"" !== symbol && "'" !== symbol && "[" !== symbol) {
+				++i;
+				continue;
+			}
+			res += shiftPart(text.substring(start, i));
+			start = i;
+			if ("[" === symbol) {
+				for (let depth = 0; i < text.length; ++i) {
+					if ("'" === text[i]) {
+						++i;// escapes the next symbol
+					} else if ("[" === text[i]) {
+						++depth;
+					} else if ("]" === text[i] && 0 === --depth) {
+						break;
+					}
+				}
+			} else {
+				i = text.indexOf(symbol, i + 1);
+			}
+			i = -1 === i || i >= text.length ? text.length : i + 1;
+			res += text.substring(start, i);
+			start = i;
+		}
+		return res + shiftPart(text.substring(start));
+	}
+
 	function compareFormula(formula1, refPos1, formula2, offsetRow) {
 		if (formula1.length === formula2.length) {
 			var index = 0;
@@ -13195,6 +13274,7 @@ function parserFormula( formula, parent, _ws ) {
 	window['AscCommonExcel'].getArrayMax = getArrayMax;
 	window['AscCommonExcel'].getArrayMin = getArrayMin;
 	window['AscCommonExcel'].compareFormula = compareFormula;
+	window['AscCommonExcel'].shiftFormulaText = shiftFormulaText;
 	window['AscCommonExcel'].convertRefToRowCol = convertRefToRowCol;
 	window['AscCommonExcel'].convertAreaToArray = convertAreaToArray;
 	window['AscCommonExcel'].convertAreaToArrayRefs = convertAreaToArrayRefs;

@@ -2143,6 +2143,7 @@
 		this.parsed = parsed;
 		this.refPos = refPos;
 		this.base = base;
+		this.isUnread = false;
 	}
 
 	function OpenXf(){
@@ -15307,6 +15308,15 @@
         var formula = tmp.formula;
         var curFormula;
         var prevFormula = tmp.prevFormulas[cell.nCol];
+        var unreadFormula = null !== formula.si && tmp.unreadFormulas && tmp.unreadFormulas[formula.si];
+        if (unreadFormula) {
+            // the parser can't move the references of this shared formula, each cell gets its own text
+            formula.v = AscCommonExcel.shiftFormulaText(unreadFormula.formula, cell.nRow - unreadFormula.nRow,
+                cell.nCol - unreadFormula.nCol);
+            formula.si = null;
+            formula.ref = null;
+            formula.t = ECellFormulaType.cellformulatypeNormal;
+        }
         if (null !== formula.si && (curFormula = tmp.sharedFormulas[formula.si])) {
             curFormula.parsed.getShared().ref.union3(cell.nCol, cell.nRow);
             if (prevFormula !== curFormula) {
@@ -15347,7 +15357,7 @@
             // therefore when changing the second cell of the two shared ones in the _saveCellValueAfterEdit function
             // we take the array ref and assign the entered data to it, and therefore the data of the second appears in the first cell
             if (prevFormula && formula.t !== ECellFormulaType.cellformulatypeArray &&
-                prevFormula.t !== ECellFormulaType.cellformulatypeArray &&
+                prevFormula.t !== ECellFormulaType.cellformulatypeArray && !prevFormula.isUnread &&
                 prevFormula.nRow + offsetRow === cell.nRow &&
                 AscCommonExcel.compareFormula(prevFormula.formula, prevFormula.refPos, formula.v, offsetRow)) {
                 if (!(shared && shared.ref)) {
@@ -15377,6 +15387,17 @@
                     return;
                 }
 
+				// The formula is saved as it was in the file. What was parsed before the error can't be used: it would
+				// make a new, different text of the formula and calculate it again.
+				let isUnread = !parsed.isParsed && parseResult.error !== Asc.c_oAscError.ID.FrmlParenthesesCorrectCount;
+				if (isUnread) {
+					parsed.outStack = [];
+					if (null !== formula.si) {
+						tmp.unreadFormulas = tmp.unreadFormulas || {};
+						tmp.unreadFormulas[formula.si] = {formula: formula.v, nRow: cell.nRow, nCol: cell.nCol};
+					}
+				}
+
 				if (parsed.importFunctionsRangeLinks) {
 					for (let i in parsed.importFunctionsRangeLinks) {
 						let eR = tmp.ws.workbook.getExternalLinkByName(i);
@@ -15391,7 +15412,7 @@
                     if(formula.t === ECellFormulaType.cellformulatypeShared) {
                         range = AscCommonExcel.g_oRangeCache.getAscRange(formula.ref);
                         sharedRef = range && range.clone();
-                        if (sharedRef) {
+                        if (sharedRef && !isUnread) {
                             parsed.setShared(sharedRef, newFormulaParent);
                         }
                     } else if(formula.t === ECellFormulaType.cellformulatypeArray) {//***array-formula***
@@ -15407,6 +15428,7 @@
                 }
 
                 curFormula = new OpenColumnFormula(cell.nRow, formula.v, parsed, parseResult.refPos, newFormulaParent);
+                curFormula.isUnread = isUnread;
                 tmp.prevFormulas[cell.nCol] = curFormula;
             }
             if (null !== formula.si && curFormula.parsed.getShared()) {

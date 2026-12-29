@@ -600,4 +600,65 @@ $(function () {
 		wb.dependencyFormulas.calcTree();
 		assert.strictEqual(ws.getRange2("C3").getValue(), "cached", "Cached value is kept");
 	});
+
+	QUnit.module("Formulas the parser can't read");
+
+	// cells: [ref, OpenFormula properties]; returns the formulas written for them
+	function openAndWriteFormulas(cells) {
+		const wb = openWorkbook(AscCommon.getEmpty());
+		const ws = wb.getWorksheet(0);
+		const manager = new AscCommonExcel.InitOpenManager(null, wb);
+		const tmp = {ws: ws, cell: new AscCommonExcel.Cell(ws), formula: new AscCommonExcel.OpenFormula(),
+			sharedFormulas: {}, prevFormulas: {}, siFormulas: {}, formulaArray: []};
+		cells.forEach(function (item) {
+			const bbox = AscCommonExcel.g_oRangeCache.getAscRange(item[0]);
+			tmp.cell.clear();
+			tmp.formula.clean();
+			tmp.cell.setRowCol(bbox.r1, bbox.c1);
+			tmp.cell.setTypeInternal(CellValueType.Number);
+			tmp.cell.setValueNumberInternal(5);
+			Object.assign(tmp.formula, item[1]);
+			manager.initCellAfterRead(tmp);
+		});
+		return {wb: wb, ws: ws, getFormulas: function () {
+			const saver = new AscCommonExcel.InitSaveManager(wb, false);
+			return cells.map(function (item) {
+				const bbox = AscCommonExcel.g_oRangeCache.getAscRange(item[0]);
+				let res;
+				ws._getCell(bbox.r1, bbox.c1, function (cell) {
+					res = saver.PrepareFormulaToWrite(cell).formula;
+				});
+				return res;
+			});
+		}};
+	}
+
+	QUnit.test("A repeated formula keeps its text and values", function (assert) {
+		["[[#This Row],Budget]*2", "SUBTOTAL(109,[Budget])", "SUM(B1:B2)+B2#", "@B2:B5"].forEach(function (text) {
+			const file = openAndWriteFormulas([["A1", {v: text}], ["A2", {v: text}], ["A3", {v: text}]]);
+			assert.deepEqual(file.getFormulas(), [text, text, text], text);
+			file.ws.getRange2("B2").setValue("7");
+			assert.deepEqual(getStoredValues(file.ws, ["A1", "A2", "A3"]), [5, 5, 5], "Values of " + text);
+		});
+	});
+
+	QUnit.test("Each cell of a shared formula gets its own text", function (assert) {
+		const shared = Asc.ECellFormulaType.cellformulatypeShared;
+		const file = openAndWriteFormulas([
+			["C1", {v: "B1#+$B$1", t: shared, si: 0, ref: "C1:C3"}], ["C2", {t: shared, si: 0}], ["C3", {t: shared, si: 0}]
+		]);
+		assert.deepEqual(file.getFormulas(), ["B1#+$B$1", "B2#+$B$1", "B3#+$B$1"]);
+	});
+
+	QUnit.test("Moving references in text", function (assert) {
+		[
+			["A1+$A1+A$1+$A$1", "C4+$A4+C$1+$A$1"],
+			["\"A1\"&'It''s A1'!A1&Sheet1!A1", "\"A1\"&'It''s A1'!C4&Sheet1!C4"],
+			["T1[[#This Row],[A1]]+LOG10(A1)+A1.B+_A1+A1A", "V4[[#This Row],[A1]]+LOG10(C4)+A1.B+_A1+A1A"],
+			["SUM(A:$B,1:$2,A1:B2)", "SUM(C:$B,4:$2,C4:D5)"],
+			["[1]Data!A1+Name1+XFD1048576", "[1]Data!C4+Name1+B3"]
+		].forEach(function (item) {
+			assert.strictEqual(AscCommonExcel.shiftFormulaText(item[0], 3, 2), item[1], item[0]);
+		});
+	});
 });
