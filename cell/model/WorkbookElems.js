@@ -6448,6 +6448,7 @@ StyleManager.prototype =
 		this.xfs = null;
 		this.outlineLevel = 0;
 		this.collapsed = false;
+		this.phonetic = false; // the editor doesn't use it
 
 		this.widthPx = null;
 		this.charCount = null;
@@ -6471,7 +6472,7 @@ StyleManager.prototype =
 	Col.prototype.isEqual = function (obj) {
 		var bRes = this.BestFit == obj.BestFit && this.hd == obj.hd && this.width == obj.width &&
 			this.CustomWidth == obj.CustomWidth && this.outlineLevel == obj.outlineLevel &&
-			this.collapsed == obj.collapsed;
+			this.collapsed == obj.collapsed && this.phonetic === obj.phonetic;
 		if (bRes) {
 			if (null != this.xfs && null != obj.xfs) {
 				bRes = this.xfs.isEqual(obj.xfs);
@@ -6484,7 +6485,7 @@ StyleManager.prototype =
 	};
 	Col.prototype.isEmpty = function () {
 		return null == this.BestFit && null == this.hd && null == this.width && null == this.xfs &&
-			null == this.CustomWidth && 0 === this.outlineLevel && false == this.collapsed;
+			null == this.CustomWidth && 0 === this.outlineLevel && false == this.collapsed && !this.phonetic;
 	};
 	Col.prototype.isUpdateScroll = function () {
 		//TODO temporary added check on CustomWidth -> nColsCount common for scroll/draw. need separate nColsCount for draw and for scroll
@@ -6516,6 +6517,7 @@ StyleManager.prototype =
 		}
 		oNewCol.outlineLevel = this.outlineLevel;
 		oNewCol.collapsed = this.collapsed;
+		oNewCol.phonetic = this.phonetic;
 
 		if (null != this.widthPx) {
 			oNewCol.widthPx = this.widthPx;
@@ -6841,6 +6843,24 @@ StyleManager.prototype =
 	var g_nRowFlag_Collapsed = 32;
 	var g_nRowFlag_hdView = 64;
 
+	// What the editor doesn't use of a row: thickTop, thickBot and ph as they are in the file, and 1 + the index of its
+	// dyDescent in the list. 16 bits
+	const g_nRowKept_dyDescent = 3;
+	const g_nRowKept_maxDescents = 8190;
+	const g_arrRowDescents = [];
+	const g_mapRowDescents = new Map();
+	function getKeptOfRow(extra1, extra3, descent) {
+		let index = 0;
+		if (descent > 0) {
+			index = g_mapRowDescents.get(descent) || 0;
+			if (!index && g_arrRowDescents.length < g_nRowKept_maxDescents) {
+				index = g_arrRowDescents.push(descent);
+				g_mapRowDescents.set(descent, index);
+			}
+		}
+		return (extra1 & 3) | ((extra3 & 1) << 2) | (index << g_nRowKept_dyDescent);
+	}
+
 	/**
 	 * @constructor
 	 */
@@ -6851,6 +6871,7 @@ StyleManager.prototype =
 		this.h = null;
 		this.outlineLevel = 0;
 		this.flags = g_nRowFlag_init;
+		this.kept = 0;
 		this._hasChanged = false;
 
 		this._tempCell = new AscCommonExcel.Cell(worksheet);
@@ -6861,6 +6882,7 @@ StyleManager.prototype =
 		this.h = null;
 		this.outlineLevel = 0;
 		this.flags = g_nRowFlag_init;
+		this.kept = 0;
 		this._hasChanged = false;
 	};
 	Row.prototype.saveContent = function (opt_inCaseOfChange) {
@@ -6875,7 +6897,7 @@ StyleManager.prototype =
 				flagToSave |= g_nRowFlag_NullHeight;
 				heightToSave = 0;
 			}
-			sheetMemory.setInt32(this.index, 0, flagToSave | (this.outlineLevel << 8));
+			sheetMemory.setInt32(this.index, 0, flagToSave | (this.outlineLevel << 8) | (this.kept << 16));
 			sheetMemory.setInt32(this.index, 4, xfSave);
 			sheetMemory.setFloat64(this.index, 8, heightToSave);
 		}
@@ -6891,6 +6913,7 @@ StyleManager.prototype =
 			if (0 != (g_nRowFlag_init & this.flags)) {
 				this.xfs = g_StyleCache.getXf(sheetMemory.getInt32(this.index, 4));
 				this.outlineLevel = (mix >> 8) & 0xff;
+				this.kept = mix >>> 16;
 				if (0 !== (g_nRowFlag_NullHeight & this.flags)) {
 					this.flags &= ~g_nRowFlag_NullHeight;
 					this.h = null;
@@ -6919,6 +6942,7 @@ StyleManager.prototype =
 		var oNewRow = new Row(oNewWs);
 		oNewRow.index = this.index;
 		oNewRow.flags = this.flags;
+		oNewRow.kept = this.kept;
 		if (null != this.xfs) {
 			oNewRow.xfs = this.xfs;
 		}
@@ -6932,6 +6956,7 @@ StyleManager.prototype =
 	};
 	Row.prototype.copyFrom = function (row) {
 		this.flags = row.flags;
+		this.kept = row.kept;
 		if (null != row.xfs) {
 			this.xfs = row.xfs;
 		}
@@ -7307,8 +7332,9 @@ StyleManager.prototype =
 		this.setIndex(stream.GetULongLE() & 0xFFFFF);
 		var style = stream.GetULongLE();
 		var ht = stream.GetUShortLE();
-		stream.Skip2(1);
+		var byteExtra1 = stream.GetUChar();
 		var byteExtra2 = stream.GetUChar();
+		this.readKept(stream, byteExtra1, end);
 		this.setOutlineLevel(byteExtra2 & 0x7, null, true);
 		if (0 !== (byteExtra2 & 0x8)) {
 			this.setCollapsed(true);
@@ -7330,13 +7356,18 @@ StyleManager.prototype =
 		}
 		stream.Seek2(end);
 	};
+	Row.prototype.readKept = function(stream, byteExtra1, end) {
+		const byteExtra3 = stream.GetUChar();
+		stream.Skip2(4); // ccolspan
+		this.kept = getKeptOfRow(byteExtra1, byteExtra3, end - stream.GetCurPos() >= 4 ? stream.GetULongLE() : 0);
+	};
 	Row.prototype.isEqualForXLSB = function(row) {
-		return this.xfs === row.xfs && this.h === row.h && this.outlineLevel === row.outlineLevel &&
+		return this.kept === row.kept && this.xfs === row.xfs && this.h === row.h && this.outlineLevel === row.outlineLevel &&
 			this.getCollapsed() === row.getCollapsed() && this.getHidden() === row.getHidden() &&
 			this.getCustomHeight() === row.getCustomHeight();
 	};
 	Row.prototype.toXLSB = function(stream, offsetIndex, stylesForWrite) {
-		stream.XlsbStartRecord(AscCommonExcel.XLSB.rt_ROW_HDR, 17);
+		stream.XlsbStartRecord(AscCommonExcel.XLSB.rt_ROW_HDR, 21);
 		stream.WriteULong((this.index + offsetIndex) & 0xFFFFF);
 		var nS = 0;
 		if (this.xfs) {
@@ -7348,7 +7379,7 @@ StyleManager.prototype =
 			nHt = (this.h * 20) & 0x1FFF;
 		}
 		stream.WriteUShort(nHt);
-		stream.WriteByte(0);
+		stream.WriteByte(this.kept & 3);
 		var byteExtra2 = 0;
 		if (this.outlineLevel > 0) {
 			byteExtra2 |= this.outlineLevel & 0x7;
@@ -7366,10 +7397,12 @@ StyleManager.prototype =
 			byteExtra2 |= 0x40;
 		}
 		stream.WriteByte(byteExtra2);
-		stream.WriteByte(0);
+		stream.WriteByte((this.kept >> 2) & 1);
 		stream.WriteULong(0);
+		stream.WriteULong(g_arrRowDescents[(this.kept >> g_nRowKept_dyDescent) - 1] || 0);
 		stream.XlsbEndRecord();
-		return 0 === nS && 0 === nHt && 0 === byteExtra2;
+		// Nothing is lost with the descent of a row that has nothing else
+		return 0 === nS && 0 === nHt && 0 === byteExtra2 && 0 === (this.kept & 7);
 	};
 	Row.prototype.onStartNode = function(elem, attr, uq, tagend, getStrNode) {
 		var attrVals;

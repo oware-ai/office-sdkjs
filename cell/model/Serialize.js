@@ -497,7 +497,8 @@
         Width: 5,
         CustomWidth: 6,
         OutLevel: 7,
-        Collapsed: 8
+        Collapsed: 8,
+        Phonetic: 9
     };
     /** @enum */
     var c_oSerHyperlinkTypes =
@@ -6128,6 +6129,12 @@
             if (oCol.collapsed)
             {
                 this.memory.WriteByte(c_oSerWorksheetColTypes.Collapsed);
+                this.memory.WriteByte(c_oSerPropLenType.Byte);
+                this.memory.WriteBool(true);
+            }
+            if (oCol.phonetic)
+            {
+                this.memory.WriteByte(c_oSerWorksheetColTypes.Phonetic);
                 this.memory.WriteByte(c_oSerPropLenType.Byte);
                 this.memory.WriteBool(true);
             }
@@ -12486,6 +12493,8 @@
                 oTempCol.col.outlineLevel = this.stream.GetULongLE();
             else if ( c_oSerWorksheetColTypes.Collapsed == type )
                 oTempCol.col.collapsed = this.stream.GetBool();
+            else if ( c_oSerWorksheetColTypes.Phonetic == type )
+                oTempCol.col.phonetic = this.stream.GetBool();
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;

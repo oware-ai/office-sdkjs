@@ -139,6 +139,62 @@ $(function () {
 		assert.deepEqual(xml(ws), before, "Undo");
 	});
 
+	QUnit.test("Rows and columns keep what the editor doesn't use", function (assert) {
+		const ws = prepare([]);
+		const styles = new AscCommonExcel.StylesForWrite();
+		const record = function (row) {
+			const memory = new AscCommon.CMemory();
+			const canSkip = row.toXLSB(memory, 0, styles);
+			return {canSkip: canSkip, data: memory.GetData(0, memory.GetCurPosition())};
+		};
+		const read = function (row) {
+			const data = record(row).data;
+			const stream = new AscCommon.FT_Stream2(data, data.length);
+			stream.XlsbReadRecordType();
+			const result = new AscCommonExcel.Row(ws);
+			result.fromXLSB(stream, []);
+			return result;
+		};
+		const values = function (row) {
+			const data = Array.from(record(row).data).slice(-11);
+			return [data[0], data[2], data[7] + data[8] * 256 + data[9] * 65536];
+		};
+		// As the converter writes it: thickBot, ph and dyDescent
+		const memory = new AscCommon.CMemory();
+		memory.XlsbStartRecord(AscCommonExcel.XLSB.rt_ROW_HDR, 21);
+		memory.WriteULong(3);
+		memory.WriteULong(0);
+		memory.WriteUShort(300);
+		[2, 0, 1].forEach(function (value) {memory.WriteByte(value);});
+		memory.WriteULong(0);
+		memory.WriteULong(250000);
+		memory.XlsbEndRecord();
+		const stream = new AscCommon.FT_Stream2(memory.GetData(0, memory.GetCurPosition()), memory.GetCurPosition());
+		stream.XlsbReadRecordType();
+		const row = new AscCommonExcel.Row(ws);
+		row.fromXLSB(stream, []);
+		assert.deepEqual(values(row), [2, 1, 250000], "Read");
+		row.saveContent();
+		row.loadContent(3);
+		assert.strictEqual(row.getHeight(), 15);
+		assert.deepEqual(values(row), [2, 1, 250000], "From the memory of the sheet");
+		assert.deepEqual(values(read(row)), [2, 1, 250000], "Saved and opened");
+		assert.deepEqual(values(row.clone()), [2, 1, 250000], "Copied");
+
+		ws.insertRowsBefore ? ws.insertRowsBefore(0, 2) : ws._insertRowsBefore(0, 2);
+		row.loadContent(5);
+		assert.deepEqual(values(row), [2, 1, 250000], "Goes with the row");
+		row.loadContent(7);
+		row.setHeight(0);
+		assert.strictEqual(record(row).canSkip, true, "Nothing in an empty row");
+
+		const col = new AscCommonExcel.Col(ws, 1);
+		assert.ok(col.isEmpty());
+		col.phonetic = true;
+		assert.notOk(col.isEmpty());
+		assert.ok(col.clone().phonetic && col.isEqual(col.clone()));
+	});
+
 	QUnit.test("Consolidated cells of another sheet", function (assert) {
 		const ws = prepare([]);
 		const other = ws.workbook.createWorksheet(1, "R&D");
