@@ -3124,6 +3124,7 @@
 		this.oFillMap = new StyleWriteMap(g_StyleCache.addFill);
 		this.oBorderMap = new StyleWriteMap(g_StyleCache.addBorder);
 		this.oNumMap = new StyleWriteMap(g_StyleCache.addNum);
+		this.oFileNums = {}; // built-in formats that the file has with a text of its own: id -> format
 		this.oXfsStylesMap = [];
 	}
 
@@ -3150,6 +3151,8 @@
 		var numid = null;
 		if (null != num.id) {
 			numid = num.id;
+		} else if (this.addFileNum(num)) {
+			numid = num.fileId;
 		} else {
 			numid = AscCommonExcel.aStandartNumFormatsId[num.getFormat()];
 		}
@@ -3158,6 +3161,16 @@
 			numid = g_nNumsMaxId + this.oNumMap.add(num);
 		}
 		return numid;
+	};
+	StylesForWrite.prototype.addFileNum = function(num) {
+		if (!num.fileId) {
+			return false;
+		}
+		if (undefined === this.oFileNums[num.fileId]) {
+			this.oFileNums[num.fileId] = num.getFormat();
+		}
+		// Another workbook, of which something was pasted, can have another text
+		return this.oFileNums[num.fileId] === num.getFormat();
 	};
 	StylesForWrite.prototype._getElem = function(xf, style) {
 		var elem = new XfForWrite(xf);
@@ -3466,6 +3479,10 @@
         this.WriteNumFmts = function()
         {
             var oThis = this;
+			var fileNums = this.stylesForWrite.oFileNums;
+			Object.keys(fileNums).forEach(function(id) {
+				oThis.bs.WriteItem(c_oSerStylesTypes.NumFmt, function() {oThis.WriteNum(id - 0, fileNums[id]);});
+			});
 			var elems = this.stylesForWrite.oNumMap.elems;
 			for (var i = 0; i < elems.length; ++i) {
 				this.bs.WriteItem(c_oSerStylesTypes.NumFmt, function() {oThis.WriteNum(g_nNumsMaxId + i, elems[i].getFormat());});
@@ -16184,6 +16201,9 @@
         var useNumId = false;
         if (null != oNum && oNum.f) {//Excel ignors empty format. bug 70667
             oRes.f = oNum.f;
+            if (0 < oNum.id && oNum.id < g_nNumsMaxId) {
+                oRes.fileId = oNum.id;
+            }
         } else {
             var sStandartNumFormat = AscCommonExcel.aStandartNumFormats[oNum.id];
             if (null != sStandartNumFormat) {

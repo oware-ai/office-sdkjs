@@ -4453,6 +4453,9 @@ var g_oFontProperties = {
 			val = g_oDefaultFormat.NumAbs;
 		this.f = val.f;
 		this.id = val.id;
+		// The number of a built-in format that the file has with a text of its own, e.g. 41 to 44 in many languages.
+		// Shown is the text, but Excel knows the format of the region by its number
+		this.fileId = val.fileId;
 
 		this._hash;
 		this._index;
@@ -4461,7 +4464,7 @@ var g_oFontProperties = {
 	Num.prototype.Properties = g_oNumProperties;
 	Num.prototype.getHash = function () {
 		if (!this._hash) {
-			this._hash = this.f + '|' + this.id;
+			this._hash = this.f + '|' + this.id + (this.fileId ? '|' + this.fileId : '');
 		}
 		return this._hash;
 	};
@@ -4499,6 +4502,7 @@ var g_oFontProperties = {
 	Num.prototype.setFormat = function (f, opt_id) {
 		this.f = f;
 		this.id = opt_id;
+		this.fileId = undefined;
 	};
 	Num.prototype.getFormat = function () {
 		return (null != this.id) ? (AscCommon.getFormatByStandardId(this.id) || this.f) : this.f;

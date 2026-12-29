@@ -1072,6 +1072,33 @@ $(function () {
 		}), 30, "A height somebody set");
 	});
 
+	QUnit.test("Built-in number formats that the file has with a text", function (assert) {
+		const danish = "_-* #,##0.00\\ _k_r_._-;\\-* #,##0.00\\ _k_r_._-;_-* \"-\"??\\ _k_r_._-;_-@_-";
+		const other = "_-* #,##0.00_-;\\-* #,##0.00_-;_-* \"-\"??_-;_-@_-";
+		function setNum(ws, row, f, fileId) {
+			const num = new AscCommonExcel.Num({f: f, fileId: fileId});
+			ws._getCell(row, 0, function (cell) {
+				cell.setValueNumberInternal(row + 1);
+				const xfs = new AscCommonExcel.CellXfs();
+				xfs.setNum(num);
+				cell.setStyle(xfs);
+			});
+		}
+		function getNum(ws, row) {
+			let num;
+			ws._getCellNoEmpty(row, 0, function (cell) {num = cell.xfs.num;});
+			return [num.fileId, num.getFormat()];
+		}
+		const ws = reopen(function (wb, ws) {
+			setNum(ws, 0, danish, 43);
+			setNum(ws, 1, danish, undefined);
+			setNum(ws, 2, other, 43);
+		}).getWorksheet(0);
+		assert.deepEqual(getNum(ws, 0), [43, danish], "The number of the format stays, with its text");
+		assert.deepEqual(getNum(ws, 1), [undefined, danish], "A format without a number doesn't get one");
+		assert.deepEqual(getNum(ws, 2), [undefined, other], "Another text can't have the same number");
+	});
+
 	QUnit.test("Formats of conditional formatting rules", function (assert) {
 		function addRule(ws, formula, isBold) {
 			const rule = new AscCommonExcel.CConditionalFormattingRule();
