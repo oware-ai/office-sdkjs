@@ -127,6 +127,16 @@
     drawingsChangesMap[AscDFH.historyitem_CommonChart_SetDlbls] = function(oClass, value) {
         oClass.dLbls = value;
     };
+    drawingsChangesMap[AscDFH.historyitem_CommonChart_SetFileChart] = function(oClass, value) {
+        oClass.fileChart = value;
+    };
+    drawingsChangesMap[AscDFH.historyitem_CommonSeries_SetFileSeries] = function(oClass, value) {
+        oClass.fileSeries = value;
+    };
+    drawingsChangesMap[AscDFH.historyitem_AreaChart_SetGapDepth] =
+        drawingsChangesMap[AscDFH.historyitem_LineChart_SetGapDepth] = function(oClass, value) {
+        oClass.gapDepth = value;
+    };
     drawingsChangesMap[AscDFH.historyitem_BarChart_Set3D] = function(oClass, value) {
         oClass.b3D = value;
     };
@@ -1734,6 +1744,10 @@
     AscDFH.changesFactory[AscDFH.historyitem_PlotArea_SetSpPr] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_CommonChartFormat_SetParent] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_CommonChart_SetDlbls] = window['AscDFH'].CChangesDrawingsObject;
+    AscDFH.changesFactory[AscDFH.historyitem_CommonChart_SetFileChart] = window['AscDFH'].CChangesDrawingsObject;
+    AscDFH.changesFactory[AscDFH.historyitem_CommonSeries_SetFileSeries] = window['AscDFH'].CChangesDrawingsObject;
+    AscDFH.changesFactory[AscDFH.historyitem_AreaChart_SetGapDepth] = window['AscDFH'].CChangesDrawingsLong;
+    AscDFH.changesFactory[AscDFH.historyitem_LineChart_SetGapDepth] = window['AscDFH'].CChangesDrawingsLong;
     AscDFH.changesFactory[AscDFH.historyitem_BarChart_SetDLbls] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_BarChart_SetSerLines] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_AreaChart_SetDLbls] = window['AscDFH'].CChangesDrawingsObject;
@@ -1928,7 +1942,7 @@
     AscDFH.changesFactory[AscDFH.historyitem_MultiLvlStrCache_SetLvl] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_CommonLit_RemoveDPt] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_NumLit_AddPt] = window['AscDFH'].CChangesDrawingsContent;
-    AscDFH.changesFactory[AscDFH.historyitem_OfPieChart_AddCustSplit] = window['AscDFH'].CChangesDrawingsContent;
+    AscDFH.changesFactory[AscDFH.historyitem_OfPieChart_AddCustSplit] = window['AscDFH'].CChangesDrawingsContentLong;
     AscDFH.changesFactory[AscDFH.historyitem_PieSeries_SetDPt] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_RadarChart_AddAxId] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_RadarSeries_SetDPt] = window['AscDFH'].CChangesDrawingsContent;
@@ -3919,6 +3933,7 @@
         this.spPr = null;
 		this.datalabelsRange = null;
         this.errBars = [];
+        this.fileSeries = null; // see CChartBase.fileChart
     }
 
     InitClass(CSeriesBase, CBaseChartObject, AscDFH.historyitem_type_Unknown);
@@ -3941,6 +3956,20 @@
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             this.errBars[nIdx].clearDataCache();
         }
+        if(this.fileSeries && this.fileSeries.bubbleSize) {
+            this.fileSeries.bubbleSize.clearDataCache();
+        }
+    };
+    CSeriesBase.prototype.copyFileSeries = function(oCopy) {
+        if(this.fileSeries && oCopy.getObjectType() === this.getObjectType()) {
+            oCopy.setFileSeries(this.fileSeries.createDuplicate());
+        }
+    };
+    // What the file has for this series, but not the type of chart the editor shows it with
+    CSeriesBase.prototype.setFileSeries = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_CommonSeries_SetFileSeries, this.fileSeries, pr));
+        this.fileSeries = pr;
+        this.setParentToChild(pr);
     };
     CSeriesBase.prototype.updateData = function(displayEmptyCellsAs, displayHidden) {
         if(this.val) {
@@ -3960,6 +3989,9 @@
         }
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             this.errBars[nIdx].updateWithHistory();
+        }
+        if(this.fileSeries && this.fileSeries.bubbleSize) {
+            this.fileSeries.bubbleSize.updateWithHistory(displayEmptyCellsAs, displayHidden, this);
         }
     };
     CSeriesBase.prototype.Refresh_RecalcData = function(oData) {
@@ -4123,6 +4155,7 @@
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             oCopy.addErrBars(this.errBars[nIdx].createDuplicate());
         }
+        this.copyFileSeries(oCopy);
     };
     CSeriesBase.prototype.getSeriesName = function() {
         if(this.tx) {
@@ -4548,6 +4581,9 @@
 
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             this.errBars[nIdx].handleOnChangeSheetName(sOldSheetName, sNewSheetName);
+        }
+        if(this.fileSeries && this.fileSeries.bubbleSize) {
+            this.fileSeries.bubbleSize.handleOnChangeSheetName(sOldSheetName, sNewSheetName);
         }
     };
     CSeriesBase.prototype.fillFromAscSeries = function(oAscSeries, bUseCache) {
@@ -7080,6 +7116,9 @@
         this.axId = [];
         this.dLbls = null;
         this.varyColors = null;
+        // The editor shows some types of charts as another, simpler one. This is a chart of the type in the file, without
+        // series, with the settings that the shown type doesn't have. It is saved as this type until the user selects another
+        this.fileChart = null;
     }
     InitClass(CChartBase, CBaseChartObject, AscDFH.historyitem_type_Unknown);
     CChartBase.prototype.getChildren = function() {
@@ -7099,6 +7138,13 @@
             this.series[nSeries].fillObject(ser);
             oCopy.addSer(ser);
         }
+        if(this.fileChart && oCopy.getObjectType() === this.getObjectType()) {
+            oCopy.setFileChart(this.fileChart.createDuplicate());
+        }
+    };
+    CChartBase.prototype.setFileChart = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_CommonChart_SetFileChart, this.fileChart, pr));
+        this.fileChart = pr;
     };
     CChartBase.prototype.removeSeriesInternal = function(idx) {
         if(this.series[idx]) {
@@ -7969,6 +8015,7 @@
         CChartBase.call(this);
         this.dropLines = null;
         this.grouping = null;
+        this.gapDepth = null;
     }
 
     InitClass(CAreaChart, CChartBase, AscDFH.historyitem_type_AreaChart);
@@ -8033,6 +8080,12 @@
             oCopy.setDropLines(this.dropLines.createDuplicate());
         if(AscFormat.isRealNumber(this.grouping) && oCopy.setGrouping)
             oCopy.setGrouping(this.grouping);
+        if(AscFormat.isRealNumber(this.gapDepth) && oCopy.setGapDepth)
+            oCopy.setGapDepth(this.gapDepth);
+    };
+    CAreaChart.prototype.setGapDepth = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_AreaChart_SetGapDepth, this.gapDepth, pr));
+        this.gapDepth = pr;
     };
     CAreaChart.prototype.setDropLines = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_AreaChart_SetDropLines, this.dropLines, pr));
@@ -9839,8 +9892,22 @@
             spPr.setLn(ln);
             scatterSer.setSpPr(spPr);
             scatterSer.setSmooth(false);
+
+            var fileSer = new AscFormat.CBubbleSeries();
+            if (null != bubbleSer.spPr)
+                fileSer.setSpPr(bubbleSer.spPr);
+            if (null != bubbleSer.bubbleSize)
+                fileSer.setBubbleSize(bubbleSer.bubbleSize);
+            if (null != bubbleSer.bubble3D)
+                fileSer.setBubble3D(bubbleSer.bubble3D);
+            if (null != bubbleSer.invertIfNegative)
+                fileSer.setInvertIfNegative(bubbleSer.invertIfNegative);
+            scatterSer.setFileSeries(fileSer);
             oScatter.addSer(scatterSer);
         }
+        var oFileChart = new AscFormat.CBubbleChart();
+        oFileChart.mergeWithoutSeries(this);
+        oScatter.setFileChart(oFileChart);
         return oScatter;
     };
 
@@ -11325,6 +11392,7 @@
         this.marker = null;
         this.smooth = false;
         this.upDownBars = null;
+        this.gapDepth = null;
     }
 
     InitClass(CLineChart, CChartBase, AscDFH.historyitem_type_LineChart);
@@ -11431,6 +11499,12 @@
             oCopy.setMarker(this.marker);
         if(AscFormat.isRealBool(this.smooth) && oCopy.setSmooth)
             oCopy.setSmooth(this.smooth);
+        if(AscFormat.isRealNumber(this.gapDepth) && oCopy.setGapDepth)
+            oCopy.setGapDepth(this.gapDepth);
+    };
+    CLineChart.prototype.setGapDepth = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_LineChart_SetGapDepth, this.gapDepth, pr));
+        this.gapDepth = pr;
     };
     CLineChart.prototype.setDropLines = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_LineChart_SetDropLines, this.dropLines, pr));
@@ -12939,9 +13013,6 @@
     };
     COfPieChart.prototype.getChildren = function() {
         var aRet = CChartBase.prototype.getChildren.call(this);
-        for(var i = 0; i < this.custSplit.length; ++i) {
-            aRet.push(this.custSplit[i]);
-        }
         aRet.push(this.serLines);
         return aRet;
     };
@@ -12950,7 +13021,7 @@
         var i;
         if(oCopy.addCustSplit) {
             for(i = 0; i < this.custSplit.length; ++i) {
-                oCopy.addCustSplit(this.custSplit[i].createDuplicate());
+                oCopy.addCustSplit(this.custSplit[i]);
             }
         }
         if(this.gapWidth !== null && oCopy.setGapWidth) {
@@ -12985,9 +13056,8 @@
         }
     };
     COfPieChart.prototype.addCustSplit = function(pr) {
-        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsContent(this, AscDFH.historyitem_OfPieChart_AddCustSplit, this.custSplit.length, [pr], true));
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new AscDFH.CChangesDrawingsContentLong(this, AscDFH.historyitem_OfPieChart_AddCustSplit, this.custSplit.length, [pr], true));
         this.custSplit.push(pr);
-        this.setParentToChild(pr);
     };
     COfPieChart.prototype.setGapWidth = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_OfPieChart_SetGapWidth, this.gapWidth, pr));
@@ -13024,6 +13094,9 @@
             oPie.addSer(this.series[i]);
         }
         oPie.setFirstSliceAng(0);
+        var oFileChart = new AscFormat.COfPieChart();
+        oFileChart.mergeWithoutSeries(this);
+        oPie.setFileChart(oFileChart);
         return oPie;
     };
 
@@ -13160,6 +13233,7 @@
             return true;
         }
         this.parent.check3DOptions(nType);
+        this.setFileChart(null);
         return true;
     };
 
@@ -13800,6 +13874,7 @@
         var bLine = getIsLineByType(nNewType);
         var bSmooth = getIsSmoothByType(nNewType);
         this.setLineParams(bMarker, bLine, bSmooth);
+        this.setFileChart(null);
         return true;
     };
 
@@ -14537,7 +14612,7 @@
         var oView3D = oCS && oCS.chart.view3D;
         var nType = Asc.c_oAscChartTypeSettings.unknown;
         if(this.isWireframe()) {
-            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && oView3D.rAngAx === false && oView3D.perspective === 0) {
+            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && !oView3D.rAngAx && oView3D.perspective === 0) {
                 nType = Asc.c_oAscChartTypeSettings.contourWireframe;
             }
             else {
@@ -14545,7 +14620,7 @@
             }
         }
         else {
-            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && oView3D.rAngAx === false && oView3D.perspective === 0) {
+            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && !oView3D.rAngAx && oView3D.perspective === 0) {
                 nType = Asc.c_oAscChartTypeSettings.contourNormal;
             }
             else {
@@ -18365,6 +18440,10 @@
             this.tx = oSeries.getTxDataRefs();
             this.errBarsMinus = oSeries.getErrBarsMinusDataRefs();
             this.errBarsPlus = oSeries.getErrBarsPlusDataRefs();
+            // Only has to follow the sheet, like the error bars
+            if(oSeries.fileSeries && oSeries.fileSeries.bubbleSize) {
+                this.errBarsPlus.push(oSeries.fileSeries.bubbleSize.getDataRefs());
+            }
         }
         else {
             this.val = new CDataRefs([]);

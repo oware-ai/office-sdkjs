@@ -426,4 +426,135 @@ $(function ()
 		chart.setTitle(title);
 		assert.strictEqual(chart.autoTitleDeleted, false, "A new title");
 	});
+
+	// Saves the chart and returns the types of chart that are in the file
+	function GetSavedTypes(chartSpace)
+	{
+		const types = [];
+		const writer = new AscCommon.BinaryChartWriter(new AscCommon.CMemory(false));
+		["Area", "Area3D", "Bubble", "Line3D", "OfPie", "Pie", "Scatter", "Surface", "Surface3D"].forEach(function (type)
+		{
+			const name = "WriteCT_" + type + "Chart";
+			writer[name] = function (chart)
+			{
+				types.push(type);
+				AscCommon.BinaryChartWriter.prototype[name].call(this, chart);
+			};
+		});
+		writer.WriteCT_ChartSpace(chartSpace, undefined, true);
+		return types.join();
+	}
+	// chart: of a type that the editor shows as another one. It gets the series and axes of the chart that is there
+	function ReplaceChart(chartSpace, chart)
+	{
+		const plotArea = chartSpace.chart.plotArea;
+		const old = plotArea.charts[0];
+		old.series.forEach(function (ser)
+		{
+			const copy = chart.getEmptySeries();
+			ser.fillObject(copy);
+			chart.addSer(copy);
+		});
+		chart.addAxes(old.axId);
+		plotArea.charts[0] = chart;
+		return chart;
+	}
+	function GetSizes(formula)
+	{
+		const sizes = new AscFormat.CYVal();
+		const ref = new AscFormat.CNumRef();
+		ref.setF(formula);
+		sizes.setNumRef(ref);
+		return sizes;
+	}
+
+	QUnit.test("Bubble charts stay bubble charts", function (assert)
+	{
+		const chartSpace = AddApiChart("scatter", 2).Chart;
+		const bubbles = ReplaceChart(chartSpace, new AscFormat.CBubbleChart());
+		bubbles.setBubbleScale(70);
+		bubbles.setShowNegBubbles(true);
+		bubbles.series[0].setBubbleSize(GetSizes("Sheet1!$D$2:$D$4"));
+		bubbles.series[0].setBubble3D(true);
+		bubbles.series[0].setInvertIfNegative(false);
+		bubbles.series[0].setSpPr(new AscFormat.CSpPr());
+		bubbles.series[0].spPr.setFill(AscFormat.CreateSolidFillRGB(1, 2, 3));
+
+		function Check(chartSpace, message)
+		{
+			const chart = chartSpace.chart.plotArea.charts[0];
+			const file = chart.series[0].fileSeries;
+			assert.ok(chart instanceof AscFormat.CScatterChart, message + ": shown as markers");
+			assert.deepEqual([chart.fileChart.bubbleScale, chart.fileChart.showNegBubbles, chart.series.length], [70, true, 2], message + ": settings");
+			assert.deepEqual([file.bubbleSize.numRef.f, file.bubble3D, file.invertIfNegative], ["Sheet1!$D$2:$D$4", true, false], message + ": series");
+			assert.strictEqual(file.spPr.Fill.fill.color.color.RGBA.R, 1, message + ": colour");
+			assert.strictEqual(GetSavedTypes(chartSpace), "Bubble", message + ": saved type");
+		}
+		let result = Reopen(chartSpace);
+		Check(result, "Opened");
+		result = Reopen(result);
+		Check(result, "Opened again");
+		Check(result.copy(), "Copy");
+
+		const chart = result.chart.plotArea.charts[0];
+		const series = chart.series[0];
+		series.handleOnChangeSheetName("Sheet1", "Data");
+		assert.strictEqual(series.fileSeries.bubbleSize.numRef.f, "Data!$D$2:$D$4", "The sizes follow the name of the sheet");
+
+		series.spPr.setFill(AscFormat.CreateSolidFillRGB(9, 2, 3));
+		assert.strictEqual(Reopen(result).chart.plotArea.charts[0].series[0].fileSeries.spPr.Fill.fill.color.color.RGBA.R, 9, "A new colour is saved");
+
+		AscCommon.History.Create_NewPoint(AscDFH.historydescription_Unknown);
+		assert.strictEqual(chart.tryChangeType(Asc.c_oAscChartTypeSettings.scatterLine), true, "Another type");
+		assert.strictEqual(GetSavedTypes(result), "Scatter", "The selected type is saved");
+		AscCommon.History.Undo();
+		assert.strictEqual(GetSavedTypes(result), "Bubble", "Undo");
+	});
+
+	QUnit.test("A pie of pie stays one", function (assert)
+	{
+		const OF_PIE_TYPE_BAR = 0;
+		const SPLIT_TYPE_CUST = 1;
+		const chartSpace = AddApiChart("pie", 1).Chart;
+		const pies = ReplaceChart(chartSpace, new AscFormat.COfPieChart());
+		pies.setOfPieType(OF_PIE_TYPE_BAR);
+		pies.setSplitType(SPLIT_TYPE_CUST);
+		pies.addCustSplit(1);
+		pies.addCustSplit(2);
+		pies.setSecondPieSize(50);
+		pies.setSerLines(new AscFormat.CSpPr());
+
+		function Check(chartSpace, message)
+		{
+			const chart = chartSpace.chart.plotArea.charts[0];
+			const file = chart.fileChart;
+			assert.ok(chart instanceof AscFormat.CPieChart, message + ": shown as a pie");
+			assert.deepEqual([file.ofPieType, file.splitType, file.custSplit, file.secondPieSize, !!file.serLines],
+				[OF_PIE_TYPE_BAR, SPLIT_TYPE_CUST, [1, 2], 50, true], message + ": settings");
+			assert.strictEqual(GetSavedTypes(chartSpace), "OfPie", message + ": saved type");
+		}
+		const result = Reopen(chartSpace);
+		Check(result, "Opened");
+		Check(Reopen(result).copy(), "Copy of the saved chart");
+	});
+
+	QUnit.test("Areas and surfaces stay 3-D", function (assert)
+	{
+		const chartSpace = AddApiChart("area", 1).Chart;
+		assert.strictEqual(GetSavedTypes(chartSpace), "Area", "2-D area");
+		const view = new AscFormat.CView3d();
+		chartSpace.chart.setView3D(view);
+		chartSpace.chart.plotArea.charts[0].setGapDepth(120);
+		let result = Reopen(chartSpace);
+		assert.strictEqual(GetSavedTypes(result), "Area3D", "3-D area");
+		assert.strictEqual(result.copy().chart.plotArea.charts[0].gapDepth, 120, "Depth of the gap");
+
+		ReplaceChart(chartSpace, new AscFormat.CSurfaceChart());
+		assert.strictEqual(GetSavedTypes(chartSpace), "Surface3D", "3-D surface");
+		view.setRotX(90);
+		view.setRotY(0);
+		view.setPerspective(0);
+		result = Reopen(chartSpace);
+		assert.strictEqual(GetSavedTypes(result), "Surface", "Office doesn't write rAngAx for a contour chart");
+	});
 });

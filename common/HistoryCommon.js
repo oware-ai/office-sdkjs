@@ -2425,6 +2425,8 @@
 	window['AscDFH'].historyitem_CommonChart_AddErrBars           = window['AscDFH'].historyitem_type_CommonShape | 316;
 	window['AscDFH'].historyitem_CommonSeries_AddTrendline        = window['AscDFH'].historyitem_type_CommonShape | 317;
 	window['AscDFH'].historyitem_CommonSeries_RemoveTrendline     = window['AscDFH'].historyitem_type_CommonShape | 318;
+	window['AscDFH'].historyitem_CommonChart_SetFileChart         = window['AscDFH'].historyitem_type_CommonShape | 319;
+	window['AscDFH'].historyitem_CommonSeries_SetFileSeries       = window['AscDFH'].historyitem_type_CommonShape | 320;
 
 	window['AscDFH'].historyitem_Common_AddWatermark = window['AscDFH'].historyitem_type_CommonShape | 401;
 	//------------------------------------------------------------------------------------------------------------------
@@ -2680,6 +2682,7 @@
 	window['AscDFH'].historyitem_LineChart_SetSmooth     = window['AscDFH'].historyitem_type_LineChart | 7;
 	window['AscDFH'].historyitem_LineChart_SetUpDownBars = window['AscDFH'].historyitem_type_LineChart | 8;
 	window['AscDFH'].historyitem_LineChart_SetVaryColors = window['AscDFH'].historyitem_type_LineChart | 9;
+	window['AscDFH'].historyitem_LineChart_SetGapDepth   = window['AscDFH'].historyitem_type_LineChart | 10;
 
 	window['AscDFH'].historyitem_DLbls_SetDelete          = window['AscDFH'].historyitem_type_DLbls | 1;
 	window['AscDFH'].historyitem_DLbls_SetDLbl            = window['AscDFH'].historyitem_type_DLbls | 2;
@@ -2769,6 +2772,7 @@
 	window['AscDFH'].historyitem_AreaChart_SetDropLines  = window['AscDFH'].historyitem_type_AreaChart | 3;
 	window['AscDFH'].historyitem_AreaChart_SetGrouping   = window['AscDFH'].historyitem_type_AreaChart | 4;
 	window['AscDFH'].historyitem_AreaChart_SetVaryColors = window['AscDFH'].historyitem_type_AreaChart | 5;
+	window['AscDFH'].historyitem_AreaChart_SetGapDepth   = window['AscDFH'].historyitem_type_AreaChart | 6;
 
 	window['AscDFH'].historyitem_ScatterSer_SetDLbls     = window['AscDFH'].historyitem_type_ScatterSer | 1;
 	window['AscDFH'].historyitem_ScatterSer_SetDPt       = window['AscDFH'].historyitem_type_ScatterSer | 2;

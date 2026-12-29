@@ -5432,11 +5432,11 @@ BinaryChartWriter.prototype.WriteCT_Area3DChart = function (oVal) {
             oThis.WriteCT_ChartLines(oVal.dropLines);
         });
     }
-    // if (null != oCurVal.gapDepth) {
-    // this.bs.WriteItem(c_oserct_area3dchartGAPDEPTH, function () {
-    // oThis.WriteCT_GapAmount(oCurVal);
-    // });
-    // }
+    if (null != oVal.gapDepth) {
+        this.bs.WriteItem(c_oserct_area3dchartGAPDEPTH, function () {
+            oThis.WriteCT_GapAmount(oVal.gapDepth);
+        });
+    }
     if (null != oVal.axId) {
         for (var i = 0, length = oVal.axId.length; i < length; ++i) {
             var oCurVal = oVal.axId[i];
@@ -5584,24 +5584,62 @@ BinaryChartWriter.prototype.WriteCT_AreaChart = function (oVal) {
     // });
     // }
 };
+// The chart as the type it has in the file: what the editor shows, with the settings that only the type in the file has
+function getChartOfFile(chart) {
+    if (!chart.fileChart)
+        return chart;
+
+    const result = Object.create(chart.fileChart);
+    result.varyColors = chart.varyColors;
+    result.dLbls = chart.dLbls;
+    result.axId = chart.axId;
+    result.series = chart.series;
+    if (!(chart.fileChart instanceof AscFormat.CBubbleChart))
+        return result;
+
+    result.series = chart.series.map(function (ser) {
+        const bubbles = Object.create(ser);
+        const file = ser.fileSeries;
+        const spPr = ser.spPr;
+        const isChanged = spPr && (spPr.Fill || (spPr.ln && spPr.ln.Fill && !(spPr.ln.Fill.fill instanceof AscFormat.CNoFill)));
+        // The editor shows bubbles as markers on a line that isn't visible
+        if (ser.marker && ser.marker.spPr)
+            bubbles.spPr = ser.marker.spPr;
+        else if (!isChanged)
+            bubbles.spPr = file ? file.spPr : null;
+        if (file) {
+            bubbles.bubbleSize = file.bubbleSize;
+            bubbles.bubble3D = file.bubble3D;
+            bubbles.invertIfNegative = file.invertIfNegative;
+        }
+        return bubbles;
+    });
+    return result;
+}
+BinaryChartWriter.prototype.WriteAreaChart = function (chart, is3D) {
+    const t = this;
+    this.bs.WriteItem(is3D ? c_oserct_plotareaAREA3DCHART : c_oserct_plotareaAREACHART, function () {
+        is3D ? t.WriteCT_Area3DChart(chart) : t.WriteCT_AreaChart(chart);
+    });
+};
+BinaryChartWriter.prototype.WriteSurfaceChart = function (chart) {
+    const t = this;
+    const types = Asc.c_oAscChartTypeSettings;
+    const isContour = [types.contourNormal, types.contourWireframe].includes(chart.getChartType());
+    this.bs.WriteItem(isContour ? c_oserct_plotareaSURFACECHART : c_oserct_plotareaSURFACE3DCHART, function () {
+        isContour ? t.WriteCT_SurfaceChart(chart) : t.WriteCT_Surface3DChart(chart);
+    });
+};
 BinaryChartWriter.prototype.WriteCT_PlotArea = function (oVal, oChart, oCopyPaste) {
     var oThis = this;
     this.bs.WriteItem(c_oserct_plotareaLAYOUT, function () {
         oThis.WriteCT_Layout(oVal);
     });
     for (var i = 0, length = oVal.charts.length; i < length; ++i) {
-        var chart = oVal.charts[i];
+        var chart = getChartOfFile(oVal.charts[i]);
         if (chart instanceof AscFormat.CAreaChart) {
-            this.bs.WriteItem(c_oserct_plotareaAREACHART, function () {
-                oThis.WriteCT_AreaChart(chart);
-            });
+            this.WriteAreaChart(chart, oChart.view3D);
         }
-        // else if(chart instanceof CArea3DChart)
-        // {
-        // this.bs.WriteItem(c_oserct_plotareaAREA3DCHART, function () {
-        // oThis.WriteCT_Area3DChart(chart);
-        // });
-        // }
         else if (chart instanceof AscFormat.CBarChart) {
             if(chart.b3D){
                 this.bs.WriteItem(c_oserct_plotareaBAR3DCHART, function () {
@@ -5681,16 +5719,8 @@ BinaryChartWriter.prototype.WriteCT_PlotArea = function (oVal, oChart, oCopyPast
             });
         }
         else if (chart instanceof AscFormat.CSurfaceChart) {
-            this.bs.WriteItem(c_oserct_plotareaSURFACECHART, function () {
-                oThis.WriteCT_SurfaceChart(chart);
-            });
+            this.WriteSurfaceChart(chart);
         }
-        // else if(chart instanceof CSurface3DChart)
-        // {
-        // this.bs.WriteItem(c_oserct_plotareaSURFACE3DCHART, function () {
-        // oThis.WriteCT_Surface3DChart(chart);
-        // });
-        // }
     }
     for (var i = 0, length = oVal.axId.length; i < length; ++i) {
         var axis = oVal.axId[i];
@@ -12582,7 +12612,8 @@ BinaryChartReader.prototype.ReadCT_Line3DChart = function (type, length, val, aC
         res = this.bcr.Read1(length, function (t, l) {
             return oThis.ReadCT_GapAmount(t, l, oNewVal);
         });
-        //val.m_gapDepth = oNewVal;
+        if (null != oNewVal.m_val)
+            val.setGapDepth(oNewVal.m_val);
     }
     else if (c_oserct_line3dchartAXID === type) {
         var oNewVal = { m_val: null };
@@ -12770,7 +12801,8 @@ BinaryChartReader.prototype.ReadCT_Area3DChart = function (type, length, val, aC
         res = this.bcr.Read1(length, function (t, l) {
             return oThis.ReadCT_GapAmount(t, l, oNewVal);
         });
-        //val.m_gapDepth = oNewVal;
+        if (null != oNewVal.m_val)
+            val.setGapDepth(oNewVal.m_val);
     }
     else if (c_oserct_area3dchartAXID === type) {
         var oNewVal = { m_val: null };
