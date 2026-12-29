@@ -6850,6 +6850,11 @@ function parserFormula( formula, parent, _ws ) {
 		this.outStack = [];
 		this.unreadText = [];
 		let start = 0;
+		const addElement = function (elem, index, end) {
+			t.outStack.push(elem);
+			t.unreadText.push(t.Formula.substring(start, index));
+			start = end;
+		};
 		AscCommonExcel.executeInR1C1Mode(false, function () {
 			forEachReferenceInText(t.Formula, function (sheet, ref, index, end) {
 				const ws = null === sheet ? t.ws : t.wb.getWorksheetByName(sheet);
@@ -6865,19 +6870,41 @@ function parserFormula( formula, parent, _ws ) {
 					elem = isCell ? new cRef3D(ref, ws) : new cArea3D(ref, ws, ws);
 					t.is3D = true;
 				}
-				t.outStack.push(elem);
-				t.unreadText.push(t.Formula.substring(start, index));
-				start = end;
+				addElement(elem, index, end);
+			}, function (sheet, name, index, end) {
+				const table = null === sheet && "[" === t.Formula[end] && t._getUnreadTable(index);
+				const ws = null === sheet ? t.ws : t.wb.getWorksheetByName(sheet);
+				if (table) {
+					addElement(table, index, index + table.value.length);
+				} else if (null === sheet) {
+					addElement(new cName(name, ws), index, end);
+				} else if (ws) {
+					addElement(new cName3D(name, ws), index, end);
+					t.is3D = true;
+				}
 			});
 		});
 		this.unreadText.push(this.Formula.substring(start));
 	};
+	// The part of a table at this place of the text, if there is such a table
+	parserFormula.prototype._getUnreadTable = function (index) {
+		const match = parserHelp.isTable(this.Formula, index);
+		const table = match && cStrucTable.prototype.createFromVal(match, this.wb, this.ws);
+		return table && cElementType.table === table.type ? table : null;
+	};
+	// Names stay as they are written until somebody renames them
+	function unreadElementToString(elem) {
+		if (cElementType.name === elem.type) {
+			return elem.value;
+		}
+		return cElementType.name3D === elem.type ? parserHelp.getEscapeSheetName(elem.ws.getName()) + "!" + elem.value : elem.toString();
+	}
 	parserFormula.prototype._assembleUnread = function () {
 		const t = this;
 		let res = this.unreadText[0];
 		AscCommonExcel.executeInR1C1Mode(false, function () {
 			t.outStack.forEach(function (elem, index) {
-				res += elem.toString() + t.unreadText[index + 1];
+				res += unreadElementToString(elem) + t.unreadText[index + 1];
 			});
 		});
 		return res;
@@ -12909,20 +12936,23 @@ function parserFormula( formula, parent, _ws ) {
 	}
 
 	/**
-	 * Finds the references to cells of this workbook in the text of a formula that the parser can't read.
-	 * Text in quotes and brackets, names and references to other workbooks are left out.
+	 * Finds the references to cells of this workbook and the names in the text of a formula that the parser can't read.
+	 * Text in quotes and brackets, functions, errors and references to other workbooks are left out.
 	 * @param {string} text
 	 * @param {function(?string, string, number, number)} callback - sheet name or null, reference, its start and end
+	 * @param {function(?string, string, number, number)} onName - the same for a name. What follows can be a part of a table
 	 */
-	function forEachReferenceInText(text, callback) {
+	function forEachReferenceInText(text, callback, onName) {
 		const cell = "\\$?[A-Z]{1,3}\\$?\\d{1,7}";
 		const ref = "(" + cell + "(?::" + cell + ")?|\\$?[A-Z]{1,3}:\\$?[A-Z]{1,3}|\\$?\\d{1,7}:\\$?\\d{1,7})(?![\\w.(!\\\\\\u0080-\\uFFFF])";
 		const tokens = new RegExp([
 			"\"(?:[^\"]|\"\")*\"",
-			"\\[[^\\[\\]]*\\][\\w.:\\u0080-\\uFFFF]*![$\\w:]*",
+			"#(?:N/A|[A-Z0-9/_]+[!?])",
+			"\\[[^\\[\\]]*\\][\\w.:\\u0080-\\uFFFF]*![$\\w.:\\\\\\u0080-\\uFFFF]*",
 			"\\[(?:'.|[^\\[\\]']|\\[(?:'.|[^\\[\\]'])*\\])*\\]",
 			"(?:'((?:[^']|'')+)'!|([A-Z_\\u0080-\\uFFFF][\\w.:\\u0080-\\uFFFF]*)!)?" + ref,
-			"'(?:[^']|'')*'![$\\w:]*",
+			"(?:'((?:[^'\\[]|'')+)'!|([A-Z_\\u0080-\\uFFFF][\\w.\\u0080-\\uFFFF]*)!)?([A-Z_\\\\\\u0080-\\uFFFF][\\w.\\\\?\\u0080-\\uFFFF]*)(?![\\w.!\\\\?\\u0080-\\uFFFF]|\\s*\\()",
+			"'(?:[^']|'')*'![$\\w.:\\\\\\u0080-\\uFFFF]*",
 			"[\\w.\\\\?\\u0080-\\uFFFF]+(?:![$\\w:]*)?"
 		].join("|"), "gi");
 		let match;
@@ -12930,6 +12960,9 @@ function parserFormula( formula, parent, _ws ) {
 			if (match[3]) {
 				const sheet = match[1] ? match[1].replace(/''/g, "'") : match[2] || null;
 				callback(sheet, match[3], match.index, match.index + match[0].length);
+			} else if (match[6] && !/^(?:true|false)$/i.test(match[6])) {
+				const sheet = match[4] ? match[4].replace(/''/g, "'") : match[5] || null;
+				onName(sheet, match[6], match.index, match.index + match[0].length);
 			}
 		}
 	}

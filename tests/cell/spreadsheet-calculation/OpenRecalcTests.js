@@ -720,8 +720,11 @@ $(function () {
 	QUnit.module("Formulas the parser can't read");
 
 	// cells: [ref, OpenFormula properties]; returns the formulas written for them
-	function openAndWriteFormulas(cells) {
+	function openAndWriteFormulas(cells, prepare) {
 		const wb = openWorkbook(AscCommon.getEmpty());
+		if (prepare) {
+			prepare(wb);
+		}
 		const ws = wb.getWorksheet(0);
 		const manager = new AscCommonExcel.InitOpenManager(null, wb);
 		const tmp = {ws: ws, cell: new AscCommonExcel.Cell(ws), formula: new AscCommonExcel.OpenFormula(),
@@ -818,6 +821,39 @@ $(function () {
 		wb.dependencyFormulas.calcTree();
 		assert.deepEqual(file.getFormulas(), before, "Undo");
 		assert.deepEqual(getStoredValues(ws, ["A1", "A2", "A3"]), [5, 5, 5], "Values after undo");
+	});
+
+	QUnit.test("Names in formulas that can't be read", function (assert) {
+		const texts = [
+			"rates#+RATES+Rates(1)+Rates (1)+\"Rates\"+Table[Rates]+[1]!Rates+[1]Data!Rates+'[1]My data'!Rates+Rates.x+\u00d8re_a.b+1E5",
+			"@'My data'!Local+Local+#N/A+N+#NAME?+TRUE"
+		];
+		const file = openAndWriteFormulas([["A1", {v: texts[0]}], ["A2", {v: texts[1]}]], function (wb) {
+			wb.createWorksheet(1, "My data");
+			["Rates", "N", "\u00d8re_a.b"].forEach(function (name) {
+				wb.editDefinesNames(null, new Asc.asc_CDefName(name, wb.getWorksheet(0).getName() + "!$H$1", null));
+			});
+			wb.editDefinesNames(null, new Asc.asc_CDefName("Local", "'My data'!$H$1", 1));
+		});
+		const wb = file.wb, ws = file.ws, other = wb.getWorksheet(1);
+		assert.deepEqual(file.getFormulas(), texts, "As in the file");
+		const rename = function (from, to, sheet) {
+			const range = sheet ? "'My data'!$H$1" : ws.getName() + "!$H$1";
+			const id = sheet ? sheet.getIndex() : null;
+			AscCommon.History.Create_NewPoint();
+			wb.editDefinesNames(new Asc.asc_CDefName(from, range, id), new Asc.asc_CDefName(to, range, id));
+		};
+		assert.strictEqual(wb.checkDefName("Tax.Rate", null).asc_getStatus(), true, "A dot is allowed in a name");
+		rename("Rates", "Prices");
+		rename("N", "M");
+		rename("\u00d8re_a.b", "Cent");
+		rename("Local", "There", other);
+		assert.deepEqual(file.getFormulas(), [
+			"Prices#+Prices+Rates(1)+Rates (1)+\"Rates\"+Table[Rates]+[1]!Rates+[1]Data!Rates+'[1]My data'!Rates+Rates.x+Cent+1E5",
+			"@'My data'!There+Local+#N/A+M+#NAME?+TRUE"
+		], "New names");
+		other.setName("Data");
+		assert.strictEqual(file.getFormulas()[1], "@Data!There+Local+#N/A+M+#NAME?+TRUE", "New name of the sheet");
 	});
 
 	QUnit.test("Moving references in text", function (assert) {
