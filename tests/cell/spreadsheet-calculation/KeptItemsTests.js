@@ -152,6 +152,8 @@ $(function () {
 		ws.legacyDrawingHF = new AscCommonExcel.CLegacyDrawingHF(ws);
 		const pictures = ["LH", "CH", "RF"].map(function (id) { return {id : id, graphicObject : {Id : id}}; });
 		pictures.forEach(function (picture) { ws.legacyDrawingHF.addPicture(picture); });
+		ws.sortState = new AscCommonExcel.SortState();
+		ws.sortState.Ref = AscCommonExcel.g_oRangeCache.getAscRange("A2:B9").clone();
 
 		const wb = ws.workbook;
 		wb.copyWorksheet(0, 1, undefined, undefined, true);
@@ -165,7 +167,9 @@ $(function () {
 		assert.strictEqual(names(copy), "RF,LH", "Only the removed picture goes");
 		assert.strictEqual(names(ws), "RF,CH,LH", "The other sheet has them all");
 
+		assert.strictEqual(copy.sortState.Ref.getName(), "A2:B9", "How the cells were sorted");
 		copy.insertRowsBefore(0, 1);
+		assert.strictEqual(ws.sortState.Ref.getName(), "A2:B9", "The sort range of the other sheet stays");
 		assert.notDeepEqual(xml(copy), xml(ws).slice(0, 2), "Changes in one sheet don't change the other");
 	});
 

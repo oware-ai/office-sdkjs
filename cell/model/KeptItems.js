@@ -331,6 +331,7 @@
 				return !/^<webPublishItems[\s>]/.test(xml) && (isSameWorkbook || !/^<customSheetViews[\s>]/.test(xml));
 			}));
 		}
+		to.sortState = from.sortState ? from.sortState.clone() : null;
 		// The pictures are files of the workbook
 		if (!isSameWorkbook)
 			return;
