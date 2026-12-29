@@ -19,6 +19,7 @@ $(function ()
 			saved.localTrack = AscTest.GetLogicDocument().GetLocalTrackRevisions();
 			editor.isDocumentEditor = true;
 			editor.sync_OnTrackRevisionsChange = function() {};
+			editor.sync_SearchEndCallback = editor.sync_SearchEndCallback || function() {};
 			editor.DocInfo = null;
 			AscTest.DrawingDocument.Set_RulerState_Columns = function() {};
 			AscTest.ClearDocument();
@@ -216,5 +217,57 @@ $(function ()
 		assert.deepEqual(getRevisions(), []);
 		Api.GetDocument().SetAssistantTrackRevisions(false);
 		assert.strictEqual(after.Delete(), true, "A paragraph without a field");
+	});
+
+	QUnit.test("Search over the ends of paragraphs", function (assert)
+	{
+		const document = Api.GetDocument();
+		addParagraph("The first ends here.");
+		addParagraph("Middle");
+		addParagraph("Then the last one");
+		assert.strictEqual(document.Search("here.^pMiddle", true).length, 1, "Two paragraphs");
+		assert.strictEqual(document.Search("HERE.\nmiddle\rthen", false).length, 1, "Three paragraphs, line breaks");
+		assert.strictEqual(document.Search("HERE.^pMiddle", true).length, 0, "Other case");
+		assert.strictEqual(document.Search("first^pMiddle", true).length, 0, "Not at the end");
+		assert.strictEqual(document.Search("here.^pMiddle^p^pThen", true).length, 0, "No empty paragraph there");
+
+		const range = document.Search("here.^pMiddle^pThen", true)[0];
+		assert.strictEqual(range.GetText({"ParaSeparator" : "|"}), "here.|Middle|Then", "The range holds the text");
+	});
+
+	QUnit.test("Type over a range", function (assert)
+	{
+		const document  = Api.GetDocument();
+		const paragraph = addParagraph("A plain ");
+		paragraph.AddText("bold").SetBold(true);
+		paragraph.AddText(" text");
+		const getTexts = function()
+		{
+			return AscTest.GetLogicDocument().Content.slice(-3).map(function (item)
+			{
+				return Api.private_CreateApiParagraph(item).GetText().trim();
+			});
+		};
+
+		assert.strictEqual(document.Search("bold", true)[0].SetText("strong"), true);
+		assert.strictEqual(paragraph.GetText().trim(), "A plain strong text");
+		assert.strictEqual(document.Search("strong", true)[0].GetTextPr().GetBold(), true, "Keeps the formatting");
+
+		document.Search("strong", true)[0].SetText("one\nmiddle\r\ntwo");
+		assert.deepEqual(getTexts(), ["A plain one", "middle", "two text"], "Line breaks begin paragraphs");
+
+		document.Search("one^pmiddle^ptwo", true)[0].SetText("1");
+		assert.strictEqual(getTexts().pop(), "A plain 1 text", "Paragraphs are joined again");
+	});
+
+	QUnit.test("Type over a range with tracked changes", function (assert)
+	{
+		const document  = Api.GetDocument();
+		const paragraph = addParagraph("Within 5 days");
+		track("Anna");
+		document.Search("5", true)[0].SetText("8");
+		assert.deepEqual(getRevisions().map(describe).sort(), [["TextAdd", "8", "Anna"], ["TextRem", "5", "Anna"]]);
+		document.RejectAllRevisionChanges();
+		assert.strictEqual(paragraph.GetText().trim(), "Within 5 days", "Rejected");
 	});
 });

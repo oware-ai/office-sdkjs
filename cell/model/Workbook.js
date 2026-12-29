@@ -9470,6 +9470,21 @@
 
 		this.getRange3(start,0,stop, 0)._foreachRow(fProcessRow);
 	};
+	/**
+	 * The deepest level of the groups of rows and columns, which tells other programs how much room their buttons need
+	 * @returns {{row: number, col: number}}
+	 */
+	Worksheet.prototype.getMaxOutlineLevels = function () {
+		let oAllRow = this.oSheetFormatPr.oAllRow;
+		let res = {row: oAllRow ? oAllRow.getOutlineLevel() : 0, col: this.oSheetFormatPr.nOutlineLevelCol};
+		this.getRange3(0, 0, AscCommon.gc_nMaxRow0, 0)._foreachRowNoEmpty(function (row) {
+			res.row = Math.max(res.row, row.getOutlineLevel());
+		});
+		this.aCols.concat(this.oAllCol || []).forEach(function (col) {
+			res.col = Math.max(res.col, col.getOutlineLevel());
+		});
+		return res;
+	};
 	Worksheet.prototype.getRowCustomHeight = function (index) {
 		var isCustomHeight = false;
 		this._getRowNoEmptyWithAll(index, function (row) {

@@ -2747,6 +2747,39 @@
 	};
 	
 	/**
+	 * Replaces the contents of the range as if the text was typed over it, so it gets the formatting of the text it replaces.
+	 * A line break in the text ("\r", "\n" or "\r\n") begins a new paragraph.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CDE"]
+	 * @param {string} text - The new text.
+	 * @returns {boolean}
+	 */
+	ApiRange.prototype.SetText = function(text)
+	{
+		private_RefreshRangesPosition();
+
+		let logicDocument = private_GetLogicDocument();
+		let state         = logicDocument.SaveDocumentState();
+
+		this.Select(true);
+		private_TrackRangesPositions();
+
+		let parts = GetStringParameter(text, "").split(/\r\n|\r|\n/);
+		if (!parts[0] && !logicDocument.IsSelectionEmpty())
+			logicDocument.Remove(1, true, false, true, false);
+		parts.forEach(function(part, index)
+		{
+			if (index > 0)
+				logicDocument.AddNewParagraph(false, true);
+			if (part)
+				logicDocument.AddTextWithPr(part);
+		});
+
+		logicDocument.LoadDocumentState(state);
+		logicDocument.UpdateSelection();
+		return true;
+	};
+	/**
 	 * Deletes all the contents from the current range.
 	 * @memberof ApiRange
 	 * @typeofeditors ["CDE"]
@@ -8407,6 +8440,7 @@
 	};
 	/**
 	 * Searches for a scope of a document object. The search results are a collection of ApiRange objects.
+	 * "^p" in the text, or a line break, stands for the end of a paragraph, also between other text.
 	 * @memberof ApiDocument
 	 * @typeofeditors ["CDE"]
 	 * @param {string} sText - Search string.
@@ -8418,6 +8452,10 @@
 	{
 		if (isMatchCase === undefined)
 			isMatchCase	= false;
+
+		let parts = private_SplitSearchText(sText);
+		if (parts.length > 1 && parts.join(""))
+			return private_SearchOverParagraphs(this.Document, parts, isMatchCase);
 
 		let oProps = new AscCommon.CSearchSettings();
 		oProps.SetText(sText);
@@ -30119,6 +30157,7 @@
 	ApiRange.prototype["SetStyle"]                   = ApiRange.prototype.SetStyle;
 	ApiRange.prototype["SetTextPr"]                  = ApiRange.prototype.SetTextPr;
 	ApiRange.prototype["GetTextPr"]                  = ApiRange.prototype.GetTextPr;
+	ApiRange.prototype["SetText"]                    = ApiRange.prototype.SetText;
 	ApiRange.prototype["Delete"]                     = ApiRange.prototype.Delete;
 	ApiRange.prototype["GetAllFields"]               = ApiRange.prototype.GetAllFields;
 	ApiRange.prototype["ToJSON"]                     = ApiRange.prototype.ToJSON;
@@ -31727,6 +31766,122 @@
 		return EMU / 36000.0;
 	}
 	
+	/**
+	 * Splits the text to search at the ends of paragraphs; "^^" is a plain "^"
+	 */
+	function private_SplitSearchText(text)
+	{
+		let parts = [""];
+		(text || "").replace(/\^\^|\^p|\r\n|\r|\n|[^]/g, function(token)
+		{
+			if ("^p" === token || "\r\n" === token || "\r" === token || "\n" === token)
+				parts.push("");
+			else
+				parts[parts.length - 1] += "^^" === token ? "^" : token;
+		});
+		return parts;
+	}
+
+	/**
+	 * The characters of a paragraph with their places. Text that was deleted with track changes is left out.
+	 */
+	function private_GetParagraphChars(paragraph)
+	{
+		let chars = [];
+		paragraph.CheckRunContent(function(run)
+		{
+			if (reviewtype_Remove === run.GetReviewType())
+				return;
+
+			run.Content.forEach(function(item, index)
+			{
+				let char = null;
+				if (item.IsText())
+					char = String.fromCodePoint(item.GetCodePoint());
+				else if (item.IsSpace())
+					char = " ";
+				else if (item.IsTab())
+					char = "\t";
+
+				if (null !== char)
+					chars.push({char : char, run : run, pos : index});
+			});
+		});
+		return chars;
+	}
+
+	function private_GetPosInRun(run, pos)
+	{
+		let docPos = run.GetDocumentPositionFromObject();
+		docPos.push({Class : run, Position : pos});
+		return docPos;
+	}
+
+	/**
+	 * Finds a text whose parts lie in paragraphs that follow each other
+	 * @returns {ApiRange[]}
+	 */
+	function private_SearchOverParagraphs(logicDocument, parts, isMatchCase)
+	{
+		function normalize(text)
+		{
+			return isMatchCase ? text : text.toLowerCase();
+		}
+		function getText(chars)
+		{
+			return normalize(chars.map(function(char) {return char.char;}).join(""));
+		}
+
+		parts = parts.map(normalize);
+		let last  = parts.length - 1;
+		let texts = {};
+		function check(paragraph, index)
+		{
+			let chars = texts[paragraph.GetId()] || (texts[paragraph.GetId()] = private_GetParagraphChars(paragraph));
+			let text  = getText(chars);
+			let match = 0 === index ? text.endsWith(parts[0]) : last === index ? text.startsWith(parts[last]) : text === parts[index];
+			return match ? chars : null;
+		}
+
+		let ranges = [];
+		logicDocument.GetAllParagraphs().forEach(function(paragraph)
+		{
+			let first = check(paragraph, 0);
+			let next  = paragraph;
+			let chars = first;
+			for (let index = 1; chars && index <= last; ++index)
+			{
+				next  = next.Get_DocumentNext();
+				chars = next && next.IsParagraph() ? check(next, index) : null;
+			}
+			if (!chars)
+				return;
+
+			let startChar = first[first.length - parts[0].length];
+			let endChar   = chars[parts[last].length - 1];
+			let start = startChar ? private_GetPosInRun(startChar.run, startChar.pos) : private_GetParagraphEdge(paragraph, false);
+			let end   = endChar ? private_GetPosInRun(endChar.run, endChar.pos + 1) : private_GetParagraphEdge(next, true);
+			ranges.push(new ApiRange(logicDocument, start, end));
+		});
+		return ranges;
+	}
+
+	/**
+	 * The place at the beginning of a paragraph or before its end
+	 */
+	function private_GetParagraphEdge(paragraph, isStart)
+	{
+		let runs = [];
+		paragraph.CheckRunContent(function(run) {runs.push(run);});
+		if (isStart)
+			return private_GetPosInRun(runs[0], 0);
+
+		let run = runs[runs.length - 1];
+		if (run.IsParaEndRun() && runs.length > 1)
+			run = runs[runs.length - 2];
+		return private_GetPosInRun(run, run.IsParaEndRun() ? 0 : run.Content.length);
+	}
+
 	function private_MM2EMU(mm)
 	{
 		return mm * 36000.0;

@@ -1163,4 +1163,16 @@ $(function () {
 		assert.deepEqual([map.ID, map.Name, map.RootElement, map.SchemaID, map.AutoFit, map.Append], [1, "order_Map", "order", "Schema1", true, false], "Map");
 		assert.deepEqual([binding.FileBinding, binding.ConnectionID, binding.DataBindingLoadMode, binding.DataBindingName], [true, 3, 1, "Binding1"], "Data binding");
 	});
+
+	QUnit.test("The sheet format holds the deepest level of the groups", function (assert) {
+		const wb = reopen(function (wb, ws) {
+			ws.setGroupRow(false, 1, 5);
+			ws.setGroupRow(false, 2, 3);
+			ws.setGroupCol(false, 1, 2);
+		});
+		const ws = wb.getWorksheet(0);
+		assert.strictEqual(ws.getAllRow().getOutlineLevel(), 2, "Rows");
+		assert.strictEqual(ws.oSheetFormatPr.nOutlineLevelCol, 1, "Columns");
+		assert.deepEqual(ws.getMaxOutlineLevels(), {row: 2, col: 1}, "Same after opening");
+	});
 });

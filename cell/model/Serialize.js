@@ -6338,11 +6338,9 @@
                 this.memory.WriteByte(c_oSerPropLenType.Double);
                 this.memory.WriteDouble2(ws.oSheetFormatPr.dDefaultColWidth);
             }
-			if (ws.oSheetFormatPr.nOutlineLevelCol > 0) {
-				this.memory.WriteByte(c_oSerSheetFormatPrTypes.OutlineLevelCol);
-				this.memory.WriteByte(c_oSerPropLenType.Long);
-				this.memory.WriteLong(ws.oSheetFormatPr.nOutlineLevelCol);
-			}
+			const outlineLevels = ws.getMaxOutlineLevels();
+			this.WriteSheetFormatOutlineLevel(c_oSerSheetFormatPrTypes.OutlineLevelCol, outlineLevels.col);
+			this.WriteSheetFormatOutlineLevel(c_oSerSheetFormatPrTypes.OutlineLevelRow, outlineLevels.row);
             if(null !== ws.oSheetFormatPr.oAllRow) {
                 var oAllRow = ws.oSheetFormatPr.oAllRow;
                 const defaultRowHeight = ws.oSheetFormatPr.getRowHeightForFile();
@@ -6364,11 +6362,14 @@
                     this.memory.WriteByte(c_oSerPropLenType.Byte);
                     this.memory.WriteBool(true);
                 }
-                if (oAllRow.getOutlineLevel() > 0) {
-                    this.memory.WriteByte(c_oSerSheetFormatPrTypes.OutlineLevelRow);
-                    this.memory.WriteByte(c_oSerPropLenType.Long);
-                    this.memory.WriteLong(oAllRow.getOutlineLevel());
-                }
+            }
+        };
+        this.WriteSheetFormatOutlineLevel = function(type, level)
+        {
+            if (level > 0) {
+                this.memory.WriteByte(type);
+                this.memory.WriteByte(c_oSerPropLenType.Long);
+                this.memory.WriteLong(level);
             }
         };
         this.WritePageMargins = function(oMargins)
