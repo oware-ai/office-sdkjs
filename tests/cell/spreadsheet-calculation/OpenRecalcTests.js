@@ -563,27 +563,19 @@ $(function () {
 		assert.deepEqual(getValues(ws, ["A1", "A2", "A3", "A4"]), ["x", "y", "z", "0"], "All members are calculated");
 	});
 
-	QUnit.test("fullCalcOnLoad recalculates every formula", function (assert) {
+	QUnit.test("fullCalcOnLoad keeps recalculating array members without values", function (assert) {
 		const wb = reopen(function (wb, ws) {
 			fillSheet(ws);
-			ws.getRange2("D1").setValue("=NOSUCHFUNCTION(1)");
-			const ws2 = wb.createWorksheet(1, "Second");
-			ws2.getRange2("A1").setValue("=Sheet1!C3&\"?\"");
-			setCachedValue(ws, "A2", "cached");
 			setCachedValue(ws, "A4", null);
 			setCachedValue(ws, "C3", "cached");
-			setCachedValue(ws, "D1", "cached");
-			setCachedValue(ws2, "A1", "cached");
 			wb.calcPr.fullCalcOnLoad = true;
 		});
 		const ws = wb.getWorksheet(0);
 
 		assert.strictEqual(wb.calcPr.fullCalcOnLoad, true, "Flag is read");
+		assert.deepEqual(getCellsToRecalc(wb), ["A4"], "Member without a value is marked, as before");
 		wb.dependencyFormulas.calcTree();
-		assert.deepEqual(getStoredValues(ws, ["A1", "A2", "A3", "A4"]), ["x", "y", "z", 0], "Array is calculated");
-		assert.deepEqual(getStoredValues(ws, ["C1", "C2", "C3"]), [0, "y", "x!"], "Formulas are calculated");
-		assert.deepEqual(getStoredValues(wb.getWorksheet(1), ["A1"]), ["x!?"], "Other sheets are calculated");
-		assert.deepEqual(getStoredValues(ws, ["D1"]), ["cached"], "A formula that can't be calculated keeps its value");
+		assert.deepEqual(getValues(ws, ["A4", "C3"]), ["0", "cached"], "Member is calculated, other cached values are kept");
 		assert.strictEqual(saveAndOpen(wb).calcPr.fullCalcOnLoad, true, "Flag is kept on save");
 	});
 

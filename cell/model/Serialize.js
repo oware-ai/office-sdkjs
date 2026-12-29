@@ -15669,32 +15669,20 @@
             if (curFormula.parsed && curFormula.parsed.cm != null) {
                 tmp.ws.dynamicArrayManager && tmp.ws.dynamicArrayManager.addDynamicFormula(curFormula.parsed.cm);
             }
-            if (curFormula.parsed.ca || cell.isNullTextString() || this.isFullCalcFormula(tmp.ws.workbook, curFormula.parsed)) {
+            if (curFormula.parsed.ca || cell.isNullTextString()) {
                 tmp.ws.workbook.dependencyFormulas.addToChangedCell(cell);
             }
         }
     };
-	/**
-	 * With fullCalcOnLoad the values in the file can't be trusted, so every formula is calculated on open.
-	 * Formulas that the editor can't calculate keep the value from the file.
-	 */
-	InitOpenManager.prototype.isFullCalcFormula = function(wb, parsed) {
-		if (!wb.calcPr.fullCalcOnLoad || (this.copyPasteObj && this.copyPasteObj.isCopyPaste)) {
-			return false;
-		}
-		return parsed.isParsed && !parsed.outStack.some(function(elem) {
-			return elem instanceof AscCommonExcel.cUnknownFunction || (elem && elem.externalLink);
-		});
-	};
 	//***array-formula***
 	// adding the head formula to all cells of the array
 	// TODO perhaps this should be done in worksheet after full reading
 	InitOpenManager.prototype.setArrayFormulasOpen = function(tmp) {
 		let wb = tmp.ws.workbook;
 		let sheetId = tmp.ws.getId();
-		// fullCalcOnLoad is read from Editor.bin; with it, all cells of the array are recalculated
+		// fullCalcOnLoad is read from Editor.bin; with it, cells without values are recalculated like on main (cells
+		// with values are not, as before)
 		let isFullCalcOnLoad = !!wb.calcPr.fullCalcOnLoad;
-		const t = this;
 		for (let i = 0; i < tmp.formulaArray.length; i++) {
 			let parsed = tmp.formulaArray[i];
 			// setFormulaOpen adds only formulas with an array ref
@@ -15713,9 +15701,6 @@
 				// once a member has a value, cells without values are not used any more
 				if (isVolatile || (hasMemberValue && !isRecalcCellsWithoutValue)) {
 					return;
-				}
-				if (isFullCalcOnLoad && t.isFullCalcFormula(wb, parsed)) {
-					wb.dependencyFormulas.addToChangedCell2(sheetId, row, col);
 				}
 				if (cell.isNullTextString()) {
 					if (isHead) {
