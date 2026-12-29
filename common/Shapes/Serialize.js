@@ -5805,8 +5805,8 @@ function BinaryPPTYLoader()
     this.KeepRecord = function(owner, type)
     {
         var length = this.stream.GetULong();
-        owner.keptRecords = owner.keptRecords || [];
-        owner.keptRecords.push({type: type, data: this.stream.GetBufferUint8(length)});
+        const record = {type: type, data: this.stream.GetBufferUint8(length)};
+        AscFormat.setKeptRecords(owner, (owner.keptRecords || []).concat(record), owner.keptImage);
     };
 
     this.ReadSpPr = function(spPr)
@@ -7308,7 +7308,7 @@ function BinaryPPTYLoader()
             return;
         }
         this.KeepRecord(pic, type);
-        pic.keptImage = pic.getImageUrl();
+        AscFormat.setKeptRecords(pic, pic.keptRecords, pic.getImageUrl());
     };
     this.ReadPic = function(type)
     {

@@ -309,6 +309,7 @@ AscFormat.InitClass(Slide, AscFormat.CBaseFormatObject, AscDFH.historyitem_type_
             copy.setShowMasterSp(this.showMasterSp);
         }
 
+        AscFormat.setKeptRecords(copy, this.cSld.keptRecords);
         copy.applyTransition(this.transition.createDuplicate());
         copy.setSlideSize(this.Width, this.Height);
 

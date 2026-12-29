@@ -8269,9 +8269,9 @@
 				duplicate.setHlinkHover(this.hlinkHover.createDuplicate());
 			}
 			// Without the creationId: it is for one shape only
-			duplicate.keptRecords = this.keptRecords && this.keptRecords.filter(function(record) {
+			AscFormat.setKeptRecords(duplicate, this.keptRecords && this.keptRecords.filter(function(record) {
 				return AscCommon.c_nKeptPartRecord === record.type;
-			});
+			}));
 			return duplicate;
 		};
 		CNvPr.prototype.setId = function (id) {
@@ -8415,7 +8415,7 @@
 			if (this.unimedia != null) {
 				duplicate.setUniMedia(this.unimedia.createDuplicate());
 			}
-			duplicate.keptRecords = this.keptRecords;
+			AscFormat.setKeptRecords(duplicate, this.keptRecords);
 			return duplicate;
 		};
 
@@ -9473,7 +9473,7 @@
 			if (this.effectProps) {
 				duplicate.setEffectPr(this.effectProps.createDuplicate());
 			}
-			duplicate.keptRecords = this.keptRecords;
+			AscFormat.setKeptRecords(duplicate, this.keptRecords);
 			return duplicate;
 		};
 		CSpPr.prototype.createDuplicateForSmartArt = function () {

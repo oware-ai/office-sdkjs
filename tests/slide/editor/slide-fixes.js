@@ -1136,6 +1136,100 @@ $(function ()
 		assert.deepEqual([result.keptRecords[0].type, Array.from(result.keptRecords[0].data)], [2, [0, 1, 0, 0, 0, 7]]);
 	});
 
+	QUnit.test("A copy has the controls and kept parts of the original, also on the server", function (assert)
+	{
+		const slide = AddSlide();
+		const shape = AddTextShape(slide, "Text");
+		const record = function (type, size) {return {type : type, data : new Uint8Array(size).fill(type)};};
+		const show = function (object) {return (object.keptRecords || []).map(function (kept) {return [kept.type, kept.data.length, kept.data[kept.data.length - 1]];});};
+		slide.cSld.keptRecords = [record(2, 3000000)]; // more than one change can hold
+		shape.spPr.keptRecords = [record(5, 3)];
+		const image = new AscFormat.CImageShape();
+		image.keptRecords = [record(200, 4)];
+		image.keptImage   = "bl\u00e5.png";
+
+		const logicDocument = AscTest.Editor.WordControl.m_oLogicDocument;
+		logicDocument.StartAction(0);
+		const copy      = slide.createDuplicate();
+		const copyImage = image.copy();
+		logicDocument.FinalizeAction();
+		const copyShape = copy.cSld.spTree[0];
+		const expected  = [[[2, 3000000, 2]], [[5, 3, 5]], [[200, 4, 200]]];
+		const getAll    = function () {return [copy.cSld, copyShape.spPr, copyImage].map(show);};
+		assert.deepEqual(getAll(), expected, "Copied");
+
+		const owners  = [copy, copyShape.spPr, copyImage];
+		const changes = AscCommon.History.Points[AscCommon.History.Index].Items.map(function (item) {return item.Data;}).filter(function (change) {
+			return -1 !== owners.indexOf(change.Class) && (change.Type & 0xFFFF) > 100;
+		});
+		assert.ok(changes.length > 9, "Large ones are split");
+		const clear = function () {
+			[copy.cSld, copyShape.spPr, copyImage].forEach(function (object) {object.keptRecords = undefined; object.keptImage = undefined;});
+		};
+
+		// As the server does it: the changes of the file on a new object
+		clear();
+		changes.forEach(function (change) {
+			const writer = new AscCommon.CMemory();
+			writer.WriteLong(change.Type);
+			change.WriteToBinary(writer);
+			const reader = new AscCommon.FT_Stream2(writer.data, writer.GetCurPosition());
+			const loaded = new AscDFH.changesFactory[reader.GetLong()](change.Class);
+			loaded.ReadFromBinary(reader);
+			loaded.Load();
+		});
+		assert.deepEqual(getAll(), expected, "From the changes");
+		assert.strictEqual(copyImage.keptImage, "bl\u00e5.png");
+
+		changes.slice().reverse().forEach(function (change) {change.Undo();});
+		assert.deepEqual(getAll(), [[], [], []], "Undo");
+		changes.forEach(function (change) {change.Redo();});
+		assert.deepEqual(getAll(), expected, "Redo");
+	});
+
+	QUnit.test("New shapes, lines and text boxes start with the defaults of the theme", function (assert)
+	{
+		const slide = AddSlide();
+		AscFormat.ExecuteNoHistory(function () {
+			const theme = AscFormat.GetDefaultTheme().createDuplicate();
+			const createDefaults = function (color, inset, level) {
+				const defaults = new AscFormat.DefaultShapeDefinition();
+				const line = new AscFormat.CLn();
+				line.setW(color * 1000);
+				defaults.spPr.setLn(line);
+				defaults.spPr.setFill(AscFormat.CreateSolidFillRGBA(color, 0, 0, 255));
+				defaults.bodyPr.lIns = inset;
+				if (level) {
+					defaults.lstStyle.levels[0] = new AscCommonWord.CParaPr();
+					defaults.lstStyle.levels[0].Jc = AscCommon.align_Right;
+				}
+				return defaults;
+			};
+			const create = function (preset) {
+				const track = new AscFormat.NewShapeTrack(preset, 10, 10, theme, slide.Layout.Master, slide.Layout, slide, 0, slide.graphicObjects);
+				track.track({}, 60, 60);
+				return track.getShape(false, AscTest.DrawingDocument, slide.graphicObjects);
+			};
+			const getRed = function (shape) {return shape.spPr.Fill && shape.spPr.Fill.fill.color ? shape.spPr.Fill.fill.color.color.RGBA.R : null;};
+
+			assert.strictEqual(create("rect").txBody, null, "Nothing to set for the text");
+			theme.spDef = createDefaults(11, 0, true);
+			theme.lnDef = createDefaults(12, 5);
+			theme.txDef = createDefaults(13, 7, true);
+
+			const shape = create("rect");
+			assert.deepEqual([getRed(shape), shape.spPr.ln.w, shape.txBody.bodyPr.lIns, shape.txBody.lstStyle.levels[0].Jc], [11, 11000, 0, AscCommon.align_Right], "Shape");
+			const line = create("line");
+			assert.deepEqual([line.spPr.ln.w, !!line.txBody], [12000, false], "Line");
+			const arrow = create("straightConnector1WithArrow");
+			assert.deepEqual([arrow.spPr.ln.w, arrow.spPr.ln.tailEnd.type], [12000, AscFormat.LineEndType.Arrow], "Arrow");
+			const box = create("textRect");
+			assert.deepEqual([getRed(box), box.spPr.ln.w, box.txBody.bodyPr.lIns, box.txBody.bodyPr.wrap, box.txBody.lstStyle.levels[0].Jc],
+				[13, 13000, 7, AscFormat.nTWTSquare, AscCommon.align_Right], "Text box");
+			assert.strictEqual(theme.lnDef.spPr.ln.tailEnd, null, "The theme stays as it was");
+		}, this, []);
+	});
+
 	QUnit.test("The creation id of a slide is saved, but not copied", function (assert)
 	{
 		const id = 4011969123; // Over the limit of signed numbers

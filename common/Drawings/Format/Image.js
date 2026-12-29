@@ -194,8 +194,7 @@
 				copy.cachedPixW = this.cachedPixW;
 			}
 			copy.setLocks(this.locks);
-			copy.keptRecords = this.keptRecords;
-			copy.keptImage = this.keptImage;
+			AscFormat.setKeptRecords(copy, this.keptRecords, this.keptImage);
 			return copy;
 		};
 

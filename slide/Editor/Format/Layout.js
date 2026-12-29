@@ -323,6 +323,7 @@ SlideLayout.prototype.getMaster = function(){
         if(this.type !== copy.type){
             copy.setType(this.type);
         }
+        AscFormat.setKeptRecords(copy, this.cSld.keptRecords);
         if(this.timing) {
             copy.setTiming(this.timing.createDuplicate(oIdMap));
         }
