@@ -1052,6 +1052,25 @@ $(function () {
 		}), ["image3.png", "image4.png", null, null, null, null, null], "The file for a cell");
 	});
 
+	QUnit.test("The error in place of a picture is no text to edit", function (assert) {
+		const wb = reopen(function (wb, ws) {
+			["A1", "A2"].forEach(function (ref) {
+				ws.getRange2(ref).setValue("#VALUE!");
+			});
+			ws._getCell(0, 0, function (cell) {
+				cell.setRichValue(1);
+			});
+		});
+		const ws = wb.getWorksheet(0);
+		assert.deepEqual(getValues(ws, ["A1", "A2"]), ["#VALUE!", "#VALUE!"], "The value");
+		assert.strictEqual(ws.getRange2("A1").getValueForEdit(), "", "The cell with a picture");
+		assert.strictEqual(AscCommonExcel.getFragmentsCharCodesLength(ws.getRange2("A1").getValueForEdit2()), 0, "Closing the editor doesn't replace the picture");
+		assert.strictEqual(ws.getRange2("A2").getValueForEdit(), "#VALUE!", "An error");
+
+		ws.getRange2("A1").setValue("#VALUE!");
+		assert.strictEqual(ws.getRange2("A1").getValueForEdit(), "#VALUE!", "The picture was replaced");
+	});
+
 	QUnit.test("The default row height of the file", function (assert) {
 		function getSavedHeight(change) {
 			const wb = reopen(function (wb) {

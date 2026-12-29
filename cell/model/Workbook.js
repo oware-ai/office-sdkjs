@@ -16572,7 +16572,7 @@
 				});
 			}
 		} else {
-			if(null != this.text || null != this.number)
+			if(this.hasValueForEdit())
 			{
 				if (CellValueType.Bool === this.type && null != this.number)
 					oValueText = (this.number == 1) ? cBoolLocal.t : cBoolLocal.f;
@@ -16720,6 +16720,16 @@
 		return this.textIndex;
 	};
 	// Value metadata (vm) of the file, null when the cell has a new value
+	/**
+	 * An error with a rich value is only for programs that don't know that value, a picture for example.
+	 * It isn't text to edit: that would replace the value, even if the text is the same
+	 * @returns {boolean}
+	 */
+	Cell.prototype.hasValueForEdit = function() {
+		if (CellValueType.Error === this.type && null !== this.getRichValue())
+			return false;
+		return null != this.text || null != this.number;
+	};
 	Cell.prototype.getRichValue = function() {
 		return null !== this.text && null !== this.textIndex ? this.ws.workbook.sharedStrings.getRichValue(this.textIndex) : null;
 	};
