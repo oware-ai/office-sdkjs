@@ -166,6 +166,7 @@ function ParaDrawing(W, H, GraphicObj, DrawingDocument, DocumentContent, Parent)
 	//--------------------------------------------------------
 	this.wrappingType = WRAPPING_TYPE_THROUGH;
 	this.useWrap      = true;
+	this.wrapText     = undefined; // sides with text (wrapText of the file), the layout always uses both sides
 
 	if (typeof CWrapPolygon !== "undefined")
 		this.wrappingPolygon = new CWrapPolygon(this);
@@ -582,6 +583,14 @@ ParaDrawing.prototype.Set_WrappingType = function(WrapType)
 {
 	History.Add(new CChangesParaDrawingWrappingType(this, this.wrappingType, WrapType));
 	this.wrappingType = WrapType;
+};
+ParaDrawing.prototype.SetWrapText = function(wrapText)
+{
+	if (this.wrapText === wrapText)
+		return;
+
+	History.Add(new CChangesParaDrawingWrapText(this, this.wrapText, wrapText));
+	this.wrapText = wrapText;
 };
 ParaDrawing.prototype.Set_Distance = function(L, T, R, B)
 {
@@ -1363,6 +1372,7 @@ ParaDrawing.prototype.Copy = function(oPr)
 	c.Set_Distance(d.L, d.T, d.R, d.B);
 	c.Set_AllowOverlap(this.AllowOverlap);
 	c.Set_WrappingType(this.wrappingType);
+	c.SetWrapText(this.wrapText);
 	if (this.wrappingPolygon)
 	{
 		c.wrappingPolygon.fromOther(this.wrappingPolygon);
@@ -3139,6 +3149,7 @@ ParaDrawing.prototype.copy = function()
 	c.Set_Distance(d.L, d.T, d.R, d.B);
 	c.Set_AllowOverlap(this.AllowOverlap);
 	c.Set_WrappingType(this.wrappingType);
+	c.SetWrapText(this.wrapText);
 	c.Set_BehindDoc(this.behindDoc);
 	c.SetForm(this.Form);
 	var EE = this.EffectExtent;
@@ -3154,6 +3165,7 @@ ParaDrawing.prototype.SetDrawingPrFromDrawing = function(oAnotherDrawing)
 	this.Set_Distance(d.L, d.T, d.R, d.B);
 	this.Set_AllowOverlap(oAnotherDrawing.AllowOverlap);
 	this.Set_WrappingType(oAnotherDrawing.wrappingType);
+	this.SetWrapText(oAnotherDrawing.wrapText);
 	this.Set_BehindDoc(oAnotherDrawing.behindDoc);
 	this.docPr.setFromOther(oAnotherDrawing.docPr);
 };

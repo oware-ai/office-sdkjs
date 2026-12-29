@@ -60,6 +60,7 @@ AscDFH.changesFactory[AscDFH.historyitem_Drawing_LayoutInCell]      = CChangesPa
 AscDFH.changesFactory[AscDFH.historyitem_Drawing_SetSizeRelH]       = CChangesParaDrawingSizeRelH;
 AscDFH.changesFactory[AscDFH.historyitem_Drawing_SetSizeRelV]       = CChangesParaDrawingSizeRelV;
 AscDFH.changesFactory[AscDFH.historyitem_Drawing_Form]              = CChangesParaDrawingForm;
+AscDFH.changesFactory[AscDFH.historyitem_Drawing_WrapText]          = CChangesParaDrawingWrapText;
 
 //----------------------------------------------------------------------------------------------------------------------
 // Map of change dependencies
@@ -84,6 +85,7 @@ AscDFH.changesRelationMap[AscDFH.historyitem_Drawing_LayoutInCell]      = [AscDF
 AscDFH.changesRelationMap[AscDFH.historyitem_Drawing_SetSizeRelH]       = [AscDFH.historyitem_Drawing_SetSizeRelH];
 AscDFH.changesRelationMap[AscDFH.historyitem_Drawing_SetSizeRelV]       = [AscDFH.historyitem_Drawing_SetSizeRelV];
 AscDFH.changesRelationMap[AscDFH.historyitem_Drawing_Form]              = [AscDFH.historyitem_Drawing_Form];
+AscDFH.changesRelationMap[AscDFH.historyitem_Drawing_WrapText]          = [AscDFH.historyitem_Drawing_WrapText];
 //----------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -963,4 +965,19 @@ CChangesParaDrawingForm.prototype.Type = AscDFH.historyitem_Drawing_Form;
 CChangesParaDrawingForm.prototype.private_SetValue = function(Value)
 {
 	this.Class.Form = Value;
+};
+/**
+ * @constructor
+ * @extends {AscDFH.CChangesBaseLongProperty}
+ */
+function CChangesParaDrawingWrapText(Class, Old, New, Color)
+{
+	AscDFH.CChangesBaseLongProperty.call(this, Class, Old, New, Color);
+}
+CChangesParaDrawingWrapText.prototype = Object.create(AscDFH.CChangesBaseLongProperty.prototype);
+CChangesParaDrawingWrapText.prototype.constructor = CChangesParaDrawingWrapText;
+CChangesParaDrawingWrapText.prototype.Type = AscDFH.historyitem_Drawing_WrapText;
+CChangesParaDrawingWrapText.prototype.private_SetValue = function(Value)
+{
+	this.Class.wrapText = Value;
 };

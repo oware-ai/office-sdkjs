@@ -2057,6 +2057,7 @@
 	window['AscDFH'].historyitem_Drawing_SetSizeRelH       = window['AscDFH'].historyitem_type_Drawing | 18;
 	window['AscDFH'].historyitem_Drawing_SetSizeRelV       = window['AscDFH'].historyitem_type_Drawing | 19;
 	window['AscDFH'].historyitem_Drawing_Form              = window['AscDFH'].historyitem_type_Drawing | 20;
+	window['AscDFH'].historyitem_Drawing_WrapText          = window['AscDFH'].historyitem_type_Drawing | 21;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the CTable class
 	//------------------------------------------------------------------------------------------------------------------

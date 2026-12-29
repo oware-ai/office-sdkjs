@@ -6551,17 +6551,18 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 					break;
 				case WRAPPING_TYPE_SQUARE:
 					this.memory.WriteByte(c_oSerImageType2.WrapSquare);
-					this.memory.WriteByte(c_oSerPropLenType.Null);
+					this.memory.WriteByte(c_oSerPropLenType.Variable);
+					this.bs.WriteItemWithLength(function(){oThis.WriteWrapText(c_oSerWrapSquare.WrapText, img.wrapText);});
 					break;
 				case WRAPPING_TYPE_THROUGH:
 					this.memory.WriteByte(c_oSerImageType2.WrapThrough);
 					this.memory.WriteByte(c_oSerPropLenType.Variable);
-					this.bs.WriteItemWithLength(function(){oThis.WriteWrapThroughTight(img.wrappingPolygon, img.getWrapContour());});
+					this.bs.WriteItemWithLength(function(){oThis.WriteWrapThroughTight(img.wrappingPolygon, img.getWrapContour(), img.wrapText);});
 					break;
 				case WRAPPING_TYPE_TIGHT:
 					this.memory.WriteByte(c_oSerImageType2.WrapTight);
 					this.memory.WriteByte(c_oSerPropLenType.Variable);
-					this.bs.WriteItemWithLength(function(){oThis.WriteWrapThroughTight(img.wrappingPolygon, img.getWrapContour());});
+					this.bs.WriteItemWithLength(function(){oThis.WriteWrapThroughTight(img.wrappingPolygon, img.getWrapContour(), img.wrapText);});
 					break;
 				case WRAPPING_TYPE_TOP_AND_BOTTOM:
 					this.memory.WriteByte(c_oSerImageType2.WrapTopAndBottom);
@@ -6760,9 +6761,19 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 			this.bs.writeMmToEmu(oSimplePos.Y);
 		}
 	}
-	this.WriteWrapThroughTight = function(wrappingPolygon, Contour)
+	this.WriteWrapText = function(type, wrapText)
+	{
+		if (undefined !== wrapText)
+		{
+			this.memory.WriteByte(type);
+			this.memory.WriteByte(c_oSerPropLenType.Byte);
+			this.memory.WriteByte(wrapText);
+		}
+	}
+	this.WriteWrapThroughTight = function(wrappingPolygon, Contour, wrapText)
 	{
 		var oThis = this;
+		this.WriteWrapText(c_oSerWrapThroughTight.WrapText, wrapText);
 		this.memory.WriteByte(c_oSerWrapThroughTight.WrapPolygon);
 		this.memory.WriteByte(c_oSerPropLenType.Variable);
 		this.bs.WriteItemWithLength(function(){oThis.WriteWrapPolygon(wrappingPolygon, Contour)});
@@ -12939,21 +12950,21 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		{
 			oParaDrawing.Set_WrappingType(WRAPPING_TYPE_SQUARE);
 			res = this.bcr.Read2(length, function(t, l){
-                    return oThis.ReadWrapSquare(t, l,  oParaDrawing.wrappingPolygon);
+                    return oThis.ReadWrapSquare(t, l,  oParaDrawing);
                 });
 		}
 		else if( c_oSerImageType2.WrapThrough === type )
 		{
 			oParaDrawing.Set_WrappingType(WRAPPING_TYPE_THROUGH);
 			res = this.bcr.Read2(length, function(t, l){
-                    return oThis.ReadWrapThroughTight(t, l,  oParaDrawing.wrappingPolygon);
+                    return oThis.ReadWrapThroughTight(t, l,  oParaDrawing.wrappingPolygon, oParaDrawing);
                 });
 		}
 		else if( c_oSerImageType2.WrapTight === type )
 		{
 			oParaDrawing.Set_WrappingType(WRAPPING_TYPE_TIGHT);
 			res = this.bcr.Read2(length, function(t, l){
-                    return oThis.ReadWrapThroughTight(t, l,  oParaDrawing.wrappingPolygon);
+                    return oThis.ReadWrapThroughTight(t, l,  oParaDrawing.wrappingPolygon, oParaDrawing);
                 });
 		}
 		else if( c_oSerImageType2.WrapTopAndBottom === type )
@@ -13140,7 +13151,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
             res = c_oSerConstants.ReadUnknown;
         return res;
 	}
-	this.ReadWrapSquare = function(type, length, wrappingPolygon)
+	this.ReadWrapSquare = function(type, length, oParaDrawing)
 	{
 		var res = c_oSerConstants.ReadOk;
         var oThis = this;
@@ -13161,7 +13172,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		else if( c_oSerWrapSquare.DistBEmu === type )
 			var DistB = g_dKoef_emu_to_mm * this.stream.GetULongLE();
 		else if( c_oSerWrapSquare.WrapText === type )
-			var WrapText = this.stream.GetUChar();
+			oParaDrawing.SetWrapText(this.stream.GetUChar());
 		else if( c_oSerWrapSquare.EffectExtent === type )
 		{
 			var EffectExtent = {Left: null, Top: null, Right: null, Bottom: null};
@@ -13173,7 +13184,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
             res = c_oSerConstants.ReadUnknown;
         return res;
 	}
-	this.ReadWrapThroughTight = function(type, length, wrappingPolygon)
+	this.ReadWrapThroughTight = function(type, length, wrappingPolygon, oParaDrawing)
 	{
 		var res = c_oSerConstants.ReadOk;
         var oThis = this;
@@ -13186,7 +13197,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		else if( c_oSerWrapThroughTight.DistREmu === type )
 			var DistR = g_dKoef_emu_to_mm * this.stream.GetULongLE();
 		else if( c_oSerWrapThroughTight.WrapText === type )
-			var WrapText = this.stream.GetUChar();
+			oParaDrawing.SetWrapText(this.stream.GetUChar());
 		else if( c_oSerWrapThroughTight.WrapPolygon === type && wrappingPolygon !== undefined)
 		{
             wrappingPolygon.tempArrPoints = [];

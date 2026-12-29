@@ -309,4 +309,27 @@ $(function ()
 		assert.strictEqual(result.GetFileDocParts()[0].GetText().trim(), "Text of the block", "Content");
 		assert.strictEqual(result.GetFileSettings().ListSeparator, ";", "Its settings");
 	});
+
+	QUnit.test("Sides of a picture that get text", function (assert)
+	{
+		const largest = 1;
+		const drawing = AscTest.CreateImage(50, 50);
+		drawing.Set_DrawingType(drawing_Anchor);
+		drawing.Set_WrappingType(WRAPPING_TYPE_SQUARE);
+		drawing.SetWrapText(largest);
+		const run = new AscWord.CRun();
+		run.AddToContent(0, drawing);
+		logicDocument.GetElement(0).AddToContent(0, run);
+		assert.strictEqual(drawing.Copy().wrapText, largest, "A copy");
+
+		[WRAPPING_TYPE_SQUARE, WRAPPING_TYPE_TIGHT, WRAPPING_TYPE_THROUGH].forEach(function(type)
+		{
+			logicDocument.GetAllDrawingObjects()[0].Set_WrappingType(type);
+			Reopen();
+			const drawings = logicDocument.GetAllDrawingObjects();
+			assert.strictEqual(drawings.length, 1, "The picture is there");
+			assert.strictEqual(drawings[0].wrappingType, type, "Wrapping");
+			assert.strictEqual(drawings[0].wrapText, largest, "Sides");
+		});
+	});
 });
