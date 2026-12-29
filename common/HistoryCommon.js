@@ -2161,6 +2161,7 @@
 	window['AscDFH'].historyitem_Hyperlink_AddItem    = window['AscDFH'].historyitem_type_Hyperlink | 3;
 	window['AscDFH'].historyitem_Hyperlink_RemoveItem = window['AscDFH'].historyitem_type_Hyperlink | 4;
 	window['AscDFH'].historyitem_Hyperlink_Anchor     = window['AscDFH'].historyitem_type_Hyperlink | 5;
+	window['AscDFH'].historyitem_Hyperlink_KeptValues = window['AscDFH'].historyitem_type_Hyperlink | 6;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the CStyle class
 	//------------------------------------------------------------------------------------------------------------------
@@ -3797,6 +3798,7 @@
 	AscDFH.historyitem_ChartStyleEntryDefRPr         = AscDFH.historyitem_type_ChartStyleEntry | 7;
 	AscDFH.historyitem_ChartStyleEntryBodyPr         = AscDFH.historyitem_type_ChartStyleEntry | 8;
 	AscDFH.historyitem_ChartStyleEntrySpPr           = AscDFH.historyitem_type_ChartStyleEntry | 9;
+	AscDFH.historyitem_ChartStyleEntryMods           = AscDFH.historyitem_type_ChartStyleEntry | 10;
 
 	AscDFH.historyitem_MarkerLayoutSymbol = AscDFH.historyitem_type_MarkerLayout | 1;
 	AscDFH.historyitem_MarkerLayoutSize   = AscDFH.historyitem_type_MarkerLayout | 2;

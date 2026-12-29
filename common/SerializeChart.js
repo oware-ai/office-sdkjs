@@ -1097,6 +1097,7 @@ var c_oserct_chartstyleDEFPR = 5;
 var c_oserct_chartstyleBODYPR = 6;
 var c_oserct_chartstyleSPPR = 7;
 var c_oserct_chartstyleLINEWIDTH = 8;
+var c_oserct_chartstyleMODS = 200;
 
 var c_oserct_chartstyleMARKERSYMBOL = 0;
 var c_oserct_chartstyleMARKERSIZE = 1;
@@ -1756,6 +1757,11 @@ BinaryChartWriter.prototype.WriteCT_ChartStyleEntry = function (oVal) {
     if(oVal.lineWidthScale !== null) {
         this.bs.WriteItem(c_oserct_chartstyleLINEWIDTH, function() {
             oThis.memory.WriteDouble2(oVal.lineWidthScale);
+        });
+    }
+    if(oVal.mods) {
+        this.bs.WriteItem(c_oserct_chartstyleMODS, function() {
+            oThis.memory.WriteString3(oVal.mods);
         });
     }
 };
@@ -7994,6 +8000,10 @@ BinaryChartReader.prototype.ReadCT_StyleEntry = function (type, length, val) {
     else if (c_oserct_chartstyleLINEWIDTH == type)
     {
         val.setLineWidthScale(this.stream.GetDoubleLE());
+    }
+    else if (c_oserct_chartstyleMODS == type)
+    {
+        val.setMods(this.stream.GetString2LE(length));
     }
     else
     {

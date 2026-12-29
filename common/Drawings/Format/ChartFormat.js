@@ -1488,6 +1488,9 @@
         oClass.type = value;
     };
 
+    drawingsChangesMap[AscDFH.historyitem_ChartStyleEntryMods] = function(oClass, value) {
+        oClass.mods = value;
+    };
     drawingsChangesMap[AscDFH.historyitem_ChartStyleEntryLineWidthScale] = function(oClass, value) {
         oClass.lineWidthScale = value;
     };
@@ -2037,6 +2040,7 @@
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleMarkerId] = window['AscDFH'].CChangesDrawingsLong;
 
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryType] = window['AscDFH'].CChangesDrawingsLong;
+    AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryMods] = window['AscDFH'].CChangesDrawingsString;
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryLineWidthScale] = window['AscDFH'].CChangesDrawingsDouble2;
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryLnRef] = window['AscDFH'].CChangesDrawingsObjectNoId;
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryFillRef] = window['AscDFH'].CChangesDrawingsObjectNoId;
@@ -20103,6 +20107,7 @@
         this.defRPr = null;
         this.bodyPr = null;
         this.spPr = null;
+        this.mods = null; // what may be changed, the editor only keeps it
     }
 
     InitClass(CStyleEntry, CBaseFormatObject, AscDFH.historyitem_type_ChartStyleEntry);
@@ -20111,7 +20116,7 @@
             oCopy.setType(this.type);
         }
         if(this.lineWidthScale !== null) {
-            oCopy.setLineWidthScale(this.lineWidthScale.createDuplicate());
+            oCopy.setLineWidthScale(this.lineWidthScale);
         }
         if(this.lnRef) {
             oCopy.setLnRef(this.lnRef.createDuplicate());
@@ -20133,6 +20138,9 @@
         }
         if(this.spPr) {
             oCopy.setSpPr(this.spPr.createDuplicate());
+        }
+        if(this.mods) {
+            oCopy.setMods(this.mods);
         }
     };
     CStyleEntry.prototype.setType = function(pr) {
@@ -20170,6 +20178,10 @@
     CStyleEntry.prototype.setSpPr = function(pr) {
         AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_ChartStyleEntrySpPr, this.spPr, pr));
         this.spPr = pr;
+    };
+    CStyleEntry.prototype.setMods = function(pr) {
+        AscCommon.History.Add(new CChangesDrawingsString(this, AscDFH.historyitem_ChartStyleEntryMods, this.mods, pr));
+        this.mods = pr;
     };
     CStyleEntry.prototype.readAttribute = function(nType, pReader) {
     };

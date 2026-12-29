@@ -591,6 +591,24 @@ $(function ()
 		Check(Reopen(result).copy(), "Copy of the saved chart");
 	});
 
+	QUnit.test("Style entries keep what may be changed", function (assert)
+	{
+		const MODS = "allowNoFillOverride\nignoreCSTransforms\n\n\n";
+		const chartSpace = AddApiChart("bar", 1).Chart;
+		const entry = chartSpace.chartStyle.getStyleEntries().filter(function (item) {return !!item;})[0];
+		entry.setMods(MODS);
+		entry.setLineWidthScale(1.5);
+
+		const Check = function (chartSpace, message)
+		{
+			const entries = chartSpace.chartStyle.getStyleEntries().filter(function (item) {return item && item.type === entry.type;});
+			assert.deepEqual([entries[0].mods, entries[0].lineWidthScale], [MODS, 1.5], message);
+		};
+		const result = Reopen(chartSpace);
+		Check(result, "Opened");
+		Check(result.copy(), "Copied");
+	});
+
 	QUnit.test("Areas and surfaces stay 3-D", function (assert)
 	{
 		const chartSpace = AddApiChart("area", 1).Chart;
