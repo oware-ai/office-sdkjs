@@ -849,6 +849,34 @@ $(function ()
 		assert.deepEqual(result.keptParts, parts, "Also from a copy");
 	});
 
+	QUnit.test("Settings of the end of a paragraph are saved again", function (assert)
+	{
+		const kept = CreateKept({"p3" : "mark", "f3" : "Arial\n0\n020B0604020202020204\n34"});
+		const shape = AddTextShape(AddSlide(), "Text");
+		const paragraph = shape.getDocContent().GetElement(0);
+		const textPr = new AscWord.CTextPr();
+		textPr.Kept = kept;
+		textPr.RFonts.SetAll("Arial");
+		AscCommon.History.Create_NewPoint();
+		paragraph.TextPr.Apply_TextPr(textPr);
+		const result = AscFormat.ExecuteNoHistory(function () {
+			return ReadRecord(function (writer) {
+				writer.WriteRecord1(0, paragraph, writer.WriteParagraph);
+			}, function (loader) {
+				loader.stream.GetUChar();
+				return loader.ReadParagraph(shape.getDocContent());
+			});
+		}, this, []);
+		assert.deepEqual(result.TextPr.Value.Kept.Values, kept.Values, "Saved and opened");
+
+		const binary = AscCommon.History.Points[AscCommon.History.Index].Items.map(function (item) {return item.Data;}).filter(function (change) {
+			return change.Type === AscDFH.historyitem_TextPr_KeptValues;
+		});
+		assert.strictEqual(binary.length, 1, "One change for the others in the document");
+		AscTest.Editor.WordControl.m_oLogicDocument.Document_Undo();
+		assert.strictEqual(paragraph.TextPr.Value.Kept, undefined, "Undo");
+	});
+
 	QUnit.test("The creation id of a slide is saved, but not copied", function (assert)
 	{
 		const id = 4011969123; // Over the limit of signed numbers

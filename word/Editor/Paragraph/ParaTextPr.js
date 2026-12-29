@@ -235,9 +235,12 @@ ParaTextPr.prototype.Apply_TextPr = function(TextPr)
 
 	if (undefined !== TextPr.Ligatures)
 		this.SetLigatures(TextPr.Ligatures);
+
+	this.ApplyKeptValues(TextPr.Kept);
 };
 ParaTextPr.prototype.Clear_Style = function()
 {
+	this.SetKeptValues(undefined);
 	this.SetBold(undefined);
 	this.SetBoldCS(undefined);
 	this.SetItalic(undefined);
@@ -714,6 +717,26 @@ ParaTextPr.prototype.SetLigatures = function(nType)
 	let oChange = new CChangesParaTextPrLigatures(this, this.Value.Ligatures, nType);
 	AscCommon.History.Add(oChange);
 	oChange.Redo();
+};
+/**
+ * @param {?AscWord.KeptValues} kept - undefined doesn't change anything, null removes the values
+ */
+ParaTextPr.prototype.ApplyKeptValues = function(kept)
+{
+	if (undefined !== kept)
+		this.SetKeptValues(null === kept ? undefined : kept);
+};
+/**
+ * @param {?AscWord.KeptValues} kept
+ */
+ParaTextPr.prototype.SetKeptValues = function(kept)
+{
+	if (AscWord.KeptValues.IsEqual(this.Value.Kept, kept))
+		return;
+
+	const change = new CChangesParaTextPrKeptValues(this, this.Value.Kept, kept);
+	AscCommon.History.Add(change);
+	change.Redo();
 };
 /**
  * Strictly set the given settings

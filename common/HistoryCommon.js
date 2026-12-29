@@ -2034,6 +2034,7 @@
 	window['AscDFH'].historyitem_TextPr_BoldCS                = window['AscDFH'].historyitem_type_TextPr | 35;
 	window['AscDFH'].historyitem_TextPr_ItalicCS              = window['AscDFH'].historyitem_type_TextPr | 36;
 	window['AscDFH'].historyitem_TextPr_Ligatures             = window['AscDFH'].historyitem_type_TextPr | 37;
+	window['AscDFH'].historyitem_TextPr_KeptValues            = window['AscDFH'].historyitem_type_TextPr | 38;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the ParaDrawing class
 	//------------------------------------------------------------------------------------------------------------------
