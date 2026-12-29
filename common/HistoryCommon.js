@@ -2429,6 +2429,7 @@
 	window['AscDFH'].historyitem_CommonSeries_RemoveTrendline     = window['AscDFH'].historyitem_type_CommonShape | 318;
 	window['AscDFH'].historyitem_CommonChart_SetFileChart         = window['AscDFH'].historyitem_type_CommonShape | 319;
 	window['AscDFH'].historyitem_CommonSeries_SetFileSeries       = window['AscDFH'].historyitem_type_CommonShape | 320;
+	window['AscDFH'].historyitem_CommonChart_SetKeptExt           = window['AscDFH'].historyitem_type_CommonShape | 321;
 
 	window['AscDFH'].historyitem_Common_AddWatermark = window['AscDFH'].historyitem_type_CommonShape | 401;
 	//------------------------------------------------------------------------------------------------------------------

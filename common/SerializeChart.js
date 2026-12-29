@@ -1290,6 +1290,8 @@ const c_oserct_chartExternalReference = 0x84;
 const c_oserct_chartDataExternalFileKey = 0x85;
 const c_oserct_chartDataExternalInstanceId = 0x86;
 
+var c_oserct_keptExtension = 0x87; // xml of c:ext
+
 var c_oserct_dataLabelsRange = 0x90;
 var c_oserct_filteredLineSeries = 0x91;
 var c_oserct_filteredScatterSeries = 0x92;
@@ -1307,8 +1309,8 @@ var c_oserct_categoryFilterException = 0x9D;
 var c_oserct_filteredSeriesTitle = 0x9E;
 var c_oserct_filteredCategoryTitle = 0x9EF;
 
-var c_oserct_dataLabelsRangeFormula = 0x100;
-var c_oserct_dataLabelsRangeCache = 0x101;
+var c_oserct_dataLabelsRangeFormula = 0xA0;
+var c_oserct_dataLabelsRangeCache = 0xA1;
 
 var c_oserct_filterSqref = 0x110;
 var c_oserct_filterSpPr = 0x111;
@@ -1381,6 +1383,24 @@ BinaryChartWriter.prototype.WriteCT_extLst = function (oVal) {
         }
     }
 };
+
+	BinaryChartWriter.prototype.WriteKeptExt = function (oVal) {
+		const oThis = this;
+		if (oVal.getKeptExt) {
+			oVal.getKeptExt().forEach(function (xml) {
+				oThis.bs.WriteItem(c_oserct_keptExtension, function () {
+					oThis.memory.WriteString3(xml);
+				});
+			});
+		}
+	};
+	BinaryChartReader.prototype.ReadKeptExt = function (type, length, val) {
+		if (type !== c_oserct_keptExtension) {
+			return c_oSerConstants.ReadUnknown;
+		}
+		val.addKeptExt(this.stream.GetString2LE(length));
+		return c_oSerConstants.ReadOk;
+	};
 
 	BinaryChartWriter.prototype.WriteExtensions = function (arrExt) {
 		for (let i = 0; i < arrExt.length; i++)
@@ -1549,6 +1569,7 @@ BinaryChartWriter.prototype.WriteCT_ChartSpace = function (oVal, oCopyPaste, bSk
 			arrExt.push({referenceData: oVal.externalReference.referenceData});
 		}
 		this.WriteExtensions(arrExt);
+		this.WriteKeptExt(oVal);
 
     if(oVal.userShapes.length > 0){
         this.bs.WriteItem(c_oserct_chartspaceUSERSHAPES, function () {
@@ -2146,6 +2167,7 @@ BinaryChartWriter.prototype.WriteCT_Legend = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Layout = function (oVal) {
     var oThis = this;
@@ -2390,6 +2412,7 @@ BinaryChartWriter.prototype.WriteCT_SerAx = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Scaling = function (oVal) {
     var oThis = this;
@@ -2504,6 +2527,7 @@ BinaryChartWriter.prototype.WriteCT_Title = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Tx = function (oVal) {
     var oThis = this;
@@ -2536,6 +2560,7 @@ BinaryChartWriter.prototype.WriteCT_StrRef = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_StrData = function (oVal) {
     var oThis = this;
@@ -2784,6 +2809,7 @@ BinaryChartWriter.prototype.WriteCT_DateAx = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_LblOffset = function (oVal) {
     var oThis = this;
@@ -2936,6 +2962,7 @@ BinaryChartWriter.prototype.WriteCT_CatAx = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_DispUnitsLbl = function (oVal) {
     var oThis = this;
@@ -3128,6 +3155,7 @@ BinaryChartWriter.prototype.WriteCT_ValAx = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_SizeRepresents = function (oVal) {
     var oThis = this;
@@ -3240,6 +3268,7 @@ BinaryChartWriter.prototype.WriteCT_BubbleSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_SerTx = function (oVal) {
     var oThis = this;
@@ -3297,6 +3326,7 @@ BinaryChartWriter.prototype.WriteCT_DPt = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Marker = function (oVal) {
     var oThis = this;
@@ -3495,6 +3525,7 @@ BinaryChartWriter.prototype.WriteCT_DLbls = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_DLbl = function (oVal) {
     var oThis = this;
@@ -3585,6 +3616,7 @@ BinaryChartWriter.prototype.WriteCT_DLbl = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_DLblPos = function (oVal) {
     var oThis = this;
@@ -3677,6 +3709,7 @@ BinaryChartWriter.prototype.WriteCT_Trendline = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_TrendlineType = function (oVal) {
     var oThis = this;
@@ -3793,6 +3826,7 @@ BinaryChartWriter.prototype.WriteCT_ErrBars = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_ErrDir = function (oVal) {
     var oThis = this;
@@ -3921,6 +3955,7 @@ BinaryChartWriter.prototype.WriteCT_NumRef = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_AxDataSource = function (oVal) {
     var oThis = this;
@@ -3968,6 +4003,7 @@ BinaryChartWriter.prototype.WriteCT_MultiLvlStrRef = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_lvl = function (oVal) {
     var oThis = this;
@@ -4060,6 +4096,7 @@ BinaryChartWriter.prototype.WriteCT_BubbleChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_bandFmts = function (oVal) {
     var oThis = this;
@@ -4112,6 +4149,7 @@ BinaryChartWriter.prototype.WriteCT_Surface3DChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_SurfaceSer = function (oVal) {
     var oThis = this;
@@ -4157,6 +4195,7 @@ BinaryChartWriter.prototype.WriteCT_SurfaceSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_BandFmt = function (oVal) {
     var oThis = this;
@@ -4209,6 +4248,7 @@ BinaryChartWriter.prototype.WriteCT_SurfaceChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_SecondPieSize = function (oVal) {
     var oThis = this;
@@ -4328,6 +4368,7 @@ BinaryChartWriter.prototype.WriteCT_OfPieChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_PieSer = function (oVal) {
     var oThis = this;
@@ -4392,6 +4433,7 @@ BinaryChartWriter.prototype.WriteCT_PieSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_GapAmount = function (oVal) {
     var oThis = this;
@@ -4464,6 +4506,7 @@ BinaryChartWriter.prototype.WriteCT_Bar3DChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_BarDir = function (oVal) {
     var oThis = this;
@@ -4514,12 +4557,12 @@ BinaryChartWriter.prototype.WriteCT_datalabelsRange = function(oVal) {
 	}
 	let oThis = this;
 	if (null != oVal.f) {
-		this.bs.WriteItem(0, function () {
+		this.bs.WriteItem(c_oserct_dataLabelsRangeFormula, function () {
 			oThis.memory.WriteString3(oVal.f);
 		});
 	}
 	if (null != oVal.strCache) {
-		this.bs.WriteItem(1, function () {
+		this.bs.WriteItem(c_oserct_dataLabelsRangeCache, function () {
 			oThis.WriteCT_StrData(oVal.strCache);
 		});
 	}
@@ -4613,6 +4656,7 @@ BinaryChartWriter.prototype.WriteCT_BarSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Shape = function (oVal) {
     var oThis = this;
@@ -4705,6 +4749,7 @@ BinaryChartWriter.prototype.WriteCT_BarChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_HoleSize = function (oVal) {
     var oThis = this;
@@ -4752,6 +4797,7 @@ BinaryChartWriter.prototype.WriteCT_DoughnutChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_FirstSliceAng = function (oVal) {
     var oThis = this;
@@ -4789,6 +4835,7 @@ BinaryChartWriter.prototype.WriteCT_Pie3DChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_PieChart = function (oVal) {
     var oThis = this;
@@ -4823,6 +4870,7 @@ BinaryChartWriter.prototype.WriteCT_PieChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_ScatterSer = function (oVal) {
     var oThis = this;
@@ -4907,6 +4955,7 @@ BinaryChartWriter.prototype.WriteCT_ScatterSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_ScatterStyle = function (oVal) {
     var oThis = this;
@@ -4970,6 +5019,7 @@ BinaryChartWriter.prototype.WriteCT_ScatterChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_RadarSer = function (oVal) {
     var oThis = this;
@@ -5034,6 +5084,7 @@ BinaryChartWriter.prototype.WriteCT_RadarSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_RadarStyle = function (oVal) {
     var oThis = this;
@@ -5094,6 +5145,7 @@ BinaryChartWriter.prototype.WriteCT_RadarChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_StockChart = function (oVal) {
     var oThis = this;
@@ -5143,6 +5195,7 @@ BinaryChartWriter.prototype.WriteCT_StockChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_LineSer = function (oVal) {
     var oThis = this;
@@ -5228,6 +5281,7 @@ BinaryChartWriter.prototype.WriteCT_LineSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_UpDownBars = function (oVal) {
     var oThis = this;
@@ -5314,6 +5368,7 @@ BinaryChartWriter.prototype.WriteCT_Line3DChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Grouping = function (oVal) {
     var oThis = this;
@@ -5399,6 +5454,7 @@ BinaryChartWriter.prototype.WriteCT_LineChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Area3DChart = function (oVal) {
     var oThis = this;
@@ -5453,6 +5509,7 @@ BinaryChartWriter.prototype.WriteCT_Area3DChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_AreaSer = function (oVal) {
     var oThis = this;
@@ -5534,6 +5591,7 @@ BinaryChartWriter.prototype.WriteCT_AreaSer = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_AreaChart = function (oVal) {
     var oThis = this;
@@ -5583,6 +5641,7 @@ BinaryChartWriter.prototype.WriteCT_AreaChart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 // The chart as the type it has in the file: what the editor shows, with the settings that only the type in the file has
 function getChartOfFile(chart) {
@@ -5766,6 +5825,7 @@ BinaryChartWriter.prototype.WriteCT_PlotArea = function (oVal, oChart, oCopyPast
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Thickness = function (oVal) {
     var oThis = this;
@@ -5994,6 +6054,7 @@ BinaryChartWriter.prototype.WriteCT_Chart = function (oVal) {
     // oThis.WriteCT_extLst(oCurVal);
     // });
     // }
+    this.WriteKeptExt(oVal);
 };
 BinaryChartWriter.prototype.WriteCT_Protection = function (oVal) {
     var oThis = this;
@@ -7451,7 +7512,7 @@ BinaryChartReader.prototype.ReadCT_ChartSpace = function (type, length, val, cur
     var oNewVal;
 		if (type > 0x80)
 		{
-			const oExt = {val: {}};
+			const oExt = {val: {}, owner: val};
 			res = this.ReadExtensions(type, length, oExt);
 			if (type === c_oserct_chartExternalReference && res === c_oSerConstants.ReadOk)
 			{
@@ -8366,7 +8427,7 @@ BinaryChartReader.prototype.ReadCT_Legend = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Layout = function (type, length, val) {
@@ -8736,7 +8797,7 @@ BinaryChartReader.prototype.ReadCT_SerAx = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Scaling = function (type, length, val) {
@@ -8879,7 +8940,7 @@ BinaryChartReader.prototype.ReadCT_Title = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Tx = function (type, length, val) {
@@ -8912,6 +8973,9 @@ BinaryChartReader.prototype.ReadCT_Tx = function (type, length, val) {
 					return oThis.ReadCT_ChartExternalReference(t, l, val.val);
 				});
 				break;
+			case c_oserct_keptExtension:
+				res = this.ReadKeptExt(type, length, val.owner);
+				break;
 			default:
 				res = c_oSerConstants.ReadUnknown;
 				break;
@@ -8940,7 +9004,7 @@ BinaryChartReader.prototype.ReadCT_StrRef = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_StrData = function (type, length, val) {
@@ -9273,7 +9337,7 @@ BinaryChartReader.prototype.ReadCT_DateAx = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_LblOffset = function (type, length, val) {
@@ -9508,7 +9572,7 @@ BinaryChartReader.prototype.ReadCT_CatAx = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_DispUnitsLbl = function (type, length, val) {
@@ -9790,7 +9854,7 @@ BinaryChartReader.prototype.ReadCT_ValAx = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_SizeRepresents = function (type, length, val) {
@@ -9925,7 +9989,7 @@ BinaryChartReader.prototype.ReadCT_BubbleSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_SerTx = function (type, length, val) {
@@ -10006,7 +10070,7 @@ BinaryChartReader.prototype.ReadCT_DPt = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Marker = function (type, length, val) {
@@ -10291,7 +10355,7 @@ BinaryChartReader.prototype.ReadCT_DLbls = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_DLbl = function (type, length, val) {
@@ -10428,7 +10492,7 @@ BinaryChartReader.prototype.ReadCT_DLbl = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_DLblExt = function(type, length, val) {
@@ -10573,7 +10637,7 @@ BinaryChartReader.prototype.ReadCT_Trendline = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_TrendlineType = function (type, length, val) {
@@ -10728,7 +10792,7 @@ BinaryChartReader.prototype.ReadCT_ErrBars = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_ErrDir = function (type, length, val) {
@@ -10868,7 +10932,7 @@ BinaryChartReader.prototype.ReadCT_NumRef = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_AxDataSource = function (type, length, val) {
@@ -10935,7 +10999,7 @@ BinaryChartReader.prototype.ReadCT_MultiLvlStrRef = function (type, length, val)
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_lvl = function (type, length, val) {
@@ -11055,7 +11119,7 @@ BinaryChartReader.prototype.ReadCT_BubbleChart = function (type, length, val, aC
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_bandFmts = function (type, length, val) {
@@ -11111,7 +11175,7 @@ BinaryChartReader.prototype.ReadCT_Surface3DChart = function (type, length, val,
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_SurfaceSer = function (type, length, val) {
@@ -11170,7 +11234,7 @@ BinaryChartReader.prototype.ReadCT_SurfaceSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_BandFmt = function (type, length, val) {
@@ -11231,7 +11295,7 @@ BinaryChartReader.prototype.ReadCT_SurfaceChart = function (type, length, val, a
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_SecondPieSize = function (type, length, val) {
@@ -11378,7 +11442,7 @@ BinaryChartReader.prototype.ReadCT_OfPieChart = function (type, length, val, aCh
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_PieSer = function (type, length, val) {
@@ -11460,7 +11524,7 @@ BinaryChartReader.prototype.ReadCT_PieSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_GapAmount = function (type, length, val) {
@@ -11557,7 +11621,7 @@ BinaryChartReader.prototype.ReadCT_Bar3DChart = function (type, length, val, aCh
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_BarDir = function (type, length, val) {
@@ -11700,7 +11764,7 @@ BinaryChartReader.prototype.ReadCT_BarSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_ChartFiltering = function(type, length, val) {
@@ -11720,10 +11784,10 @@ BinaryChartReader.prototype.ReadCT_ChartFiltering = function(type, length, val) 
 BinaryChartReader.prototype.ReadCT_dataLabelsRange = function(type, length, val) {
 	let res = c_oSerConstants.ReadOk;
 	let oThis = this;
-	if (0 === type) {
+	if (c_oserct_dataLabelsRangeFormula === type) {
 		val.setF(this.stream.GetString2LE(length));
 	}
-	else if(1 === type) {
+	else if(c_oserct_dataLabelsRangeCache === type) {
 		var oNewVal = new AscFormat.CStrCache();
 		res = this.bcr.Read1(length, function (t, l) {
 			return oThis.ReadCT_StrData(t, l, oNewVal);
@@ -11847,7 +11911,7 @@ BinaryChartReader.prototype.ReadCT_BarChart = function (type, length, val, aChar
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_HoleSize = function (type, length, val) {
@@ -11910,7 +11974,7 @@ BinaryChartReader.prototype.ReadCT_DoughnutChart = function (type, length, val, 
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_FirstSliceAng = function (type, length, val) {
@@ -11959,7 +12023,7 @@ BinaryChartReader.prototype.ReadCT_Pie3DChart = function (type, length, val, aCh
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_PieChart = function (type, length, val, aChartWithAxis) {
@@ -12004,7 +12068,7 @@ BinaryChartReader.prototype.ReadCT_PieChart = function (type, length, val, aChar
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_ScatterSer = function (type, length, val) {
@@ -12111,7 +12175,7 @@ BinaryChartReader.prototype.ReadCT_ScatterSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_ScatterStyle = function (type, length, val) {
@@ -12184,7 +12248,7 @@ BinaryChartReader.prototype.ReadCT_ScatterChart = function (type, length, val, a
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_RadarSer = function (type, length, val) {
@@ -12266,7 +12330,7 @@ BinaryChartReader.prototype.ReadCT_RadarSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_RadarStyle = function (type, length, val) {
@@ -12333,7 +12397,7 @@ BinaryChartReader.prototype.ReadCT_RadarChart = function (type, length, val, aCh
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_StockChart = function (type, length, val, aChartWithAxis) {
@@ -12397,7 +12461,7 @@ BinaryChartReader.prototype.ReadCT_StockChart = function (type, length, val, aCh
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_LineSer = function (type, length, val) {
@@ -12504,7 +12568,7 @@ BinaryChartReader.prototype.ReadCT_LineSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_UpDownBars = function (type, length, val) {
@@ -12631,7 +12695,7 @@ BinaryChartReader.prototype.ReadCT_Line3DChart = function (type, length, val, aC
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Grouping = function (type, length, val) {
@@ -12748,7 +12812,7 @@ BinaryChartReader.prototype.ReadCT_LineChart = function (type, length, val, aCha
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Area3DChart = function (type, length, val, aChartWithAxis) {
@@ -12820,7 +12884,7 @@ BinaryChartReader.prototype.ReadCT_Area3DChart = function (type, length, val, aC
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_AreaSer = function (type, length, val) {
@@ -12915,7 +12979,7 @@ BinaryChartReader.prototype.ReadCT_AreaSer = function (type, length, val) {
 	    });
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_AreaChart = function (type, length, val, aChartWithAxis) {
@@ -12978,7 +13042,7 @@ BinaryChartReader.prototype.ReadCT_AreaChart = function (type, length, val, aCha
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_PlotArea = function (type, length, val, aChartWithAxis) {
@@ -13178,7 +13242,7 @@ BinaryChartReader.prototype.ReadCT_PlotArea = function (type, length, val, aChar
         val.setPlotAreaRegion(oNewVal);
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Thickness = function (type, length, val) {
@@ -13521,7 +13585,7 @@ BinaryChartReader.prototype.ReadCT_Chart = function (type, length, val) {
         // val.m_extLst = oNewVal;
     }
     else
-        res = c_oSerConstants.ReadUnknown;
+        res = this.ReadKeptExt(type, length, val);
     return res;
 };
 BinaryChartReader.prototype.ReadCT_Protection = function (type, length, val) {

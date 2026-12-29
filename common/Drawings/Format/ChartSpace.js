@@ -4987,6 +4987,7 @@ function(window, undefined) {
 			copy.setClrMapOvr(this.clrMapOvr.createDuplicate());
 		}
 		copy.setDate1904(this.date1904);
+		this.copyKeptExt(copy);
 		if (this.externalData) {
 			const oCopyExternalData = {};
 			if (this.externalData.m_autoUpdate)
@@ -10948,6 +10949,7 @@ function(window, undefined) {
 		AscCommon.History.Create_NewPoint(0);
 		var oSeries;
 		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.getEmptySeries();
+		oSeries.clearKeptExt();
 		oSeries.setName(sName);
 		oSeries.setValues(sValues);
 		this.setNewSeriesIdxAndOrder(oSeries);
@@ -10971,6 +10973,7 @@ function(window, undefined) {
 		AscCommon.History.Create_NewPoint(0);
 		var oSeries;
 		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.getEmptySeries();
+		oSeries.clearKeptExt();
 		oSeries.setName(sName);
 		oSeries.setYValues(sYValues);
 		oSeries.setXValues(sXValues);
@@ -11117,6 +11120,7 @@ function(window, undefined) {
 				oLastSeries = oLastChart.series[oLastChart.series.length - 1];
 				if (oLastSeries) {
 					oSeries = oLastSeries.createDuplicate();
+					oSeries.clearKeptExt();
 					oLastSeries.parent.addSerSilent(oSeries);
 				} else {
 					oSeries = oLastChart.getEmptySeries();

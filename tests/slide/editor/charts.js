@@ -427,6 +427,59 @@ $(function ()
 		assert.strictEqual(chart.autoTitleDeleted, false, "A new title");
 	});
 
+	QUnit.test("Extensions the editor doesn't use are saved again", function (assert)
+	{
+		const save = function (chartSpace)
+		{
+			const memory = new AscCommon.CMemory(false);
+			new AscCommon.BinaryChartWriter(memory).WriteCT_ChartSpace(chartSpace, undefined, true);
+			return AscFormat.ExecuteNoHistory(function ()
+			{
+				const stream = new AscCommon.FT_Stream2(memory.data, memory.GetCurPosition());
+				const result = new AscFormat.CChartSpace();
+				new AscCommon.BinaryChartReader(stream).ExternalReadCT_ChartSpace(memory.GetCurPosition(), result, null);
+				return result;
+			}, this, []);
+		};
+		const chartSpace = AddApiChart("bar", 2).Chart;
+		const chart = chartSpace.chart.plotArea.charts[0];
+		const series = chart.series[0];
+		const point = new AscFormat.CDPt();
+		point.setIdx(0);
+		series.addDPt(point);
+		const range = new AscFormat.CStrRef();
+		range.setF("Sheet1!$D$1:$D$3");
+		series.setDataLabelsRange(range);
+		chartSpace.addKeptExt("<c:ext uri=\"space\"/>");
+		chart.addKeptExt("<c:ext uri=\"hidden series\"/>");
+		series.addKeptExt("<c:ext uri=\"id\"/>");
+		series.addKeptExt("<c:ext uri=\"color\">\n</c:ext>");
+		point.addKeptExt("<c:ext uri=\"point\"/>");
+
+		const check = function (result, message)
+		{
+			const saved = result.chart.plotArea.charts[0];
+			assert.deepEqual(result.getKeptExt(), ["<c:ext uri=\"space\"/>"], message + ": chart space");
+			assert.deepEqual(saved.getKeptExt(), ["<c:ext uri=\"hidden series\"/>"], message + ": group of series");
+			assert.deepEqual(saved.series[0].getKeptExt(), ["<c:ext uri=\"id\"/>", "<c:ext uri=\"color\"> </c:ext>"], message + ": series");
+			assert.deepEqual(saved.series[0].dPt[0].getKeptExt(), ["<c:ext uri=\"point\"/>"], message + ": point");
+			assert.strictEqual(saved.series[0].datalabelsRange.f, "Sheet1!$D$1:$D$3", message + ": cells with the labels");
+		};
+		check(save(chartSpace), "Saved");
+		check(save(chartSpace.copy()), "Copied and saved");
+
+		const added = series.createDuplicate();
+		added.clearKeptExt();
+		assert.notOk(added.keptExt || added.dPt.some(function (pt) {return pt.keptExt;}), "A new series has no ids of another one");
+
+		const ref = series.val.numRef || GetSizes("Sheet1!$A$1").numRef;
+		ref.addKeptExt("<c:ext uri=\"unfiltered\"/>");
+		ref.setF(ref.f);
+		assert.ok(ref.keptExt, "The same cells");
+		ref.setF("Sheet1!$Z$1:$Z$3");
+		assert.strictEqual(ref.keptExt, null, "Other cells");
+	});
+
 	// Saves the chart and returns the types of chart that are in the file
 	function GetSavedTypes(chartSpace)
 	{
