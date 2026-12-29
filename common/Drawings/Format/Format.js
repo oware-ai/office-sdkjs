@@ -16091,7 +16091,7 @@
 										_author.LastId = s.GetLong();
 										break;
 									case 2:
-										var _clr_idx = s.GetLong();
+										_author.ColorIndex = s.GetLong();
 										break;
 									case 3:
 										_author.Name = s.GetString2();
@@ -16103,10 +16103,10 @@
 										let id__ = s.GetString2();
 										break;
 									case 6:
-										let userId__ = s.GetString2();
+										_author.UserId = s.GetString2();
 										break;
 									case 7:
-										let providerId__ = s.GetString2();
+										_author.ProviderId = s.GetString2();
 										break;
 									default:
 										break;
@@ -16116,6 +16116,9 @@
 							s.Seek2(_end_rec3);
 
 							oPresentattion.CommentAuthors[_author.Name] = _author;
+							if (oPresentattion.fileCommentAuthors) {
+								oPresentattion.fileCommentAuthors[_author.Name] = _author;
+							}
 						}
 
 						break;

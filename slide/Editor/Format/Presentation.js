@@ -668,6 +668,7 @@ function CPresentation(DrawingDocument) {
 
 	this.RecalcId = 0; // Recalculation number
 	this.CommentAuthors = {};
+	this.fileCommentAuthors = {};
 	this.createDefaultTableStyles();
 	this.bGoToPage = false;
 
@@ -11291,6 +11292,20 @@ CPresentation.prototype.CallSignatureDblClickEvent = function (sGuid) {
 	}
 };
 
+CPresentation.prototype.getAuthorToWrite = function (name, oData) {
+	let author = this.CommentAuthors[name];
+	if (!author) {
+		author = this.CommentAuthors[name] = new AscCommon.CCommentAuthor();
+		author.Name = name;
+		author.Calculate();
+		if (this.fileCommentAuthors[name]) {
+			author.setFileAuthor(this.fileCommentAuthors[name]);
+		}
+		oData._AuthorId++;
+		author.Id = oData._AuthorId;
+	}
+	return author;
+};
 CPresentation.prototype.internalCalculateData = function (aSlideComments, aWriteComments, oData) {
 	aWriteComments.length = 0;
 
@@ -11300,17 +11315,7 @@ CPresentation.prototype.internalCalculateData = function (aSlideComments, aWrite
 		var _data = _comments[i].Data;
 		var _commId = 0;
 
-		var _autID = _data.m_sUserName;
-		var _author = this.CommentAuthors[_autID];
-		if (!_author) {
-			this.CommentAuthors[_autID] = new AscCommon.CCommentAuthor();
-			_author = this.CommentAuthors[_autID];
-			_author.Name = _data.m_sUserName;
-			_author.Calculate();
-
-			oData._AuthorId++;
-			_author.Id = oData._AuthorId;
-		}
+		var _author = this.getAuthorToWrite(_data.m_sUserName, oData);
 
 		_author.LastId++;
 		_commId = _author.LastId;
@@ -11333,17 +11338,7 @@ CPresentation.prototype.internalCalculateData = function (aSlideComments, aWrite
 		for (var j = 0; j < _commentsCount2; j++) {
 			var _data2 = _comments2[j];
 
-			var _autID2 = _data2.m_sUserName;
-			var _author2 = this.CommentAuthors[_autID2];
-			if (!_author2) {
-				this.CommentAuthors[_autID2] = new AscCommon.CCommentAuthor();
-				_author2 = this.CommentAuthors[_autID2];
-				_author2.Name = _data2.m_sUserName;
-				_author2.Calculate();
-
-				oData._AuthorId++;
-				_author2.Id = oData._AuthorId;
-			}
+			var _author2 = this.getAuthorToWrite(_data2.m_sUserName, oData);
 
 			_author2.LastId++;
 
@@ -11369,6 +11364,12 @@ CPresentation.prototype.CalculateComments = function () {
 	for (var _sldIdx = 0; _sldIdx < _slidesCount; _sldIdx++) {
 		this.Slides[_sldIdx].writecomments = [];
 		this.internalCalculateData(this.Slides[_sldIdx].slideComments.comments, this.Slides[_sldIdx].writecomments, oData);
+	}
+	// Authors whose comments were deleted. Those of modern comments are kept on their own
+	if (!this.keptAuthors) {
+		for (let name in this.fileCommentAuthors) {
+			this.getAuthorToWrite(name, oData);
+		}
 	}
 };
 

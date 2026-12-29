@@ -961,6 +961,63 @@ $(function ()
 		assert.deepEqual(AscCommon.getSectionsForSlides([], slides), [], "No sections");
 	});
 
+	QUnit.test("Authors of comments stay as they are in the file", function (assert)
+	{
+		const CreateAuthor = function (name, initials, color, account) {
+			const author = new AscCommon.CCommentAuthor();
+			author.Name = name;
+			author.Id = color + 5;
+			author.LastId = 9;
+			author.setFileAuthor({Initials : initials, ColorIndex : color, UserId : account, ProviderId : account && "AD"});
+			return author;
+		};
+		const CreateComment = function (name, replies) {
+			const data = new AscCommon.CCommentData();
+			data.m_sUserName = name;
+			data.m_aReplies = replies || [];
+			return {Data : data, x : 0, y : 0};
+		};
+		const GetAuthors = function (presentation) {
+			return Object.values(presentation.CommentAuthors).map(function (author) {
+				return [author.Name, author.Initials, author.ColorIndex, author.UserId, author.ProviderId];
+			});
+		};
+		const presentation = Object.create(AscCommonSlide.CPresentation.prototype);
+		presentation.CommentAuthors = {};
+		presentation.fileCommentAuthors = {
+			"Anna Berg" : CreateAuthor("Anna Berg", "XY", 4, "S::anna@example.com::1"),
+			"Without comments" : CreateAuthor("Without comments", "", 2, null)
+		};
+		presentation.comments = {comments : []};
+		presentation.writecomments = [];
+		presentation.Slides = [{slideComments : {comments : [CreateComment("New User", [CreateComment("Anna Berg").Data])]}}];
+		presentation.CalculateComments();
+
+		const expected = [
+			["New User", "NU", null, null, null],
+			["Anna Berg", "XY", 4, "S::anna@example.com::1", "AD"],
+			["Without comments", "", 2, null, null]
+		];
+		assert.deepEqual(GetAuthors(presentation), expected, "New authors come first, authors without comments stay");
+		assert.deepEqual(Object.values(presentation.CommentAuthors).map(function (author) {return author.Id;}), [1, 2, 3], "Ids");
+		assert.deepEqual(presentation.Slides[0].writecomments.map(function (comment) {return comment.WriteAuthorId;}), [1, 2], "Authors of the comments");
+
+		const saved = {CommentAuthors : {}, fileCommentAuthors : {}};
+		ReadRecord(function (writer) {
+			writer.WriteCommentAuthors(presentation);
+		}, function (loader, length) {
+			loader.stream.GetUChar();
+			new AscCommon.CPres().readCommentAuthors(loader.stream, saved);
+			assert.strictEqual(loader.stream.cur, length, "All of it is read");
+		});
+		expected[0][2] = 0;
+		assert.deepEqual(GetAuthors(saved), expected, "Saved and opened again");
+
+		presentation.keptAuthors = [];
+		presentation.CalculateComments();
+		assert.strictEqual(GetAuthors(presentation).length, 2, "Modern authors without comments are kept elsewhere");
+	});
+
 	QUnit.test("Modern comments keep what the editor doesn't use", function (assert)
 	{
 		const ids = [1, 2, 3].map(function (n) {return "{0000000" + n + "-0000-4000-8000-000000000000}";});

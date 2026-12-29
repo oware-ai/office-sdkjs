@@ -1300,6 +1300,37 @@ function CBinaryFileWriter()
         this.EndRecord();
     };
 
+    this.WriteCommentAuthors = function(presentation)
+    {
+        const authors = Object.values(presentation.CommentAuthors);
+        if (this.IsUseFullUrl || (!authors.length && !presentation.keptAuthors))
+            return;
+
+        this.StartRecord(6);
+        this.WriteRecords(presentation.keptAuthors);
+        this.StartRecord(0);
+        this.WriteULong(authors.length);
+        for (const author of authors)
+        {
+            this.StartRecord(0);
+            this.WriteUChar(g_nodeAttributeStart);
+            this._WriteInt1(0, author.Id);
+            this._WriteInt1(1, author.LastId);
+            this._WriteInt1(2, author.ColorIndex !== null ? author.ColorIndex : author.Id - 1);
+            this._WriteString1(3, author.Name);
+            this._WriteString1(4, author.Initials);
+            // Modern authors are in the kept records
+            if (!presentation.keptAuthors)
+            {
+                this._WriteString2(6, author.UserId);
+                this._WriteString2(7, author.ProviderId);
+            }
+            this.WriteUChar(g_nodeAttributeEnd);
+            this.EndRecord();
+        }
+        this.EndRecord();
+        this.EndRecord();
+    };
     this.WriteSections = function(presentation)
     {
         const sections = getSectionsForSlides(presentation.sectionList || [], presentation.Slides);
@@ -1450,43 +1481,7 @@ function CBinaryFileWriter()
             this.EndRecord();
         }
 
-        if (!this.IsUseFullUrl)
-        {
-            var _countAuthors = 0;
-            for (var i in presentation.CommentAuthors)
-                ++_countAuthors;
-
-            if (_countAuthors > 0 || presentation.keptAuthors)
-            {
-                this.StartRecord(6);
-                this.WriteRecords(presentation.keptAuthors);
-                this.StartRecord(0);
-
-                this.WriteULong(_countAuthors);
-
-                for (var i in presentation.CommentAuthors)
-                {
-                    var _author = presentation.CommentAuthors[i];
-
-                    this.StartRecord(0);
-
-                    this.WriteUChar(g_nodeAttributeStart);
-
-                    this._WriteInt1(0, _author.Id);
-                    this._WriteInt1(1, _author.LastId);
-                    this._WriteInt1(2, _author.Id - 1);
-                    this._WriteString1(3, _author.Name);
-                    this._WriteString1(4, _author.Initials);
-
-                    this.WriteUChar(g_nodeAttributeEnd);
-
-                    this.EndRecord();
-                }
-
-                this.EndRecord();
-                this.EndRecord();
-            }
-        }
+        this.WriteCommentAuthors(presentation);
         this.WriteSections(presentation);
         this.WriteRecord4(8, presentation.Api.vbaProject);
 

@@ -547,6 +547,9 @@ function (window, undefined) {
 		this.Id = 0;
 		this.LastId = 0;
 		this.Initials = "";
+		this.ColorIndex = null;
+		this.UserId = null;
+		this.ProviderId = null;
 	}
 
 	AscFormat.InitClass(CCommentAuthor, AscFormat.CBaseNoIdObject, 0);
@@ -556,6 +559,15 @@ function (window, undefined) {
 		for (var i = 0; i < arr.length; i++) {
 			if (arr[i].length > 0) this.Initials += (arr[i].substring(0, 1));
 		}
+	};
+	/**
+	 * What the file says about this author. The ids are given again on each save
+	 */
+	CCommentAuthor.prototype.setFileAuthor = function (fileAuthor) {
+		this.Initials = fileAuthor.Initials;
+		this.ColorIndex = fileAuthor.ColorIndex;
+		this.UserId = fileAuthor.UserId;
+		this.ProviderId = fileAuthor.ProviderId;
 	};
 
 
