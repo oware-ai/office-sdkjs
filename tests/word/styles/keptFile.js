@@ -172,6 +172,29 @@ $(function ()
 		assert.strictEqual(GetWritten()[0].Replies[0].Content, CONTENT, "Its reply is still the same");
 	});
 
+	QUnit.test("Lists in comments", function (assert)
+	{
+		const numbering = logicDocument.GetNumbering();
+		numbering.CreateNum(); // so that the list gets another number than in the file
+		const num  = numbering.CreateNum();
+		const data = new AscCommon.CCommentData();
+		data.m_sText      = "text";
+		data.m_nDurableId = 100;
+
+		const comments = logicDocument.Comments;
+		const content  = AscCommon.Base64.encode(new Uint8Array([9, 0x2C, 1, 0, 0, 9]));
+		comments.SetFileContent(data, content, [1], {300 : num});
+
+		const map = BinaryNumberingTableWriter.GetNumIdMap(logicDocument);
+		assert.strictEqual(map[num.GetId()], Object.keys(numbering.Num).indexOf(num.GetId()) + 1, "Number in the new file");
+		assert.deepEqual(Array.from(comments.GetFileContent(data, map)), [9, map[num.GetId()], 0, 0, 0, 9], "The list has the new number");
+		assert.strictEqual(comments.GetFileContent(data, {}), null, "The list is gone");
+
+		data.m_nDurableId = 101;
+		comments.SetFileContent(data, content, [1], {});
+		assert.strictEqual(comments.GetFileContent(data, map), null, "The file has no such list");
+	});
+
 	QUnit.test("Content controls", function (assert)
 	{
 		function AddControl(text)

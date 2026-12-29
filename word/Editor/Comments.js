@@ -893,20 +893,41 @@ function CCommentDrawingRect(X, Y, W, H, CommentId, InvertTransform)
 	 * Remember the content a comment has in the file, because the editor has only its text
 	 * @param {CCommentData} data
 	 * @param {string} content - base64
+	 * @param {number[]} [numPositions] - where the content has the number of a list
+	 * @param {object} [numbers] - the lists of the file by their numbers
 	 */
-	CComments.prototype.SetFileContent = function(data, content)
+	CComments.prototype.SetFileContent = function(data, content, numPositions, numbers)
 	{
-		if (null !== data.m_nDurableId)
-			this.m_oFileContents[data.m_nDurableId] = {text : data.m_sText, content : content};
+		if (null === data.m_nDurableId)
+			return;
+
+		const bytes = AscCommon.Base64.decode(content);
+		const lists = (numPositions || []).map(pos =>
+		{
+			const num = numbers[bytes[pos] | bytes[pos + 1] << 8 | bytes[pos + 2] << 16 | bytes[pos + 3] << 24];
+			return {pos : pos, id : num ? num.GetId() : null};
+		});
+		if (lists.every(list => null !== list.id))
+			this.m_oFileContents[data.m_nDurableId] = {text : data.m_sText, bytes : bytes, lists : lists};
 	};
 	/**
 	 * @param {CCommentData} data
-	 * @returns {?string} null if the text has changed since
+	 * @param {object} [numIdMap] - the numbers that the lists get in the new file, by their ids
+	 * @returns {?Uint8Array} null if the text has changed since, or a list is gone
 	 */
-	CComments.prototype.GetFileContent = function(data)
+	CComments.prototype.GetFileContent = function(data, numIdMap)
 	{
 		const item = null !== data.m_nDurableId ? this.m_oFileContents[data.m_nDurableId] : null;
-		return item && item.text === data.m_sText ? item.content : null;
+		if (!item || item.text !== data.m_sText || !item.lists.every(list => numIdMap && numIdMap[list.id]))
+			return null;
+
+		const bytes = item.bytes.slice();
+		item.lists.forEach(list =>
+		{
+			for (let i = 0; i < 4; ++i)
+				bytes[list.pos + i] = numIdMap[list.id] >> 8 * i & 0xFF;
+		});
+		return bytes;
 	};
 	CComments.prototype.isUse = function()
 	{
