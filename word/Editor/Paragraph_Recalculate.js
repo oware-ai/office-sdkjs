@@ -3763,16 +3763,16 @@ CParagraphRecalculateStateWrap.prototype.ResetLastAutoHyphen = function()
 };
 CParagraphRecalculateStateWrap.prototype.checkLastAutoHyphen = function()
 {
-	if (!this.isAutoHyphenation())
-		return;
-	
 	this.ResetLastAutoHyphen();
 	let lastItem = this.LastItem;
-	if (!lastItem || lastItem !== this.lastAutoHyphen)
-		return;
-	
-	if (this.isExceedConsecutiveAutoHyphenLimit())
-		return;
+	if (!lastItem || !this.isSoftHyphen(lastItem))
+	{
+		if (!this.isAutoHyphenation() || !lastItem || lastItem !== this.lastAutoHyphen)
+			return;
+
+		if (this.isExceedConsecutiveAutoHyphenLimit())
+			return;
+	}
 	
 	this.LastHyphenItem = lastItem;
 	lastItem.SetTemporaryHyphenAfter(true);
@@ -4434,6 +4434,24 @@ CParagraphRecalculateStateWrap.prototype.getAutoHyphenWidth = function(item, run
 	if (!this.isAutoHyphenation() || !item || !item.IsText() || !item.isHyphenAfter())
 		return 0;
 	
+	return this.getHyphenWidth(run);
+};
+CParagraphRecalculateStateWrap.prototype.isSoftHyphen = function(item)
+{
+	return para_Text === item.Type && item.IsSoftHyphen();
+};
+/**
+ * Whether the line can be broken after this element. After a soft hyphen only if there is a place for the hyphen
+ */
+CParagraphRecalculateStateWrap.prototype.isBreakAfter = function(item, run, textPr, x, width)
+{
+	if (this.isSoftHyphen(item))
+		return this.isFitOnLine(x, width + this.getHyphenWidth(run));
+
+	return item.IsSpaceAfter(textPr.RFonts.Hint);
+};
+CParagraphRecalculateStateWrap.prototype.getHyphenWidth = function(run)
+{
 	let textPr = run.Get_CompiledPr(false);
 	let fontInfo = textPr.GetFontInfo(AscWord.fontslot_ASCII);
 	return AscFonts.GetGraphemeWidth(AscCommon.g_oTextMeasurer.GetGraphemeByUnicode(0x002D, fontInfo.Name, fontInfo.Style)) * textPr.FontSize;

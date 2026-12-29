@@ -334,4 +334,51 @@ $(function ()
 			assert.strictEqual(drawings[0].wrapText, largest, "Sides");
 		});
 	});
+
+	QUnit.test("Soft hyphens", function (assert)
+	{
+		const run = new AscWord.CRun();
+		run.AddText("hy");
+		run.AddToContentToEnd(AscWord.CreateSoftHyphen());
+		run.AddText("phen \u00AD");
+		logicDocument.GetElement(0).AddToContent(0, run);
+		Reopen();
+		const items = [];
+		logicDocument.GetElement(0).CheckRunContent(function(run)
+		{
+			run.Content.forEach(function(item)
+			{
+				if (item.IsText() && 0x00AD === item.GetCodePoint())
+					items.push(item.IsSoftHyphen());
+			});
+		});
+		assert.deepEqual(items, [true, false], "The soft hyphen and the character are both there");
+	});
+
+	QUnit.test("Settings of table cells", function (assert)
+	{
+		const hideMark = "w12", fitText = "w14";
+		const table = AscTest.CreateTable(1, 2);
+		logicDocument.AddToContent(0, table);
+		const pr = table.GetRow(0).GetCell(0).Pr.Copy();
+		pr.Kept = new AscWord.KeptValues();
+		pr.Kept.Add(hideMark, 1);
+		pr.Kept.Add(fitText, 0);
+		table.GetRow(0).GetCell(0).Set_Pr(pr);
+
+		const getKept = function(table, cell) {return table.GetRow(0).GetCell(cell).Pr.Kept;};
+		assert.strictEqual(getKept(table.Copy(logicDocument), 0).Get(hideMark), 1, "A copy of the table");
+
+		const writer = new AscCommon.CMemory();
+		pr.Write_ToBinary(writer);
+		const copy = new CTableCellPr();
+		copy.Read_FromBinary(new AscCommon.FT_Stream2(writer.data, writer.GetCurPosition()));
+		assert.ok(copy.Is_Equal(pr), "Changes");
+
+		Reopen();
+		const result = logicDocument.GetElement(0);
+		assert.strictEqual(getKept(result, 0).Get(hideMark), 1, "hideMark");
+		assert.strictEqual(getKept(result, 0).Get(fitText), 0, "tcFitText");
+		assert.strictEqual(getKept(result, 1), undefined, "The other cell has none");
+	});
 });

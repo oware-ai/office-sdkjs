@@ -232,6 +232,10 @@
 	 */
 	CParagraphSpellCheckerCollector.prototype.HandleRunElement = function(oElement, oTextPr, run, inRunPos)
 	{
+		// It is inside the word, but not a letter
+		if (this.bWord && para_Text === oElement.Type && oElement.IsSoftHyphen())
+			return;
+
 		if (this.IsWordLetter(oElement))
 		{
 			this.CheckLang(oElement.GetDirectionFlag());

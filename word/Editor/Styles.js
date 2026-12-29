@@ -12174,6 +12174,7 @@ function CTableCellPr()
     this.TextDirection    = undefined;
     this.NoWrap           = undefined;
     this.HMerge           = undefined;
+    this.Kept             = undefined; // What the editor doesn't use, see AscWord.KeptValues
     this.PrChange         = undefined;
     this.ReviewInfo       = undefined;
 }
@@ -12231,6 +12232,7 @@ CTableCellPr.prototype.Copy = function(bCopyPrChange)
 	CellPr.TextDirection = this.TextDirection;
 	CellPr.NoWrap        = this.NoWrap;
 	CellPr.HMerge        = this.HMerge;
+	CellPr.Kept          = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -12298,6 +12300,8 @@ CTableCellPr.prototype.Merge = function(CellPr)
 
 	if (undefined != CellPr.HMerge)
 		this.HMerge = CellPr.HMerge;
+
+	this.Kept = AscWord.KeptValues.Merge(this.Kept, CellPr.Kept);
 };
 /**
  * Merge the settings of a part of a table style (the first row, a band...)
@@ -12365,7 +12369,7 @@ CTableCellPr.prototype.Is_Equal = function(CellPr)
 		|| this.VMerge !== CellPr.VMerge
 		|| this.TextDirection !== CellPr.TextDirection
 		|| this.NoWrap !== CellPr.NoWrap
-		|| this.HMerge !== CellPr.HMerge)
+		|| !this.private_IsEqualMergeAndKept(CellPr))
 		return false;
 
 	return true;
@@ -12389,6 +12393,7 @@ CTableCellPr.prototype.InitDefault = function(nCompatibilityMode)
 	this.TextDirection           = textdirection_LRTB;
 	this.NoWrap                  = false;
 	this.HMerge                  = vmerge_Restart;
+	this.Kept                    = undefined;
 	this.PrChange                = undefined;
 	this.ReviewInfo              = undefined;
 };
@@ -12521,6 +12526,7 @@ CTableCellPr.prototype.Set_FromObject = function(CellPr)
 	this.TextDirection = CellPr.TextDirection;
 	this.NoWrap        = CellPr.NoWrap;
 	this.HMerge        = CellPr.HMerge;
+	this.Kept          = CellPr.Kept;
 
 };
 CTableCellPr.prototype.Check_PresentationPr = function(Theme)
@@ -12684,6 +12690,8 @@ CTableCellPr.prototype.Write_ToBinary = function(Writer)
 	}
 	Flags |= this.private_WriteDiagonalBorders(Writer);
 
+	Flags |= this.private_WriteKept(Writer);
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -12799,6 +12807,25 @@ CTableCellPr.prototype.Read_FromBinary = function(Reader)
 	}
 
 	this.private_ReadDiagonalBorders(Reader, Flags);
+
+	this.private_ReadKept(Reader, Flags);
+};
+CTableCellPr.prototype.private_IsEqualMergeAndKept = function(CellPr)
+{
+	return (this.HMerge === CellPr.HMerge && AscWord.KeptValues.IsEqual(this.Kept, CellPr.Kept));
+};
+CTableCellPr.prototype.private_WriteKept = function(Writer)
+{
+	if (!this.Kept)
+		return 0;
+
+	this.Kept.Write_ToBinary(Writer);
+	return 8388608;
+};
+CTableCellPr.prototype.private_ReadKept = function(Reader, Flags)
+{
+	if (8388608 & Flags)
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CTableCellPr.prototype.private_MergeDiagonalBorders = function(CellPr)
 {

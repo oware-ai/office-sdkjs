@@ -3950,7 +3950,7 @@ ParaRun.prototype.Recalculate_Range = function(PRS, ParaPr, Depth)
 					let isLigature  = Item.IsLigature();
 					let GraphemeLen = isLigature ? Item.GetLigatureWidth() : LetterLen;
 					
-					let isBreakAfter = Item.IsSpaceAfter(textPr.RFonts.Hint);
+					let isBreakAfter = PRS.isBreakAfter(Item, this, textPr, X, SpaceLen + WordLen);
 
 					this.private_UpdateDecimalTab(PRS, ItemType, Item, Pos, X, SpaceLen, WordLen);
 

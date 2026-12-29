@@ -1379,7 +1379,20 @@ CTableCell.prototype =
 
         // NoWrap
         this.SetNoWrap(OtherPr.NoWrap);
+
+        this.private_CopyKept(OtherPr, bCopyOnlyVisualProps);
     },
+
+	// What the editor doesn't use, see AscWord.KeptValues
+	private_CopyKept : function(OtherPr, bCopyOnlyVisualProps)
+	{
+		if (true === bCopyOnlyVisualProps || AscWord.KeptValues.IsEqual(this.Pr.Kept, OtherPr.Kept))
+			return;
+
+		const pr = this.Pr.Copy(true);
+		pr.Kept = OtherPr.Kept;
+		this.Set_Pr(pr);
+	},
 
     Get_W : function()
     {

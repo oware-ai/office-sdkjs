@@ -373,6 +373,10 @@ const KeptSectionItems = {
 	14 : AscWord.KeptValues.LenType.Variable, // docGrid
 	15 : AscWord.KeptValues.LenType.Byte      // bidi
 };
+const KeptCellItems = {
+	12 : AscWord.KeptValues.LenType.Byte, // hideMark
+	14 : AscWord.KeptValues.LenType.Byte  // tcFitText
+};
 const KeptNumItems = {
 	3  : AscWord.KeptValues.LenType.Byte,     // AbstractNum_Type
 	39 : AscWord.KeptValues.LenType.Long      // Tmpl
@@ -5111,6 +5115,7 @@ Binary_tblPrWriter.prototype =
 			this.memory.WriteByte(c_oSerPropLenType.Variable);
 			this.bs.WriteItemWithLength(function(){WriteTrackRevision(oThis.bs, oThis.saveParams.trackRevisionId++, cellPr.ReviewInfo, {btw: oThis, tcPr: cellPr.PrChange});});
 		}
+		AscWord.KeptValues.WriteItems(cellPr.Kept, KeptCellItems, this.memory);
     }
 };
 function BinaryHeaderFooterTableWriter(memory, doc, oNumIdMap, oMapCommentId, saveParams)
@@ -6251,6 +6256,11 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 		this.memory.WriteString2(item.GetLeader());
 	};
 
+	this.GetHyphenType = function (item) {
+		if (item.IsNoBreakHyphen())
+			return c_oSerRunType.nonBreakHyphen;
+		return item.IsSoftHyphen() ? c_oSerRunType.softHyphen : undefined;
+	};
     this.WriteRunContent = function (oRun, nStart, nEnd, delText)
     {
         var oThis = this;
@@ -6274,9 +6284,10 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
             switch ( item.Type )
             {
                 case para_Text:
-                    if (item.IsNoBreakHyphen()) {
+                    var hyphenType = this.GetHyphenType(item);
+                    if (undefined !== hyphenType) {
 						sCurText = this.WriteText(sCurText, textType);
-                        oThis.memory.WriteByte(c_oSerRunType.nonBreakHyphen);
+                        oThis.memory.WriteByte(hyphenType);
                         oThis.memory.WriteLong(c_oSerPropLenType.Null);
                     } else {
                         sCurText += AscCommon.encodeSurrogateChar(item.Value);
@@ -11243,9 +11254,13 @@ Binary_tblPrReader.prototype =
             Pr.NoWrap = (this.stream.GetUChar() != 0);
         }
         else
-            res = c_oSerConstants.ReadUnknown;
+            res = this.ReadKeptCellPr(type, length, Pr);
         return res;
     },
+	ReadKeptCellPr : function(type, length, Pr)
+	{
+		return AscWord.KeptValues.ReadItem(Pr, KeptCellItems, this.stream, type, length) ? c_oSerConstants.ReadOk : c_oSerConstants.ReadUnknown;
+	},
 	GetNewMargin: function()
     {
         return {Bottom: undefined, Left: undefined, Right: undefined, Top: undefined};
@@ -12567,7 +12582,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
         }
         else if (c_oSerRunType.softHyphen === type)
         {
-            //todo
+            oNewElem = AscWord.CreateSoftHyphen();
         }
 		else if (c_oSerRunType.separator === type)
 		{
@@ -14016,7 +14031,7 @@ function Binary_oMathReader(stream, oReadResult, curNote, openParams)
         }
         else if (c_oSerRunType.softHyphen === type)
         {
-            //todo
+            oNewElem = AscWord.CreateSoftHyphen();
         }
 		else if (c_oSerRunType.separator === type)
 		{
