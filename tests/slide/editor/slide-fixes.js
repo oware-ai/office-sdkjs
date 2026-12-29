@@ -1118,6 +1118,24 @@ $(function ()
 		assert.strictEqual(paragraph.TextPr.Value.Kept, undefined, "Undo");
 	});
 
+	QUnit.test("Controls of a slide are saved again", function (assert)
+	{
+		const read = function (reader)
+		{
+			const cSld = new AscFormat.CSld();
+			reader.ReadCSld(cSld);
+			return cSld;
+		};
+		const cSld = new AscFormat.CSld();
+		cSld.keptRecords = [{type : 2, data : new Uint8Array([0, 1, 0, 0, 0, 7])}];
+		const result = AscFormat.ExecuteNoHistory(function ()
+		{
+			return ReadBack(cSld, function (writer, value) {writer.WriteCSld(value);}, read);
+		}, this, []);
+		assert.strictEqual(result.keptRecords.length, 1);
+		assert.deepEqual([result.keptRecords[0].type, Array.from(result.keptRecords[0].data)], [2, [0, 1, 0, 0, 0, 7]]);
+	});
+
 	QUnit.test("The creation id of a slide is saved, but not copied", function (assert)
 	{
 		const id = 4011969123; // Over the limit of signed numbers

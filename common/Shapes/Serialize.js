@@ -4915,6 +4915,7 @@ function BinaryPPTYLoader()
                     csld.creationId = s.GetULong() >>> 0;
                     break;
                 }
+                case AscCommon.c_nSlideControlsRecord:
                 case AscCommon.c_nKeptPartRecord:
                 {
                     this.KeepRecord(csld, _at);

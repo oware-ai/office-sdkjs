@@ -87,6 +87,7 @@ var c_oMainTables = {
 const c_nKeptPartRecord = 200;
 const c_nChangedTransitionRecord = 201; // what was kept of a transition that was changed
 // In the common data of a slide
+const c_nSlideControlsRecord = 2;
 const c_nCreationIdRecord = 3;
 // Of a modern comment
 const c_nCommentIdsRecord = 100;
@@ -6307,6 +6308,7 @@ function CBinaryFileWriter()
     window['AscCommon'].c_oMainTables = c_oMainTables;
     window['AscCommon'].c_nKeptPartRecord = c_nKeptPartRecord;
     window['AscCommon'].c_nCreationIdRecord = c_nCreationIdRecord;
+    window['AscCommon'].c_nSlideControlsRecord = c_nSlideControlsRecord;
     window['AscCommon'].c_nCommentIdsRecord = c_nCommentIdsRecord;
     window['AscCommon'].c_nKeptCommentRecord = c_nKeptCommentRecord;
     window['AscCommon'].c_nModernAuthorsRecord = c_nModernAuthorsRecord;
