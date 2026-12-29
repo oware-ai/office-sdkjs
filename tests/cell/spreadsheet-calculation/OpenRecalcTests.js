@@ -1052,6 +1052,26 @@ $(function () {
 		}), ["image3.png", "image4.png", null, null, null, null, null], "The file for a cell");
 	});
 
+	QUnit.test("The default row height of the file", function (assert) {
+		function getSavedHeight(change) {
+			const wb = reopen(function (wb) {
+				const ws = wb.getWorksheet(0);
+				ws.getAllRow().setHeight(14.4);
+				ws.oSheetFormatPr.dFileRowHeight = 14.4;
+				change(ws);
+			});
+			return wb.getWorksheet(0).oSheetFormatPr.dFileRowHeight;
+		}
+		assert.strictEqual(getSavedHeight(function (ws) {
+			ws.setDefaultHeight(14.25);
+			assert.strictEqual(ws.oSheetFormatPr.oAllRow.h, 14.25, "The view uses the height it measured");
+		}), 14.4, "Measuring doesn't change the file");
+		assert.strictEqual(getSavedHeight(function (ws) {
+			ws.oSheetFormatPr.oAllRow.setCustomHeight(true);
+			ws.oSheetFormatPr.oAllRow.h = 30;
+		}), 30, "A height somebody set");
+	});
+
 	QUnit.test("Formats of conditional formatting rules", function (assert) {
 		function addRule(ws, formula, isBold) {
 			const rule = new AscCommonExcel.CConditionalFormattingRule();

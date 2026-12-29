@@ -6322,11 +6322,12 @@
 			}
             if(null !== ws.oSheetFormatPr.oAllRow) {
                 var oAllRow = ws.oSheetFormatPr.oAllRow;
-                if(oAllRow.h)
+                const defaultRowHeight = ws.oSheetFormatPr.getRowHeightForFile();
+                if(defaultRowHeight)
                 {
                     this.memory.WriteByte(c_oSerSheetFormatPrTypes.DefaultRowHeight);
                     this.memory.WriteByte(c_oSerPropLenType.Double);
-                    this.memory.WriteDouble2(oAllRow.h);
+                    this.memory.WriteDouble2(defaultRowHeight);
                 }
                 if(oAllRow.getCustomHeight())
                 {
@@ -12487,7 +12488,8 @@
             else if ( c_oSerSheetFormatPrTypes.DefaultRowHeight == type )
             {
                 var oAllRow = oWorksheet.getAllRow();
-                oAllRow.setHeight(this.stream.GetDoubleLE());
+                oWorksheet.oSheetFormatPr.dFileRowHeight = this.stream.GetDoubleLE();
+                oAllRow.setHeight(oWorksheet.oSheetFormatPr.dFileRowHeight);
             }
             else if ( c_oSerSheetFormatPrTypes.CustomHeight == type )
             {

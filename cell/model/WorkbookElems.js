@@ -6407,6 +6407,8 @@ StyleManager.prototype =
 		this.nOutlineLevelCol = 0;
 		this.nOutlineLevelRow = 0;
 		this.oAllRow = null;
+		// The height as the file has it: the view puts the height it measured into oAllRow
+		this.dFileRowHeight = null;
 	}
 	SheetFormatPr.prototype.clone = function () {
 		var oRes = new SheetFormatPr();
@@ -6414,10 +6416,17 @@ StyleManager.prototype =
 		oRes.dDefaultColWidth = this.dDefaultColWidth;
 		oRes.nOutlineLevelCol = this.nOutlineLevelCol;
 		oRes.nOutlineLevelRow = this.nOutlineLevelRow;
+		oRes.dFileRowHeight = this.dFileRowHeight;
 		if (null != this.oAllRow) {
 			oRes.oAllRow = this.oAllRow.clone();
 		}
 		return oRes;
+	};
+	SheetFormatPr.prototype.getRowHeightForFile = function () {
+		if (!this.oAllRow || this.oAllRow.getCustomHeight()) {
+			return this.oAllRow && this.oAllRow.h;
+		}
+		return this.dFileRowHeight || this.oAllRow.h;
 	};
 	SheetFormatPr.prototype.correction = function () {
 		if (null !== this.dDefaultColWidth && 0 > this.dDefaultColWidth) {
