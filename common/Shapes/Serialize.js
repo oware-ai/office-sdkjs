@@ -12100,6 +12100,7 @@ function BinaryPPTYLoader()
                     }
                     case 5: // scene3d
                     case 6: // sp3d
+                    case 200: // extensions
                     {
                         this.Reader.KeepRecord(spPr, _at);
                         break;

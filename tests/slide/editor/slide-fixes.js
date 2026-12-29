@@ -624,6 +624,21 @@ $(function ()
 		assert.deepEqual(Array.from(spPr.keptRecords[1].data), [6, 2, 3], "As they were");
 		assert.ok(spPr.geometry && spPr.Fill, "The other settings are still read");
 
+		// Word has a reader of its own
+		const ofWord = ReadBack(shape.spPr, function (writer, value) {writer.WriteSpPr(value);}, function (reader)
+		{
+			const loader = AscCommon.pptx_content_loader;
+			const old = [loader.stream, loader.Reader];
+			const result = new AscFormat.CSpPr();
+			loader.stream = reader.stream;
+			loader.Reader = reader;
+			loader.ReadSpPr(result);
+			loader.stream = old[0];
+			loader.Reader = old[1];
+			return result;
+		});
+		assert.deepEqual(getTypes(ofWord), [5, 6, 200], "Also in Word");
+
 		const nvSpPr = ReadBack(shape.nvSpPr, function (writer, value) {writer.WriteUniNvPr(value);}, function (reader)
 		{
 			return reader.ReadNvUniProp(shape);
