@@ -3352,6 +3352,15 @@
 
 			this.tabSelected = null;
 
+			// Only saved again
+			this.Kept = undefined;
+			// View type of the file, when the editor shows another one
+			this.fileView = null;
+			// Selections of the panes that aren't active: [{pane, data}]
+			this.paneSelections = null;
+			// Views of the sheet in other windows
+			this.otherViews = null;
+
 			return this;
 		}
 
@@ -3369,6 +3378,10 @@
 				result.topLeftCell = this.topLeftCell;
 				result.rightToLeft = this.rightToLeft;
 				result.showFormulas = this.showFormulas;
+				result.Kept = this.Kept;
+				result.fileView = this.fileView;
+				result.paneSelections = this.paneSelections;
+				result.otherViews = this.otherViews;
 				return result;
 			},
 			isEqual: function (settings) {
@@ -3426,6 +3439,11 @@
 			// CellAddress for convenience
 			this.topLeftFrozenCell = null;
 
+			// Only saved again
+			this.activePane = null;
+			// Content of the item, for a pane that the editor doesn't show
+			this.data = null;
+
 			return this;
 		}
 
@@ -3440,7 +3458,16 @@
 			res.ySplit = this.ySplit;
 			res.topLeftFrozenCell = this.topLeftFrozenCell ?
 				new AscCommon.CellAddress(this.topLeftFrozenCell.row, this.topLeftFrozenCell.col) : null;
+			res.activePane = this.activePane;
+			res.data = this.data;
 			return res;
+		};
+		/**
+		 * The pane is still the one that was read from the file
+		 */
+		asc_CPane.prototype.isFromFile = function () {
+			return null !== this.data && (!this.isInit() ||
+				(this.topLeftFrozenCell.getCol0() === this.xSplit && this.topLeftFrozenCell.getRow0() === this.ySplit));
 		};
 		asc_CPane.prototype.init = function () {
 			// ToDo for now we handle only frozen and frozenSplit

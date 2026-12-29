@@ -3333,6 +3333,10 @@
 
 		this.CellStyles = new AscCommonExcel.CCellStyles();
 		this.TableStyles = new Asc.CTableStyles();
+		// Only saved again: palette and recent colors as xml, settings of the window, other windows
+		this.stylesColors = null;
+		this.workbookView = {Kept: undefined};
+		this.otherWorkbookViews = [];
 		this.SlicerStyles = new Asc.CSlicerStyles();
 		this.oStyleManager = new AscCommonExcel.StyleManager();
 		this.sharedStrings = new AscCommonExcel.CSharedStrings();
@@ -14996,6 +15000,7 @@
 		var oldValue = sheetView.view;
 		if (oldValue !== val) {
 			sheetView.view = val;
+			sheetView.fileView = null;
 			if (addToHistory) {
 				AscCommon.History.Create_NewPoint();
 				AscCommon.History.StartTransaction();

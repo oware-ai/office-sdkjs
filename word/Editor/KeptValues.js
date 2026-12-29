@@ -152,9 +152,9 @@
 	/**
 	 * For items that are written as type, length, value. The others are type, length type, value
 	 */
-	KeptValues.WriteItemsWithLength = function(kept, types, memory)
+	KeptValues.WriteItemsWithLength = function(kept, types, memory, skip)
 	{
-		KeptValues.private_WriteItems(kept, types, memory, false);
+		KeptValues.private_WriteItems(kept, types, memory, false, skip);
 	};
 	KeptValues.private_WriteItems = function(kept, types, memory, isLenType, skip)
 	{

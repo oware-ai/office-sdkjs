@@ -708,4 +708,63 @@ $(function () {
 		assert.deepEqual(copy.note, note, "Sent to other editors");
 		assert.strictEqual(comments[0].clone().isNote(), true, "Copied");
 	});
+
+	QUnit.module("Views and fonts of the file");
+
+	QUnit.test("Settings the editor doesn't use are saved again", function (assert) {
+		const kept = function (values) {
+			const res = new AscWord.KeptValues();
+			Object.keys(values).forEach(function (key) {
+				res.Add(key, values[key]);
+			});
+			return res;
+		};
+		const activePane = AscCommonExcel.EActivePane;
+		const wb = reopen(function (wb, ws) {
+			wb.TableStyles.DefaultTableStyle = "TableStyleLight9";
+			wb.stylesColors = "<colors/>";
+			wb.workbookView.Kept = kept({w2: 0, w7: 750, w10: 16000});
+			wb.otherWorkbookViews.push({Kept: kept({w0: 5, w5: 0})});
+
+			const view = ws.sheetViews[0];
+			view.Kept = kept({w0: 12, w16: 80});
+			view.pane = new AscCommonExcel.asc_CPane();
+			view.pane.topLeftFrozenCell = new AscCommon.CellAddress(2, 1, 0);
+			ws.selectionRange.assign2(new Asc.Range(4, 5, 4, 5));
+
+			const cell = ws.getRange2("A1");
+			cell.setValue("text");
+			const font = new AscCommonExcel.Font();
+			font.assign(AscCommonExcel.g_oDefaultFormat.Font);
+			font.addKept(201, 1);
+			font.addKept(202, 238);
+			font.addKept(206, 1);
+			cell.setFont(font);
+		});
+		const ws = wb.getWorksheet(0);
+		assert.strictEqual(wb.TableStyles.DefaultTableStyle, "TableStyleLight9", "Default table style");
+		assert.strictEqual(wb.stylesColors, "<colors/>", "Palette");
+		assert.deepEqual(wb.workbookView.Kept.Values, {w2: 0, w7: 750, w10: 16000}, "Window");
+		assert.deepEqual(wb.otherWorkbookViews.map(function (view) {
+			return view.Kept.Values;
+		}), [{w5: 0}], "Other window, without a sheet that doesn't exist");
+
+		const view = ws.sheetViews[0];
+		assert.deepEqual(view.Kept.Values, {w0: 12, w10: 1, w16: 80}, "Sheet view, the active sheet is selected");
+		assert.deepEqual([view.pane.state, view.pane.xSplit, view.pane.ySplit, view.pane.activePane], ["frozen", 1, 2, activePane.bottomRight], "Pane");
+		assert.strictEqual(view.pane.isFromFile(), true, "Pane as in the file");
+		view.pane.topLeftFrozenCell = new AscCommon.CellAddress(5, 1, 0);
+		assert.strictEqual(view.pane.isFromFile(), false, "Changed pane");
+		assert.strictEqual(ws.selectionRange.activeCell.getName(), "E6", "Selection");
+
+		let font = null;
+		ws.getRange2("A1")._foreachNoEmpty(function (cell) {
+			font = cell.xfs.font.clone();
+		});
+		assert.strictEqual(font.kept, "201:1;202:238;206:1", "Font");
+		font.setName(font.fn);
+		assert.strictEqual(font.kept, "201:1;202:238;206:1", "Same font name");
+		font.setName("Arial");
+		assert.strictEqual(font.kept, "206:1", "Family and charset belong to the old font name");
+	});
 });

@@ -611,7 +611,8 @@ var g_oFontProperties = {
 		u: 5,
 		s: 6,
 		c: 7,
-		va: 8
+		va: 8,
+		kept: 9
 	};
 
 	/** @constructor */
@@ -627,16 +628,21 @@ var g_oFontProperties = {
 		this.va = null;
 		this.skip = null;
 		this.repeat = null;
+		// Properties that are only saved again: "type:value;type:value"
+		this.kept = null;
 
 		this._hash;
 		this._index;
 	}
+	// These belong to the font name
+	Font.KeptFamily = 201;
+	Font.KeptCharset = 202;
 	Font.prototype.Properties = g_oFontProperties;
 	Font.prototype.getHash = function() {
 		if(!this._hash){
 			var color = this.c ? this.c.getHash() : '';
 			this._hash = this.fn + '|' +this.scheme + '|' +this.fs + '|' +this.b + '|' +this.i + '|' +this.u + '|' +
-				this.s + '|' + color + '|' +this.va + '|' + this.skip + '|' +this.repeat;
+				this.s + '|' + color + '|' +this.va + '|' + this.skip + '|' +this.repeat + (this.kept ? '|' + this.kept : '');
 		}
 		return this._hash;
 	};
@@ -674,6 +680,31 @@ var g_oFontProperties = {
 		this.va = font.va;
 		this.skip = font.skip;
 		this.repeat = font.repeat;
+		this.kept = font.kept;
+	};
+	Font.prototype.addKept = function(type, val) {
+		this.kept = (this.kept ? this.kept + ";" : "") + type + ":" + val;
+	};
+	/**
+	 * @param {function(number, number)} callback gets type and value
+	 */
+	Font.prototype.forEachKept = function(callback) {
+		if (this.kept) {
+			this.kept.split(";").forEach(function (item) {
+				const parts = item.split(":");
+				callback(parseInt(parts[0]), parseInt(parts[1]));
+			});
+		}
+	};
+	Font.prototype.removeKeptOfName = function() {
+		const old = new Font();
+		old.kept = this.kept;
+		this.kept = null;
+		old.forEachKept((type, val) => {
+			if (Font.KeptFamily !== type && Font.KeptCharset !== type) {
+				this.addKept(type, val);
+			}
+		});
 	};
 	Font.prototype.assignFromObject = function(font) {
 		if (null != font.fn) {
@@ -708,6 +739,9 @@ var g_oFontProperties = {
 		}
 		if (null != font.repeat) {
 			this.setRepeat(font.repeat);
+		}
+		if (null != font.kept) {
+			this.kept = font.kept;
 		}
 	};
     Font.prototype.assignFromTextPr = function (textPr) {
@@ -756,12 +790,13 @@ var g_oFontProperties = {
 		}
 		oRes.skip = this.skip || font.skip;
 		oRes.repeat = this.repeat || font.repeat;
+		oRes.kept = this.fn ? this.kept : (this.kept || font.kept);
 		return oRes;
 	};
 	Font.prototype.isEqual = function (font) {
 		var bRes = this.fs == font.fs && this.b == font.b && this.i == font.i && this.u == font.u && this.s == font.s &&
 			g_oColorManager.isEqual(this.c, font.c) && this.va == font.va && this.skip == font.skip &&
-			this.repeat == font.repeat;
+			this.repeat == font.repeat && this.kept == font.kept;
 		if (bRes) {
 			var schemeThis = this.getScheme();
 			var schemeOther = font.getScheme();
@@ -821,6 +856,9 @@ var g_oFontProperties = {
 		if (this.repeat != oFont.repeat) {
 			this.repeat = oDefVal.repeat;
 		}
+		if (this.kept != oFont.kept) {
+			this.kept = oDefVal.kept;
+		}
 	};
 	Font.prototype.subtractEqual = function (oFont, oDefVal) {
 		if (this.fn === oFont.fn) {
@@ -856,11 +894,17 @@ var g_oFontProperties = {
 		if (this.repeat === oFont.repeat) {
 			this.repeat = oDefVal.repeat;
 		}
+		if (this.kept === oFont.kept) {
+			this.kept = oDefVal.kept;
+		}
 	};
 	Font.prototype.getName = function () {
 		return this.fn || g_oDefaultFormat.Font.fn;
 	};
 	Font.prototype.setName = function (val) {
+		if (this.kept && this.fn !== val) {
+			this.removeKeptOfName();
+		}
 		return this.fn = val;
 	};
 	Font.prototype.getScheme = function () {
@@ -952,6 +996,8 @@ var g_oFontProperties = {
 				return this.c;
 			case this.Properties.va:
 				return this.va;
+			case this.Properties.kept:
+				return this.kept;
 		}
 	};
 	Font.prototype.setProperty = function (nType, value) {
@@ -982,6 +1028,9 @@ var g_oFontProperties = {
 				break;
 			case this.Properties.va:
 				this.va = value;
+				break;
+			case this.Properties.kept:
+				this.kept = value;
 				break;
 		}
 	};
@@ -1099,7 +1148,21 @@ var g_oFontProperties = {
 					break;
 			}
 		}
-		stream.Skip2(3);
+		const family = stream.GetUChar();
+		if (family > 0) {
+			this.addKept(Font.KeptFamily, family);
+		}
+		const charset = stream.GetUChar();
+		if (charset > 0) {
+			this.addKept(Font.KeptCharset, charset);
+		}
+		// condense, extend, outline, shadow
+		[[203, 0x40], [204, 0x80], [205, 0x10], [206, 0x20]].forEach(flag => {
+			if (0 !== (grbit & flag[1])) {
+				this.addKept(flag[0], 1);
+			}
+		});
+		stream.Skip2(1);
 
 		var xColorType = stream.GetUChar();
 		var index = stream.GetUChar();
