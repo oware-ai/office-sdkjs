@@ -10576,6 +10576,8 @@ $(function () {
 			const actual = parser.calculate().getValue();
 			assert.ok(Math.abs(actual - expected[name]) < dif, formula + " returned " + actual);
 		}
+	});
+
 	QUnit.test("COVAR pairs cells by position, including gaps", function (assert) {
 		const sheet = new AscCommonExcel.Worksheet(wb, -1);
 		for (let row = 1; row <= 4; row++) {

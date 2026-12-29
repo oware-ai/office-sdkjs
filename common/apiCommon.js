@@ -1538,7 +1538,6 @@ function (window, undefined) {
 	asc_ChartSettings.prototype.getDataLabelsPos = function () {
 		return this.dataLabelsPos;
 	};
-	};
 	asc_ChartSettings.prototype.getTrendlineType = function () {
 		return this.trendlineType;
 	};
