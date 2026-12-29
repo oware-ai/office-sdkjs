@@ -127,6 +127,48 @@ $(function () {
 		assert.deepEqual(xml(ws), before, "Undo");
 	});
 
+	QUnit.test("Page breaks of a view", function (assert) {
+		const BREAKS = '<customSheetViews><customSheetView guid="{1}"><rowBreaks count="2" manualBreakCount="1"><brk id="4" max="16383" man="1"/><brk id="9" max="16383"/></rowBreaks>'
+			+ '<colBreaks count="1" manualBreakCount="1"><brk id="3" max="1048575" man="1"/></colBreaks></customSheetView></customSheetViews>';
+		const ws = prepare([BREAKS]);
+		const before = xml(ws);
+		ws.insertRowsBefore(1, 2);
+		has(assert, ws, '<brk id="6" max="16383" man="1"/><brk id="11" max="16383"/>', "Rows");
+		has(assert, ws, '<brk id="3" max="1048575" man="1"/>', "Columns stay");
+		ws.insertColsBefore(0, 1);
+		has(assert, ws, '<brk id="4" max="1048575" man="1"/>', "Columns");
+		ws.removeRows(6, 6);
+		has(assert, ws, '<rowBreaks count="1" manualBreakCount="0"><brk id="10" max="16383"/></rowBreaks>', "A removed row");
+		ws.removeCols(4, 4);
+		assert.strictEqual(xml(ws).join("").indexOf("<colBreaks"), -1, "No list without breaks");
+		for (let i = 0; i < 4; ++i)
+			AscCommon.History.Undo();
+		assert.deepEqual(xml(ws), before, "Undo");
+	});
+
+	QUnit.test("Copy of a sheet", function (assert) {
+		const ws = prepare([SCENARIOS, VIEWS, '<webPublishItems count="1"><webPublishItem id="1" divId="a" sourceType="sheet" destinationFile="a.htm"/></webPublishItems>']);
+		ws.picture = "image1.png";
+		ws.legacyDrawingHF = new AscCommonExcel.CLegacyDrawingHF(ws);
+		const pictures = ["LH", "CH", "RF"].map(function (id) { return {id : id, graphicObject : {Id : id}}; });
+		pictures.forEach(function (picture) { ws.legacyDrawingHF.addPicture(picture); });
+
+		const wb = ws.workbook;
+		wb.copyWorksheet(0, 1, undefined, undefined, true);
+		const copy = wb.getWorksheet(1);
+		assert.deepEqual(xml(copy), xml(ws).slice(0, 2), "Kept elements");
+		assert.strictEqual(copy.picture, "image1.png", "Background");
+		assert.strictEqual(copy.legacyDrawingHF.ws, copy, "Pictures of the header are of the new sheet");
+
+		copy.legacyDrawingHF.changePicture(pictures[1], null);
+		const names = function (sheet) { return sheet.legacyDrawingHF.drawings.map(function (item) { return item.id; }).join(); };
+		assert.strictEqual(names(copy), "RF,LH", "Only the removed picture goes");
+		assert.strictEqual(names(ws), "RF,CH,LH", "The other sheet has them all");
+
+		copy.insertRowsBefore(0, 1);
+		assert.notDeepEqual(xml(copy), xml(ws).slice(0, 2), "Changes in one sheet don't change the other");
+	});
+
 	QUnit.test("Moved cells", function (assert) {
 		const ws = prepare([SCENARIOS]);
 		const before = xml(ws);

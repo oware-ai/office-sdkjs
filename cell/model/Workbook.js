@@ -7531,6 +7531,7 @@
 		if(wsFrom.rowBreaks) {
 			this.rowBreaks = wsFrom.rowBreaks.clone(this);
 		}
+		AscCommonExcel.KeptItems.copySheet(wsFrom, this);
 
 		// Copy allFormulasCountMap only for same-workbook copy
 		// For cross-workbook copy, it will be regenerated with new indexes

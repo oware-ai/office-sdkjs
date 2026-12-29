@@ -132,8 +132,33 @@
 		}
 		return result.join(" ");
 	}
+	// Page breaks of a view: id is the row or column after the break, max the last one across
+	function changeBreaks(node, change) {
+		const isRow = "rowBreaks" === node.name;
+		const count = node.children.length;
+		node.children = node.children.filter(function(child) {
+			const id = "brk" === child.name ? parseInt(getAttribute(child, "id")) : NaN;
+			if (isNaN(id))
+				return true;
+			const line = isRow ? new Asc.Range(0, id, AscCommon.gc_nMaxCol0, id) : new Asc.Range(id, 0, id, AscCommon.gc_nMaxRow0);
+			const changed = change(line, false);
+			if (changed)
+				setAttribute(child, "id", String(isRow ? changed.r1 : changed.c1));
+			return !!changed;
+		});
+		if (count === node.children.length)
+			return true;
+		const breaks = getElements(node, "brk");
+		setAttribute(node, "count", String(breaks.length));
+		setAttribute(node, "manualBreakCount", String(breaks.filter(function(item) {
+			return "1" === getAttribute(item, "man") || "true" === getAttribute(item, "man");
+		}).length));
+		return breaks.length > 0;
+	}
 	// Returns false when the element has to go
 	function changeOwn(node, change) {
+		if ("rowBreaks" === node.name || "colBreaks" === node.name)
+			return changeBreaks(node, change);
 		const references = REFERENCES[node.name];
 		for (let name in references) {
 			const value = getAttribute(node, name);
@@ -293,6 +318,26 @@
 		});
 	}
 
+	/**
+	 * What only the file knows, for a copy of a sheet. Nothing for the history: others make the same copy
+	 * @param from {AscCommonExcel.Worksheet}
+	 * @param to {AscCommonExcel.Worksheet}
+	 */
+	function copySheet(from, to) {
+		const isSameWorkbook = from.workbook === to.workbook;
+		if (from.keptItems) {
+			to.keptItems = writeItems(readItems(from.keptItems).filter(function(xml) {
+				// A page is published from one sheet. The names of custom views are in the workbook
+				return !/^<webPublishItems[\s>]/.test(xml) && (isSameWorkbook || !/^<customSheetViews[\s>]/.test(xml));
+			}));
+		}
+		// The pictures are files of the workbook
+		if (!isSameWorkbook)
+			return;
+		to.picture = from.picture;
+		to.legacyDrawingHF = from.legacyDrawingHF ? from.legacyDrawingHF.clone(to) : null;
+	}
+
 	// The history item of setKeptItems. Wrapped, so that the methods with all other types don't grow
 	const history = AscCommonExcel.UndoRedoWoorksheet.prototype;
 	const undoRedo = history.UndoRedo;
@@ -315,6 +360,7 @@
 		shift       : shift,
 		move        : move,
 		renameSheet : renameSheet,
+		copySheet   : copySheet,
 		read        : readItems,
 		write       : writeItems,
 		fromText    : fromText
