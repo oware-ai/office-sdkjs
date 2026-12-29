@@ -85,6 +85,14 @@ var c_oMainTables = {
 
 // Far away from the numbers that are given one after another
 const c_nKeptPartRecord = 200;
+// In the common data of a slide
+const c_nCreationIdRecord = 3;
+// Of a modern comment
+const c_nCommentIdsRecord = 100;
+const c_nKeptCommentRecord = 200;
+// In the list of authors
+const c_nModernAuthorsRecord = 1;
+const c_nKeptAuthorsRecord = 2;
 const c_nCustomShowsRecord = 201;
 
 function CSeekTableEntry()
@@ -1336,9 +1344,10 @@ function CBinaryFileWriter()
             for (var i in presentation.CommentAuthors)
                 ++_countAuthors;
 
-            if (_countAuthors > 0)
+            if (_countAuthors > 0 || presentation.keptAuthors)
             {
                 this.StartRecord(6);
+                this.WriteRecords(presentation.keptAuthors);
                 this.StartRecord(0);
 
                 this.WriteULong(_countAuthors);
@@ -1377,7 +1386,7 @@ function CBinaryFileWriter()
 			this.EndRecord();
 		}
         if (presentation.writecomments) {
-            this.WriteComments(10, presentation.writecomments);
+            this.WriteComments(10, presentation.writecomments, presentation.keptComments);
         }
         this.WriteCustomShows(presentation);
         this.WriteKeptParts(pres);
@@ -1467,11 +1476,11 @@ function CBinaryFileWriter()
         this.WriteRecord2(3, _slide.timing, function() {
             _slide.timing.toPPTY(oThis);
         });
-        this.WriteComments(4, _slide.writecomments);
+        this.WriteComments(4, _slide.writecomments, _slide.presentation && _slide.presentation.keptComments);
         this.WriteKeptParts(_slide);
         this.EndRecord();
     };
-    this.WriteComments = function(type, comments)
+    this.WriteComments = function(type, comments, keptComments)
     {
         var _countComments = 0;
 
@@ -1520,6 +1529,8 @@ function CBinaryFileWriter()
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }
+                if (keptComments)
+                    oThis.WriteRecords(keptComments[_comment.Data.m_sGuid]);
 
                 oThis.EndRecord();
             }
@@ -1527,6 +1538,15 @@ function CBinaryFileWriter()
             oThis.EndRecord();
             oThis.EndRecord();
         }
+    };
+    // Records that are saved as they were opened
+    this.WriteRecords = function(records)
+    {
+        (records || []).forEach(function(record) {
+            oThis.StartRecord(record.type);
+            oThis.WriteBuffer(record.data, 0, record.data.length);
+            oThis.EndRecord();
+        });
     };
 
 	this.WriteSlideTransition = function (_transition) {
@@ -1786,6 +1806,14 @@ function CBinaryFileWriter()
         }
         oThis.EndRecord();
         oThis.EndRecord();
+
+        // PowerPoint finds the slide of a comment by it. It isn't copied with a slide, as it is unique
+        if (undefined !== cSld.creationId)
+        {
+            oThis.StartRecord(c_nCreationIdRecord);
+            oThis.WriteULong(cSld.creationId);
+            oThis.EndRecord();
+        }
     };
     this.WriteSpTree = function (spTree)
     {
@@ -6153,6 +6181,11 @@ function CBinaryFileWriter()
     window['AscCommon'].GetTableRowHeight = GetTableRowHeight;
     window['AscCommon'].c_oMainTables = c_oMainTables;
     window['AscCommon'].c_nKeptPartRecord = c_nKeptPartRecord;
+    window['AscCommon'].c_nCreationIdRecord = c_nCreationIdRecord;
+    window['AscCommon'].c_nCommentIdsRecord = c_nCommentIdsRecord;
+    window['AscCommon'].c_nKeptCommentRecord = c_nKeptCommentRecord;
+    window['AscCommon'].c_nModernAuthorsRecord = c_nModernAuthorsRecord;
+    window['AscCommon'].c_nKeptAuthorsRecord = c_nKeptAuthorsRecord;
     window['AscCommon'].c_nCustomShowsRecord = c_nCustomShowsRecord;
     window['AscCommon'].CBinaryFileWriter = CBinaryFileWriter;
     window['AscCommon'].pptx_content_writer = new CPPTXContentWriter();

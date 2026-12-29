@@ -4406,6 +4406,64 @@ function BinaryPPTYLoader()
         return slide;
     };
 
+    // Modern comments of PowerPoint: what the editor doesn't use is saved again, unless the comment is deleted. The changes
+    // are applied to the opened file when it is saved, so this doesn't have to be in the history
+    this.KeepComment = function(comment, records)
+    {
+        const data = new AscCommon.CCommentData();
+        comment.ParceAdditionalData(data);
+        if (!data.m_sGuid || !this.presentation)
+            return;
+        this.presentation.keptComments = this.presentation.keptComments || {};
+        this.presentation.keptComments[data.m_sGuid] = records;
+    };
+
+    // Returns the records of a modern comment that the editor doesn't use
+    this.ReadCommentRecords = function(comment, end)
+    {
+        const s = this.stream;
+        const kept = [];
+        while (s.cur < end)
+        {
+            var _rec3 = s.GetUChar();
+            switch (_rec3)
+            {
+                case 0:
+                {
+                    var _end_rec4 = s.cur + s.GetLong() + 4;
+                    s.Skip2(1); // start attributes
+                    while (true)
+                    {
+                        var _at = s.GetUChar();
+                        if (_at == g_nodeAttributeEnd)
+                            break;
+
+                        switch (_at)
+                        {
+                            case 9: { comment.timeZoneBias = s.GetLong(); break; }
+                            default:
+                                return kept;
+                        }
+                    }
+                    s.Seek2(_end_rec4);
+                    break;
+                }
+                case AscCommon.c_nCommentIdsRecord:
+                case AscCommon.c_nKeptCommentRecord:
+                {
+                    kept.push({type: _rec3, data: s.GetBuffer(s.GetULong())});
+                    break;
+                }
+                default:
+                {
+                    s.SkipRecord();
+                    break;
+                }
+            }
+        }
+        return kept;
+    };
+
     this.ReadComments = function(writecomments)
     {
         var s = this.stream;
@@ -4469,43 +4527,14 @@ function BinaryPPTYLoader()
                             }
                         }
 
-                        while (s.cur < _end_rec3)
-                        {
-                            var _rec3 = s.GetUChar();
-                            switch (_rec3)
-                            {
-                                case 0:
-                                {
-                                    var _end_rec4 = s.cur + s.GetLong() + 4;
-                                    s.Skip2(1); // start attributes
-                                    while (true)
-                                    {
-                                        var _at = s.GetUChar();
-                                        if (_at == g_nodeAttributeEnd)
-                                            break;
-
-                                        switch (_at)
-                                        {
-                                            case 9: { _comment.timeZoneBias = s.GetLong(); break; }
-                                            default:
-                                                return;
-                                        }
-                                    }
-                                    s.Seek2(_end_rec4);
-                                    break;
-                                }
-                                default:
-                                {
-                                    s.SkipRecord();
-                                    break;
-                                }
-                            }
-                        }
+                        const kept = this.ReadCommentRecords(_comment, _end_rec3);
 
                         s.Seek2(_end_rec3);
 
                         _comment.Calculate2();
                         writecomments.push(_comment);
+                        if (kept.some(function(record) { return AscCommon.c_nKeptCommentRecord === record.type; }))
+                            this.KeepComment(_comment, kept);
                     }
 
                     break;
@@ -4679,6 +4708,7 @@ function BinaryPPTYLoader()
                         oNotesMaster.changeBackground(cSld.Bg);
                     }
                     oNotesMaster.setCSldName(cSld.name);
+                    oNotesMaster.cSld.creationId = cSld.creationId;
                     break;
                 }
                 case 1:
@@ -4757,6 +4787,7 @@ function BinaryPPTYLoader()
                         oNotes.changeBackground(cSld.Bg);
                     }
                     oNotes.setCSldName(cSld.name);
+                    oNotes.cSld.creationId = cSld.creationId;
                     break;
                 }
                 case 1:
@@ -4812,10 +4843,16 @@ function BinaryPPTYLoader()
                     csld.spTree = this.ReadGroupShapeMain();
                     break;
                 }
+                case AscCommon.c_nCreationIdRecord:
+                {
+                    s.Skip2(4); // len
+                    csld.creationId = s.GetULong() >>> 0;
+                    break;
+                }
                 default:
                 {
-                    s.Seek2(_end_rec);
-                    return;
+                    s.SkipRecord();
+                    break;
                 }
             }
         }

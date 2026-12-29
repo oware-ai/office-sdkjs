@@ -16042,6 +16042,84 @@
 			}
 			return oSldSize;
 		};
+		CPres.prototype.readCommentAuthors = function (s, oPresentattion) {
+			var _end_rec2 = s.cur + s.GetULong() + 4;
+			while (s.cur < _end_rec2) {
+				var _rec = s.GetUChar();
+
+				switch (_rec) {
+					case AscCommon.c_nModernAuthorsRecord: {
+						oPresentattion.keptAuthors = [{type: _rec, data: s.GetBuffer(s.GetULong())}];
+						break;
+					}
+					case 0: {
+						if (oPresentattion.keptAuthors) {
+							const authorsPos = s.cur;
+							oPresentattion.keptAuthors.push({type: AscCommon.c_nKeptAuthorsRecord, data: s.GetBuffer(s.GetULong())});
+							s.cur = authorsPos;
+						}
+						s.Skip2(4); // len
+						var lCount = s.GetULong();
+
+						for (var i = 0; i < lCount; i++) {
+							s.Skip2(1);
+
+							var _author = new AscCommon.CCommentAuthor();
+
+							var _end_rec3 = s.cur + s.GetLong() + 4;
+							s.Skip2(1); // start attributes
+
+							while (true) {
+								var _at2 = s.GetUChar();
+								if (_at2 === g_nodeAttributeEnd)
+									break;
+
+								switch (_at2) {
+									case 0:
+										_author.Id = s.GetLong();
+										break;
+									case 1:
+										_author.LastId = s.GetLong();
+										break;
+									case 2:
+										var _clr_idx = s.GetLong();
+										break;
+									case 3:
+										_author.Name = s.GetString2();
+										break;
+									case 4:
+										_author.Initials = s.GetString2();
+										break;
+									case 5:
+										let id__ = s.GetString2();
+										break;
+									case 6:
+										let userId__ = s.GetString2();
+										break;
+									case 7:
+										let providerId__ = s.GetString2();
+										break;
+									default:
+										break;
+								}
+							}
+
+							s.Seek2(_end_rec3);
+
+							oPresentattion.CommentAuthors[_author.Name] = _author;
+						}
+
+						break;
+					}
+					default: {
+						s.SkipRecord();
+						break;
+					}
+				}
+			}
+
+			s.Seek2(_end_rec2);
+		};
 		CPres.prototype.fromStream = function (s, reader) {
 			var _type = s.GetUChar();
 			var _len = s.GetULong();
@@ -16149,73 +16227,7 @@
 						break;
 					}
 					case 6: {
-						var _end_rec2 = s.cur + s.GetULong() + 4;
-						while (s.cur < _end_rec2) {
-							var _rec = s.GetUChar();
-
-							switch (_rec) {
-								case 0: {
-									s.Skip2(4); // len
-									var lCount = s.GetULong();
-
-									for (var i = 0; i < lCount; i++) {
-										s.Skip2(1);
-
-										var _author = new AscCommon.CCommentAuthor();
-
-										var _end_rec3 = s.cur + s.GetLong() + 4;
-										s.Skip2(1); // start attributes
-
-										while (true) {
-											var _at2 = s.GetUChar();
-											if (_at2 === g_nodeAttributeEnd)
-												break;
-
-											switch (_at2) {
-												case 0:
-													_author.Id = s.GetLong();
-													break;
-												case 1:
-													_author.LastId = s.GetLong();
-													break;
-												case 2:
-													var _clr_idx = s.GetLong();
-													break;
-												case 3:
-													_author.Name = s.GetString2();
-													break;
-												case 4:
-													_author.Initials = s.GetString2();
-													break;
-												case 5:
-													let id__ = s.GetString2();
-													break;
-												case 6:
-													let userId__ = s.GetString2();
-													break;
-												case 7:
-													let providerId__ = s.GetString2();
-													break;
-												default:
-													break;
-											}
-										}
-
-										s.Seek2(_end_rec3);
-
-										oPresentattion.CommentAuthors[_author.Name] = _author;
-									}
-
-									break;
-								}
-								default: {
-									s.SkipRecord();
-									break;
-								}
-							}
-						}
-
-						s.Seek2(_end_rec2);
+						this.readCommentAuthors(s, oPresentattion);
 						break;
 					}
 					case 8: {

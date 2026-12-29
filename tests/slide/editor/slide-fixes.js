@@ -633,6 +633,63 @@ $(function ()
 		assert.deepEqual(result.custShowList, [{name : "Both", id : 0, slides : [1, 0, 1]}], "New places of the slides, without a deleted slide and an empty show");
 	});
 
+	QUnit.test("Modern comments keep what the editor doesn't use", function (assert)
+	{
+		const ids = [1, 2, 3].map(function (n) {return "{0000000" + n + "-0000-4000-8000-000000000000}";});
+		const kept = ids.map(function (id, i) {
+			return [{type : AscCommon.c_nCommentIdsRecord, data : [i, 1]}, {type : AscCommon.c_nKeptCommentRecord, data : [i, 2, 3]}];
+		});
+		function CreateComment(index, parent)
+		{
+			const comment = new AscCommon.CWriteCommentData();
+			comment.Data = new AscCommon.CCommentData();
+			comment.Data.m_sText = "Text " + index;
+			comment.Data.m_sTime = comment.Data.m_sOOTime = "1791972000000";
+			comment.Data.m_sUserId = "S::user@example.com::1";
+			comment.Data.m_sUserName = "User";
+			comment.Data.m_sGuid = ids[index];
+			comment.WriteAuthorId = 1;
+			comment.WriteCommentId = index + 1;
+			comment.WriteParentAuthorId = parent ? 1 : 0;
+			comment.WriteParentCommentId = parent || 0;
+			comment.Calculate();
+			return comment;
+		}
+		// Reads what the slide has saved, as if the file was opened
+		function Reopen(slide, keptComments)
+		{
+			return ReadRecord(function (writer) {
+				writer.WriteComments(4, slide.writecomments, keptComments);
+			}, function (loader) {
+				const target = AddSlide();
+				logicDocument.keptComments = undefined;
+				loader.stream.GetUChar();
+				loader.ReadComments(target.writecomments);
+				target.Load_Comments({});
+				return target;
+			});
+		}
+
+		const source = {writecomments : [CreateComment(0), CreateComment(1, 1), CreateComment(2)]};
+		const all = {};
+		ids.forEach(function (id, i) {all[id] = kept[i];});
+		const slide = Reopen(source, all);
+		assert.deepEqual(logicDocument.keptComments, all, "Records of comments and of a reply");
+		const comments = slide.slideComments.comments;
+		assert.strictEqual(comments.length, 2, "Comments");
+		assert.strictEqual(comments[0].Data.m_aReplies[0].m_sText, "Text 1", "The reply is shown with its comment");
+
+		const changed = comments[0].Data.createDuplicate();
+		changed.SetText("Changed");
+		slide.changeComment(comments[0].Id, changed);
+		comments.splice(1, 1); // The test editor has no interface that removeComment could tell
+		logicDocument.CalculateComments();
+		const result = Reopen(slide, logicDocument.keptComments);
+		assert.deepEqual(Object.keys(logicDocument.keptComments), ids.slice(0, 2), "A changed comment keeps them, a deleted one doesn't");
+		assert.strictEqual(result.slideComments.comments[0].Data.m_sText, "Changed", "The new text");
+		logicDocument.keptComments = undefined;
+	});
+
 	QUnit.test("Parts the editor doesn't use are saved again", function (assert)
 	{
 		const parts = [{name : "ext", xml : "<p:ext uri=\"{1}\"/>"}, {name : "ext", xml : "<p:ext uri=\"{2}\"/>"}];
@@ -649,6 +706,21 @@ $(function ()
 		assert.deepEqual(types, [AscFormat.phType_hdr, AscFormat.phType_dt, AscFormat.phType_sldImg, AscFormat.phType_body, AscFormat.phType_ftr, AscFormat.phType_sldNum],
 			"A new notes master has one of each placeholder");
 	});
+
+	QUnit.test("The creation id of a slide is saved, but not copied", function (assert)
+	{
+		const id = 4011969123; // Over the limit of signed numbers
+		const slide = AddSlide();
+		slide.cSld.creationId = id;
+		const result = ReadRecord(function (writer) {
+			writer.WriteSlide(slide);
+		}, function (loader) {
+			return loader.ReadSlide(0);
+		});
+		assert.strictEqual(result.cSld.creationId, id, "Saved and opened");
+		assert.strictEqual(slide.createDuplicate().cSld.creationId, undefined, "The copy is another slide");
+	});
+
 
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
