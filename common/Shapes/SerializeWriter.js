@@ -6020,9 +6020,10 @@ function CBinaryFileWriter()
             var _writer = this.BinaryFileWriter;
             _writer.WriteShape(shape);
         };
-        this.WriteTextBoxLink = function(shape, logicDocument, saveParams)
+        this.WriteTextBoxLink = function(shape, logicDocument, copyParams, saveParams)
         {
-            if (!shape.textBoxLink || !saveParams)
+            // A pasted text box would take over the text boxes after the one it was copied from
+            if (!shape.textBoxLink || !saveParams || (copyParams && copyParams.isCopyPaste))
                 return;
 
             saveParams.textBoxLinks = saveParams.textBoxLinks || AscWord.getTextBoxLinks(logicDocument);
@@ -6113,7 +6114,7 @@ function CBinaryFileWriter()
             _writer.WriteRecord2(8, shape.modelId, function() {
                 _writer._WriteString1(0, shape.modelId);
             });
-            this.WriteTextBoxLink(shape, Document, saveParams);
+            this.WriteTextBoxLink(shape, Document, copyParams, saveParams);
             shape.writeMacro(_writer);
             if (isUseTmpFill)
             {

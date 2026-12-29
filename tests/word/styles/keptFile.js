@@ -48,9 +48,10 @@ $(function ()
 	}
 	function Open(data)
 	{
-		// Lists would be added to those of the last file, twice as many each time
+		// Lists and building blocks would be added to those of the last file, twice as many each time
 		logicDocument.Numbering.AbstractNum = {};
 		logicDocument.Numbering.Num = {};
+		logicDocument.GetGlossaryDocument().FileDocParts = [];
 		WithZLib(function() {new AscCommonWord.BinaryFileReader(logicDocument, {}).Read(data);});
 	}
 	function Reopen()
@@ -674,6 +675,29 @@ $(function ()
 		}
 	});
 
+	QUnit.test("Hidden drawings", function (assert)
+	{
+		const inline = AddTextBox(false);
+		const anchor = AddTextBox(false);
+		anchor.Set_DrawingType(drawing_Anchor);
+		anchor.Set_WrappingType(WRAPPING_TYPE_SQUARE);
+		AddTextBox(false);
+		inline.docPr.setIsHidden(true);
+		anchor.docPr.setIsHidden(true);
+
+		for (let trip = 1; trip < 3; ++trip)
+		{
+			Reopen();
+			const drawings = logicDocument.GetAllDrawingObjects();
+			assert.deepEqual(drawings.map(function(drawing) {return drawing.IsHidden();}), [true, true, false], "Trip " + trip);
+			assert.notOk(drawings[1].Use_TextWrap(), "The text isn't wrapped around it");
+			AscTest.Recalculate();
+			const shown = logicDocument.DrawingObjects.getAllObjectsOnPage(0);
+			assert.deepEqual(drawings.map(function(drawing) {return shown.includes(drawing.GraphicObj);}), [false, false, true], "Only the other one is on the page");
+			assert.ok(drawings[0].Width > 0, "The one in the line keeps its place");
+		}
+	});
+
 	QUnit.test("Linked text boxes", function (assert)
 	{
 		const get = function()
@@ -695,6 +719,18 @@ $(function ()
 			Reopen();
 			assert.deepEqual(get(), ["4/2", "4/0", "4/1", "-", "-"], "Trip " + trip);
 		}
+
+		// a copy doesn't have the number, or the ones that follow would belong to both
+		const first = logicDocument.GetAllDrawingObjects()[1].GraphicObj;
+		const getLength = function(copyParams)
+		{
+			const memory = new AscCommon.CMemory();
+			AscCommon.pptx_content_writer.WriteTextBoxLink.call({BinaryFileWriter : {
+				StartRecord : function() {memory.WriteByte(1);}, _WriteUInt1 : function() {}, EndRecord : function() {}
+			}}, first, logicDocument, copyParams, new AscCommonWord.DocSaveParams());
+			return memory.GetCurPosition();
+		};
+		assert.deepEqual([getLength({}), getLength({isCopyPaste : true})], [1, 0], "Saved, but not copied");
 
 		// the one in the middle gets a text of its own
 		const middle = logicDocument.GetAllDrawingObjects()[2].GraphicObj;

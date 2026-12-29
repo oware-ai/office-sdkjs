@@ -1543,6 +1543,9 @@
 		};
 
 		CShape.prototype.Search = function (SearchEngine, Type) {
+			if (this.isHiddenObject()) {
+				return;
+			}
 			if (this.textBoxContent) {
 				var dd = this.getDrawingDocument();
 				dd.StartSearchTransform(this.transformText);

@@ -135,8 +135,6 @@ function ParaDrawing(W, H, GraphicObj, DrawingDocument, DocumentContent, Parent)
 	// anchoring to a paragraph
 	this.Locked = false;
 
-	// hidden drawings
-	this.Hidden = null;
 
 	// Horizontal position
 	this.PositionH = {
@@ -971,7 +969,7 @@ ParaDrawing.prototype.Get_Bounds = function()
 };
 ParaDrawing.prototype.Search = function(SearchEngine, Type)
 {
-	if (AscCommon.isRealObject(this.GraphicObj) && typeof this.GraphicObj.Search === "function")
+	if (!this.IsHidden() && AscCommon.isRealObject(this.GraphicObj) && typeof this.GraphicObj.Search === "function")
 	{
 		this.GraphicObj.Search(SearchEngine, Type)
 	}
@@ -1227,7 +1225,7 @@ ParaDrawing.prototype.Draw = function( X, Y, pGraphics, PDSE)
 		pGraphics.m_aDrawings.push(new AscFormat.ParaDrawingStruct(undefined, this));
 		return;
 	}
-	if (this.Is_Inline())
+	if (this.Is_Inline() && !this.IsHidden())
 	{
 		pGraphics.shapePageIndex = nPageIndex;
 		this.draw(pGraphics, PDSE);
@@ -1564,6 +1562,11 @@ ParaDrawing.prototype.deselect = function()
 		this.GraphicObj.deselect();
 };
 
+ParaDrawing.prototype.addToPage = function(pageIndex)
+{
+	if (!this.IsHidden())
+		this.graphicObjects.addObjectOnPage(pageIndex, this.GraphicObj);
+};
 ParaDrawing.prototype.updatePosition3 = function(pageIndex, x, y, oldPageNum)
 {
 	let _x = x;
@@ -1592,7 +1595,7 @@ ParaDrawing.prototype.updatePosition3 = function(pageIndex, x, y, oldPageNum)
 			// TODO: the situation in a header/footer with anchoring to the margin must be handled separately via additional recalculations
 			if (!(bIsHfdFtr && this.GetPositionV().RelativeFrom !== Asc.c_oAscRelativeFromV.Margin))
 			{
-				this.graphicObjects.addObjectOnPage(pageIndex, this.GraphicObj);
+				this.addToPage(pageIndex);
 			}
 			this.bNoNeedToAdd = false;
 		}
@@ -1887,9 +1890,17 @@ ParaDrawing.prototype.SetForceNoWrap = function(noWrap)
 {
 	this.forceNoWrap = noWrap;
 };
+/**
+ * A hidden drawing in a line keeps its place there, another one leaves the text alone
+ * @returns {boolean}
+ */
+ParaDrawing.prototype.IsHidden = function()
+{
+	return !!(this.docPr && this.docPr.isHidden);
+};
 ParaDrawing.prototype.Use_TextWrap = function()
 {
-	if (this.IsInline())
+	if (this.IsInline() || this.IsHidden())
 		return false;
 	
 	// TODO: Check, maybe this check can be replaced with Paragraph.IsInline()

@@ -10847,6 +10847,9 @@ function(window, undefined) {
 		}
 	};
 	CChartSpace.prototype.Search = function (SearchEngine, Type) {
+		if (this.isHiddenObject()) {
+			return;
+		}
 		var titles = this.getAllTitles();
 		for (var i = 0; i < titles.length; ++i) {
 			titles[i].Search(SearchEngine, Type)

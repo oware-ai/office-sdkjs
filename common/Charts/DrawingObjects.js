@@ -1772,7 +1772,7 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
         return bUpdateExtents;
     };
     DrawingBase.prototype.draw = function (graphics) {
-        if(this.graphicObject) {
+        if(this.graphicObject && !AscCommon.IsHiddenObj(this.graphicObject)) {
             this.graphicObject.draw(graphics);
         }
     };
@@ -1853,9 +1853,6 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
         let bIsShape = this.graphicObject.isShape();
         let bIsImage = this.graphicObject.isImage();
         if((bIsShape || bIsImage) && !this.graphicObject.spPr) {
-            return;
-        }
-        if(AscCommon.IsHiddenObj(this.graphicObject)) {
             return;
         }
         this.graphicObject.setBDeleted(false);
@@ -2614,6 +2611,9 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
     _this.getMaxColRow = function() {
         var r = -1, c = -1;
         aObjects.forEach(function (item) {
+            if (AscCommon.IsHiddenObj(item.graphicObject)) {
+                return;
+            }
             r = Math.max(r, item.boundsFromTo.to.row);
             c = Math.max(c, item.boundsFromTo.to.col);
         });

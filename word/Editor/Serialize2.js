@@ -12756,12 +12756,6 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 				}
 			}
 
-			if(AscCommon.isRealObject(oParaDrawing.docPr) && oParaDrawing.docPr.isHidden)
-			{
-				oParaDrawing.GraphicObj = null;
-				GraphicObj = null;
-			}
-
 			if(GraphicObj)
 			{
 				if(GraphicObj.bEmptyTransform)

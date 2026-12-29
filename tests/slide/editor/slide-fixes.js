@@ -1075,6 +1075,61 @@ $(function ()
 		logicDocument.keptComments = undefined;
 	});
 
+	QUnit.test("Hidden objects", function (assert)
+	{
+		const slide = AddSlide();
+		const isHidden = function (shape) {return AscCommon.IsHiddenObj(shape);};
+		const hide = function (shape) {shape.getCNvProps().setIsHidden(true);};
+		const shapes = ["one", "hidden", "three", "four"].map(function (text) {return AddTextShape(slide, text);});
+		slide.graphicObjects.resetSelection();
+		slide.graphicObjects.selectObject(shapes[2], 0);
+		slide.graphicObjects.selectObject(shapes[3], 0);
+		slide.graphicObjects.createGroup();
+		const group = shapes[2].group;
+		hide(shapes[1]);
+		hide(shapes[3]);
+
+		const controller = slide.graphicObjects;
+		controller.selectAll();
+		assert.deepEqual(controller.selectedObjects.map(isHidden), [false, false], "Select all leaves the hidden one out");
+		controller.resetSelection();
+		controller.selectObject(shapes[0], 0);
+		controller.selectNextObject(1);
+		assert.ok(controller.selectedObjects[0] === group, "The next object is the next one that shows");
+		controller.resetSelection();
+		assert.strictEqual(shapes[1].canSelect() || shapes[3].canSelect(), false, "Can't be clicked on, in a group neither");
+
+		assert.notOk(shapes[1].hitInBoundingRect(10, 10), "Not hit");
+
+		const drawn = [];
+		slide.cSld.spTree.concat(group.spTree).forEach(function (shape) {shape.draw = function () {drawn.push(shape);};});
+		delete group.draw;
+		group.draw({isBoundsChecker : function () {return true;}, SaveGrState : function () {}, reset : function () {}, SetIntegerGrid : function () {}});
+		assert.ok(1 === drawn.length && shapes[2] === drawn[0], "Only what shows in a group is drawn");
+		slide.cSld.spTree.concat(group.spTree).forEach(function (shape) {delete shape.draw;});
+
+		const target = AddSlide();
+		const count = slide.cSld.spTree.length;
+		ReadRecord(function (writer) {
+			writer.WriteSpTree(slide.cSld.spTree);
+		}, function (loader) {
+			loader.TempMainObject = target;
+			loader.stream.Skip2(5); // the record of the list
+			const length = loader.stream.GetULong();
+			assert.strictEqual(length, count, "Written");
+			const result = [];
+			for (let i = 0; i < length; ++i)
+			{
+				loader.stream.Skip2(5); // the record of the object
+				result.push(loader.ReadSpTreeElement());
+			}
+			assert.deepEqual(result.map(isHidden), slide.cSld.spTree.map(isHidden), "Read on a slide");
+			assert.deepEqual(result[result.length - 1].spTree.map(isHidden), [false, true], "Read in a group");
+		});
+
+		assert.strictEqual(slide.createDuplicate().cSld.spTree.filter(isHidden).length, 1, "In a copy of the slide");
+	});
+
 	QUnit.test("The size of an embedded object", function (assert)
 	{
 		function Reopen(width, height)

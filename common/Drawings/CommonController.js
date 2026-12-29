@@ -660,6 +660,14 @@
 			return oBlipFill;
 		}
 
+		function isVisibleDrawing(drawing) {
+			return !AscCommon.IsHiddenObj(drawing);
+		}
+
+		function getVisibleInGroup(group) {
+			return group ? group.arrGraphicObjects.filter(isVisibleDrawing) : [];
+		}
+
 		function getTargetTextObject(controller) {
 			if (controller.selection.textSelection) {
 				return controller.selection.textSelection;
@@ -2025,7 +2033,7 @@
 					var snapX = [];
 					var snapY = [];
 					for (var i = 0; i < drawing_objects.length; ++i) {
-						if (drawing_objects[i].getSnapArrays) {
+						if (drawing_objects[i].getSnapArrays && !AscCommon.IsHiddenObj(drawing_objects[i])) {
 							drawing_objects[i].getSnapArrays(snapX, snapY);
 						}
 					}
@@ -5447,10 +5455,11 @@
 
 
 				getAllObjectsOnPage: function (pageIndex, bHdrFtr) {
-					return this.getDrawingArray();
+					return this.getDrawingArray().filter(isVisibleDrawing);
 				},
 
 				selectNextObject: function (direction) {
+					const groupObjects = getVisibleInGroup(this.selection.groupSelection);
 					var selection_array = this.selectedObjects;
 					if (selection_array.length > 0) {
 						var i, graphic_page;
@@ -5477,14 +5486,14 @@
 							};
 
 							if (this.selection.groupSelection) {
-								for (i = this.selection.groupSelection.arrGraphicObjects.length - 1; i > -1; --i) {
-									if (this.selection.groupSelection.arrGraphicObjects[i].selected)
+								for (i = groupObjects.length - 1; i > -1; --i) {
+									if (groupObjects[i].selected)
 										break;
 								}
 								if (i > -1) {
-									if (i < this.selection.groupSelection.arrGraphicObjects.length - 1) {
+									if (i < groupObjects.length - 1) {
 										this.selection.groupSelection.resetSelection(this);
-										this.selection.groupSelection.selectObject(this.selection.groupSelection.arrGraphicObjects[i + 1], this.selection.groupSelection.selectStartPage);
+										this.selection.groupSelection.selectObject(groupObjects[i + 1], this.selection.groupSelection.selectStartPage);
 									} else {
 										selectNext(this, this.selection.groupSelection);
 									}
@@ -5494,11 +5503,11 @@
 							//{}
 							else {
 								var last_selected_object = this.selectedObjects[this.selectedObjects.length - 1];
-								if (last_selected_object.getObjectType() === AscDFH.historyitem_type_GroupShape && last_selected_object.arrGraphicObjects.length > 0) {
+								if (last_selected_object.getObjectType() === AscDFH.historyitem_type_GroupShape && last_selected_object.arrGraphicObjects.some(isVisibleDrawing)) {
 									this.resetSelection();
 									this.selectObject(last_selected_object, last_selected_object.selectStartPage);
 									this.selection.groupSelection = last_selected_object;
-									last_selected_object.selectObject(last_selected_object.arrGraphicObjects[0], last_selected_object.selectStartPage);
+									last_selected_object.selectObject(last_selected_object.arrGraphicObjects.find(isVisibleDrawing), last_selected_object.selectStartPage);
 								}
 									//else if(last_selected_object.getObjectType() === AscDFH.historyitem_type_ChartSpace)
 								//{TODO}
@@ -5527,14 +5536,14 @@
 								}
 							};
 							if (this.selection.groupSelection) {
-								for (i = 0; i < this.selection.groupSelection.arrGraphicObjects.length; ++i) {
-									if (this.selection.groupSelection.arrGraphicObjects[i].selected)
+								for (i = 0; i < groupObjects.length; ++i) {
+									if (groupObjects[i].selected)
 										break;
 								}
-								if (i < this.selection.groupSelection.arrGraphicObjects.length) {
+								if (i < groupObjects.length) {
 									if (i > 0) {
 										this.selection.groupSelection.resetSelection(this);
-										this.selection.groupSelection.selectObject(this.selection.groupSelection.arrGraphicObjects[i - 1], this.selection.groupSelection.selectStartPage);
+										this.selection.groupSelection.selectObject(groupObjects[i - 1], this.selection.groupSelection.selectStartPage);
 									} else {
 										selectPrev(this, this.selection.groupSelection);
 									}
@@ -5549,11 +5558,11 @@
 							//}
 							else {
 								var first_selected_object = this.selectedObjects[0];
-								if (first_selected_object.getObjectType() === AscDFH.historyitem_type_GroupShape && first_selected_object.arrGraphicObjects.length > 0) {
+								if (first_selected_object.getObjectType() === AscDFH.historyitem_type_GroupShape && first_selected_object.arrGraphicObjects.some(isVisibleDrawing)) {
 									this.resetSelection();
 									this.selectObject(first_selected_object, first_selected_object.selectStartPage);
 									this.selection.groupSelection = first_selected_object;
-									first_selected_object.selectObject(first_selected_object.arrGraphicObjects[first_selected_object.arrGraphicObjects.length - 1], first_selected_object.selectStartPage);
+									first_selected_object.selectObject(first_selected_object.arrGraphicObjects.filter(isVisibleDrawing).pop(), first_selected_object.selectStartPage);
 								}
 									//else if(last_selected_object.getObjectType() === AscDFH.historyitem_type_ChartSpace)
 								//{TODO}
@@ -5565,7 +5574,7 @@
 					}
 					else {
 						if(this.drawingObjects && this.drawingObjects.cSld) {
-							let aDrawings = this.drawingObjects.getDrawingObjects();
+							let aDrawings = this.drawingObjects.getDrawingObjects().filter(isVisibleDrawing);
 							if(aDrawings.length > 0) {
 								if(direction > 0) {
 									this.selectObject(aDrawings[0], 0);

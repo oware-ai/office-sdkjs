@@ -1942,7 +1942,9 @@ Slide.prototype.openOleEditor = function()
         for(var i = 0; i < aSpTree.length; ++i)
         {
             var oSp = aSpTree[i];
-            oSp.createPlaceholderControl(ret);
+            if(!AscCommon.IsHiddenObj(oSp)) {
+                oSp.createPlaceholderControl(ret);
+            }
         }
         return ret;
     };
@@ -2061,7 +2063,7 @@ Slide.prototype.openOleEditor = function()
         var snapY = [];
         for(var i = 0; i < this.cSld.spTree.length; ++i)
         {
-            if(this.cSld.spTree[i].getSnapArrays)
+            if(this.cSld.spTree[i].getSnapArrays && !AscCommon.IsHiddenObj(this.cSld.spTree[i]))
             {
                 this.cSld.spTree[i].getSnapArrays(snapX, snapY);
             }

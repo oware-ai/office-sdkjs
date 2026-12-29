@@ -53,16 +53,7 @@ var c_oAscFill = Asc.c_oAscFill;
 var c_dScalePPTXSizes = 36000;
 function IsHiddenObj(object)
 {
-    if (!object)
-        return false;
-    var _uniProps = object.getUniNvProps && object.getUniNvProps();
-    if (!_uniProps)
-        return false;
-
-    if (_uniProps.cNvPr && _uniProps.cNvPr.isHidden)
-        return true;
-
-    return false;
+    return !!(object && object.isHiddenObject && object.isHiddenObject());
 }
 
 function CBuilderImages(blip_fill, full_url, image_shape, sp_pr, ln, text_pr, para_text_pr, run, paragraph, bullet)
@@ -7062,7 +7053,7 @@ function BinaryPPTYLoader()
                             case 1:
                             {
                                 _object = this.ReadShape();
-                                if (!IsHiddenObj(_object) && _object.spPr && _object.spPr.xfrm)
+                                if (_object.spPr && _object.spPr.xfrm)
                                 {
                                     shape.addToSpTree(shape.spTree.length,_object);
                                     shape.spTree[shape.spTree.length-1].setGroup(shape);
@@ -7075,7 +7066,7 @@ function BinaryPPTYLoader()
                             case 8:
                             {
                                 _object = this.ReadPic(_type);
-                                if (!IsHiddenObj(_object) && _object.spPr && _object.spPr.xfrm)
+                                if (_object.spPr && _object.spPr.xfrm)
                                 {
                                     shape.addToSpTree(shape.spTree.length,_object);
                                     shape.spTree[shape.spTree.length-1].setGroup(shape);
@@ -7085,7 +7076,7 @@ function BinaryPPTYLoader()
                             case 3:
                             {
                                 _object = this.ReadCxn();
-                                if (!IsHiddenObj(_object) && _object.spPr && _object.spPr.xfrm)
+                                if (_object.spPr && _object.spPr.xfrm)
                                 {
                                     shape.addToSpTree(shape.spTree.length,_object);
                                     shape.spTree[shape.spTree.length-1].setGroup(shape);
@@ -7095,7 +7086,7 @@ function BinaryPPTYLoader()
                             case 4:
                             {
                                 _object = this.ReadGroupShape();
-                                if (!IsHiddenObj(_object) && _object.spPr && _object.spPr.xfrm && _object.spTree.length > 0)
+                                if (_object.spPr && _object.spPr.xfrm && _object.spTree.length > 0)
                                 {
                                     shape.addToSpTree(shape.spTree.length,_object);
                                     shape.spTree[shape.spTree.length-1].setGroup(shape);
@@ -7144,15 +7135,10 @@ function BinaryPPTYLoader()
         return shape;
     };
 
-    this.IsNoSlideSpTree = function ()
-    {
-        return this.TempMainObject && AscFormat.isRealNumber(this.TempMainObject.kind) && (this.TempMainObject.kind !== AscFormat.TYPE_KIND.SLIDE);
-    };
     this.ReadSpTreeElement = function()
     {
         let s = this.stream;
 
-        let bIsNoSlideSpTree = this.IsNoSlideSpTree();
         let _type = s.GetUChar();
         let _object;
         switch (_type)
@@ -7160,14 +7146,7 @@ function BinaryPPTYLoader()
             case 1:
             {
                 _object = this.ReadShape();
-                if (!IsHiddenObj(_object) || bIsNoSlideSpTree)
-                {
-                    _object.setParent2(this.TempMainObject);
-                }
-                else
-                {
-                    _object = null;
-                }
+                _object.setParent2(this.TempMainObject);
                 break;
             }
             case 6:
@@ -7210,14 +7189,7 @@ function BinaryPPTYLoader()
         }
         if(_object)
         {
-            if (!IsHiddenObj(_object) || bIsNoSlideSpTree)
-            {
-                _object.setParent2(this.TempMainObject);
-            }
-            else
-            {
-                _object = null
-            }
+            _object.setParent2(this.TempMainObject);
         }
         let nCurPos = s.cur;
         let nType = s.GetUChar();
@@ -11991,7 +11963,7 @@ function BinaryPPTYLoader()
                                 case 1:
                                 {
                                     sp = this.ReadShape();
-                                    if(!IsHiddenObj(sp) && sp.spPr && sp.spPr.xfrm){
+                                    if (sp.spPr && sp.spPr.xfrm){
                                         sp.setGroup(shape);
                                         shape.addToSpTree(shape.spTree.length, sp);
                                     }
@@ -12003,7 +11975,7 @@ function BinaryPPTYLoader()
                                 case 8:
                                 {
                                     sp = this.ReadPic(_type);
-                                    if(!IsHiddenObj(sp) && sp.spPr && sp.spPr.xfrm){
+                                    if (sp.spPr && sp.spPr.xfrm){
                                         sp.setGroup(shape);
                                         shape.addToSpTree(shape.spTree.length, sp);
                                     }
@@ -12012,7 +11984,7 @@ function BinaryPPTYLoader()
                                 case 3:
                                 {
                                     sp = this.ReadCxn();
-                                    if(!IsHiddenObj(sp) && sp.spPr && sp.spPr.xfrm) {
+                                    if (sp.spPr && sp.spPr.xfrm) {
                                         sp.setGroup(shape);
                                         shape.addToSpTree(shape.spTree.length, sp);
                                     }
@@ -12021,7 +11993,7 @@ function BinaryPPTYLoader()
                                 case 4:
                                 {
                                     sp = this.ReadGroupShape();
-                                    if(sp && !IsHiddenObj(sp) && sp.spPr && sp.spPr.xfrm && sp.spTree.length > 0 ) {
+                                    if(sp && sp.spPr && sp.spPr.xfrm && sp.spTree.length > 0 ) {
                                         sp.setGroup(shape);
                                         shape.addToSpTree(shape.spTree.length, sp);
                                     }

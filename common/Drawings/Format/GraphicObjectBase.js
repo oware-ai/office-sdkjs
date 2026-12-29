@@ -1028,8 +1028,19 @@
 		}
 		return this.getNoResize() === false;
 	};
+	/**
+	 * Hidden objects stay in the document: they move with it, and are copied and saved. They aren't drawn, found or selected
+	 * @returns {boolean}
+	 */
+	CGraphicObjectBase.prototype.isHiddenObject = function () {
+		const cNvPr = this.getCNvProps();
+		if (cNvPr && cNvPr.isHidden) {
+			return true;
+		}
+		return !!(this.group && this.group.isHiddenObject());
+	};
 	CGraphicObjectBase.prototype.canSelect = function () {
-		return this.getNoSelect() === false;
+		return this.getNoSelect() === false && !this.isHiddenObject();
 	};
 	CGraphicObjectBase.prototype.canResize = function () {
 		if (!this.canEdit()) {

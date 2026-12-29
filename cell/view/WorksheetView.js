@@ -3695,6 +3695,13 @@ function isAllowPasteLink(pastedWb) {
 		return true;
 	};
 
+	// Hidden drawings are kept in the sheet, but are neither shown nor printed
+	function getShownDrawings(ws) {
+		return (ws.Drawings || []).filter(function (drawing) {
+			return !AscCommon.IsHiddenObj(drawing.graphicObject);
+		});
+	}
+
 	// A page is empty when its range has no cell with a value or formula (also one with an empty
 	// result), no comment, no sparkline, no border, no drawing object and no text running in from a cell
 	// on its left.
@@ -3775,7 +3782,7 @@ function isAllowPasteLink(pastedWb) {
 			}
 		}
 
-		let drawings = ws.Drawings;
+		let drawings = getShownDrawings(ws);
 		if (drawings) {
 			for (let i = 0; i < drawings.length; ++i) {
 				let drawing = drawings[i];
