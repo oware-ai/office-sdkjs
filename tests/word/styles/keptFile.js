@@ -300,6 +300,33 @@ $(function ()
 		logicDocument.Settings.Kept = undefined;
 	});
 
+	QUnit.test("Compatibility settings", function (assert)
+	{
+		const settings = logicDocument.Settings;
+		const url = "http://schemas.microsoft.com/office/word";
+		const setting = {name : "useWord2013TrackBottomHyphenation", url : url, value : "1"};
+
+		settings.CompatSettings = [setting];
+		settings.CompatFlags = [0, (1 << 9) | (1 << 5), 0];
+		settings.DoNotUseHTMLParagraphAutoSpacing = true;
+		Reopen();
+		assert.deepEqual(settings.CompatSettings, [setting], "Only those of the file");
+		assert.strictEqual(settings.CompatFlags[1], (1 << 9) | (1 << 5), "Also the switches that the editor doesn't use");
+
+		settings.CompatSettings = [];
+		Reopen();
+		assert.deepEqual(settings.CompatSettings, [], "None");
+
+		settings.CompatSettings = undefined;
+		settings.CompatFlags = null;
+		settings.DoNotUseHTMLParagraphAutoSpacing = false;
+		Reopen();
+		assert.deepEqual(settings.CompatSettings.map(function (item) {return item.name;}),
+			["overrideTableStyleFontSizeAndJustification", "enableOpenTypeFeatures", "doNotFlipMirrorIndents"], "Defaults for a file without any");
+		settings.CompatSettings = undefined;
+		settings.CompatFlags = null;
+	});
+
 	QUnit.test("Building blocks", function (assert)
 	{
 		const glossary = logicDocument.GetGlossaryDocument();

@@ -1938,6 +1938,11 @@ function getThemeFontType(name) {
 	return 0;
 }
 
+// What Word 2013 and later write to a new file
+const DEFAULT_COMPAT_SETTINGS = ["overrideTableStyleFontSizeAndJustification", "enableOpenTypeFeatures", "doNotFlipMirrorIndents"].map(function(name) {
+	return {name: name, url: "http://schemas.microsoft.com/office/word", value: "1"};
+});
+
 function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt_memory, docParts)
 {
     this.memory = opt_memory || new AscCommon.CMemory();
@@ -7607,9 +7612,10 @@ function BinarySettingsTableWriter(memory, doc, saveParams)
 		var oThis = this;
 		var compatibilityMode =  false === this.saveParams.isCompatible ? AscCommon.document_compatibility_mode_Word15 : oThis.Document.GetCompatibilityMode();
 		this.bs.WriteItem(c_oSerCompat.CompatSetting, function() {oThis.WriteCompatSetting("compatibilityMode", "http://schemas.microsoft.com/office/word", compatibilityMode.toString());});
-		this.bs.WriteItem(c_oSerCompat.CompatSetting, function() {oThis.WriteCompatSetting("overrideTableStyleFontSizeAndJustification", "http://schemas.microsoft.com/office/word", "1");});
-		this.bs.WriteItem(c_oSerCompat.CompatSetting, function() {oThis.WriteCompatSetting("enableOpenTypeFeatures", "http://schemas.microsoft.com/office/word", "1");});
-		this.bs.WriteItem(c_oSerCompat.CompatSetting, function() {oThis.WriteCompatSetting("doNotFlipMirrorIndents", "http://schemas.microsoft.com/office/word", "1");});
+		const compatSettings = false !== this.saveParams.isCompatible && oThis.Document.GetDocumentSettings().CompatSettings || DEFAULT_COMPAT_SETTINGS;
+		compatSettings.forEach(function(setting) {
+			oThis.bs.WriteItem(c_oSerCompat.CompatSetting, function() {oThis.WriteCompatSetting(setting.name, setting.url, setting.value);});
+		});
 		let oSettings = oThis.Document.GetDocumentSettings();
 		var flags1 = 0;
 		flags1 |= (oSettings.BalanceSingleByteDoubleByteWidth ? 1 : 0) << 6;
@@ -7631,7 +7637,7 @@ function BinarySettingsTableWriter(memory, doc, saveParams)
 		}
 		if (rawFlags) {
 			// bit 27 (split page break and paragraph mark) is modeled, but written only for compatible saves
-			let modeled2 = (1 << 9) | (1 << 17) | (this.saveParams.isCompatible ? (1 << 27) : 0);
+			let modeled2 = (1 << 5) | (1 << 17) | (this.saveParams.isCompatible ? (1 << 27) : 0);
 			flags2 = (flags2 | (rawFlags[1] & ~modeled2)) >>> 0;
 		}
 		this.bs.WriteItem(c_oSerCompat.Flags2, function() {oThis.memory.WriteULong(flags2);});
@@ -16961,6 +16967,7 @@ function Binary_SettingsTableReader(doc, oReadResult, stream)
 		}
 		else if ( c_oSer_SettingsType.Compat === type )
 		{
+			Settings.CompatSettings = [];
 			res = this.bcr.Read1(length, function(t, l){
 				return oThis.ReadCompat(t,l, Settings);
 			});
@@ -17455,6 +17462,8 @@ function Binary_SettingsTableReader(doc, oReadResult, stream)
 			});
 			if ("compatibilityMode" === compat.name && "http://schemas.microsoft.com/office/word" === compat.url) {
 				Settings.CompatibilityMode = parseInt(compat.value);
+			} else if (compat.name && compat.url && null !== compat.value) {
+				Settings.CompatSettings.push(compat);
 			}
 		} else if (c_oSerCompat.Flags1 === type) {
 			var flags1 = this.stream.GetULong(length);

@@ -86,6 +86,8 @@
 		// Raw flag words (w:compat legacy switches) as read from the file: [flags1, flags2, flags3] or null. The bits the
 		// editor does not model are written back unchanged
 		this.CompatFlags                      = null;
+		// Settings with a name, {name, url, value}, except for the mode. Undefined if the file has none of these settings
+		this.CompatSettings                   = undefined;
 
 		// Settings and descriptions of fonts that the editor doesn't use, see AscWord.KeptValues
 		this.Kept                             = undefined;
