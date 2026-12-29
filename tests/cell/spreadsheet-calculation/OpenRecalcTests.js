@@ -1164,6 +1164,25 @@ $(function () {
 		assert.deepEqual([binding.FileBinding, binding.ConnectionID, binding.DataBindingLoadMode, binding.DataBindingName], [true, 3, 1, "Binding1"], "Data binding");
 	});
 
+	QUnit.test("A table without data has an insert row until there is something in it", function (assert) {
+		function getInsertRow(ref, value) {
+			const wb = reopen(function (wb, ws) {
+				const table = ws.createTablePart();
+				table.Ref = AscCommonExcel.g_oRangeCache.getAscRange(ref).clone();
+				table.DisplayName = "Table1";
+				table.TableColumns = [new AscCommonExcel.TableColumn("a"), new AscCommonExcel.TableColumn("b")];
+				table.preserved = {insertRow : true, insertRowShift : true, published : true};
+				ws.TableParts.push(table);
+				ws.getRange2("B2").setValue(value);
+			});
+			const preserved = wb.getWorksheet(0).TableParts[0].preserved;
+			return [preserved.insertRow, preserved.insertRowShift, preserved.published];
+		}
+		assert.deepEqual(getInsertRow("A1:B2", ""), [true, true, true], "Empty");
+		assert.deepEqual(getInsertRow("A1:B2", "1"), [undefined, undefined, true], "Filled in");
+		assert.deepEqual(getInsertRow("A1:B3", ""), [undefined, undefined, true], "One more row");
+	});
+
 	QUnit.test("The sheet format holds the deepest level of the groups", function (assert) {
 		const wb = reopen(function (wb, ws) {
 			ws.setGroupRow(false, 1, 5);

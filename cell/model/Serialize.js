@@ -725,6 +725,8 @@
         16: ["headerRowBorderDxf", c_oPreservedKind.Dxf],
         17: ["headerRowCellStyle", c_oPreservedKind.Text],
         18: ["headerRowDxf", c_oPreservedKind.Dxf],
+        19: ["insertRow", c_oPreservedKind.Bool],
+        20: ["insertRowShift", c_oPreservedKind.Bool],
         21: ["published", c_oPreservedKind.Bool],
         22: ["tableBorderDxf", c_oPreservedKind.Dxf],
         24: ["totalsRowBorderDxf", c_oPreservedKind.Dxf],
@@ -2342,10 +2344,22 @@
                 });
             });
         };
+        // The only row of a table without data is an insert row, until there is something in it
+        this.GetPreservedOfTable = function(table, ws)
+        {
+            if (!ws || !table.preserved || !table.preserved.insertRow)
+                return table.preserved;
+            const range = table.getRangeWithoutHeaderFooter();
+            let isInsertRow = range.r1 === range.r2;
+            ws.getRange3(range.r1, range.c1, range.r2, range.c2)._foreachNoEmpty(function(cell) {
+                isInsertRow = isInsertRow && cell.isNullText();
+            });
+            return isInsertRow ? table.preserved : Object.assign({}, table.preserved, {insertRow : undefined, insertRowShift : undefined});
+        };
         this.WriteTable = function(table, ws)
         {
             var oThis = this;
-            this.WritePreserved(table.preserved, c_oPreservedTable);
+            this.WritePreserved(this.GetPreservedOfTable(table, ws), c_oPreservedTable);
             //Ref
             if(null != table.Ref)
             {
