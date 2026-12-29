@@ -637,6 +637,23 @@ $(function ()
 		assert.deepEqual(getTypes(copy.nvSpPr.nvPr), [200], "And has the tags");
 	});
 
+	QUnit.test("Round adjust handles of a custom shape stay round", function (assert)
+	{
+		const geometry = AscFormat.ExecuteNoHistory(function ()
+		{
+			const result = new AscFormat.Geometry();
+			result.AddHandleXY("adj1", "0", "50000", undefined, undefined, undefined, "l", "t");
+			result.AddHandlePolar("adj2", "4200000", "6600000", "adj3", "0", "100", "hc", "b");
+			return ReadBack(result, function (writer, value) {writer.WriteGeometry(value);}, function (reader) {return reader.ReadGeometry();});
+		}, this, []);
+		assert.strictEqual(geometry.ahXYLstInfo.length, 1, "Straight");
+		assert.strictEqual(geometry.ahXYLstInfo[0].gdRefX, "adj1");
+		assert.strictEqual(geometry.ahPolarLstInfo.length, 1, "Round");
+		const handle = geometry.ahPolarLstInfo[0];
+		assert.deepEqual([handle.gdRefAng, handle.minAng, handle.maxAng, handle.gdRefR, handle.minR, handle.maxR, handle.posX, handle.posY],
+			["adj2", "4200000", "6600000", "adj3", "0", "100", "hc", "b"]);
+	});
+
 	QUnit.test("Objects that are shown as a picture", function (assert)
 	{
 		const slide = AddSlide();

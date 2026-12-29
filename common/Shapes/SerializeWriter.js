@@ -5191,7 +5191,7 @@ function CBinaryFileWriter()
 
             var _ah = ahLstPolar[i];
 
-            this.StartRecord(2);
+            this.StartRecord(1);
             this.WriteUChar(g_nodeAttributeStart);
 
             this._WriteString2(0, _ah.posX);
