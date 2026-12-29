@@ -4080,7 +4080,7 @@
 				this.bs.WriteItem(c_oSerWorkbookTypes.OleSize, function () {oThis.memory.WriteString3(sRange)});
 			}
 
-            if (this.wb.timelineCaches) {
+            if (this.wb.timelineCaches && this.wb.timelineCaches.length > 0) {
                 this.bs.WriteItem(c_oSerWorkbookTypes.TimelineCaches, function () {oThis.WriteTimelineCaches(oThis.wb.timelineCaches);});
             }
 
