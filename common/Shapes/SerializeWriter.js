@@ -79,8 +79,13 @@ var c_oMainTables = {
 	SlideNotesRels	: 45,
 	NotesRels		: 46,
 	NotesMastersRels: 47,
-	CustomProperties: 48
+	CustomProperties: 48,
+	HandoutMastersRels: 49
 };
+
+// Far away from the numbers that are given one after another
+const c_nKeptPartRecord = 200;
+const c_nCustomShowsRecord = 201;
 
 function CSeekTableEntry()
 {
@@ -815,6 +820,12 @@ function CBinaryFileWriter()
                 _dst_themes.push(_dst_notesMasters[i].Theme);
             }
         }
+        const _dst_handoutMasters = presentation.handoutMasters || [];
+        _dst_handoutMasters.forEach(function(master) {
+            if(!_dst_themes.includes(master.Theme)) {
+                _dst_themes.push(master.Theme);
+            }
+        });
 
         //var _count_table_styles = presentation.globalTableStyles.length;
         //if (0 < _count_table_styles)
@@ -931,6 +942,17 @@ function CBinaryFileWriter()
         this.WriteUChar(g_nodeAttributeEnd);
         this.EndRecord();
 
+        if (_dst_handoutMasters.length) {
+            this.StartMainRecord(c_oMainTables.HandoutMastersRels);
+            this.StartRecord(c_oMainTables.HandoutMastersRels);
+            this.WriteUChar(g_nodeAttributeStart);
+            _dst_handoutMasters.forEach(function(master) {
+                oThis._WriteInt1(0, _dst_themes.indexOf(master.Theme));
+            });
+            this.WriteUChar(g_nodeAttributeEnd);
+            this.EndRecord();
+        }
+
         this.StartMainRecord(c_oMainTables.NotesRels);
         this.StartRecord(c_oMainTables.NotesRels);
         this.WriteUChar(g_nodeAttributeStart);
@@ -1024,6 +1046,14 @@ function CBinaryFileWriter()
         this.WriteULong(_count_arr);
         for (var i = 0; i < _count_arr; i++)
             this.WriteNoteMaster(_dst_notesMasters[i]);
+
+        if (_dst_handoutMasters.length) {
+            this.StartMainRecord(c_oMainTables.HandoutMasters);
+            this.WriteULong(_dst_handoutMasters.length);
+            _dst_handoutMasters.forEach(function(master) {
+                oThis.WriteNoteMaster(master);
+            });
+        }
 
         // during writing - FontMap and ImagesMap need to be generated at the same time
         this.StartMainRecord(c_oMainTables.FontMap);
@@ -1131,6 +1161,46 @@ function CBinaryFileWriter()
         viewPr.toPPTY(this);
         this.EndRecord();
     };
+    this.WriteKeptParts = function(owner)
+    {
+        (owner.keptParts || []).forEach(function(part) {
+            oThis.StartRecord(c_nKeptPartRecord);
+            oThis.WriteUChar(g_nodeAttributeStart);
+            oThis._WriteString1(0, part.name);
+            oThis._WriteString1(1, part.xml);
+            oThis.WriteUChar(g_nodeAttributeEnd);
+            oThis.EndRecord();
+        });
+    };
+
+    this.WriteCustomShows = function(presentation)
+    {
+        // A show without slides can't be played
+        const shows = (presentation.custShowList || []).map(function(show) {
+            return {name: show.name, id: show.id, slides: show.slides.map(function(slide) {
+                return presentation.Slides.indexOf(slide);
+            }).filter(function(index) {
+                return index >= 0;
+            })};
+        }).filter(function(show) {
+            return show.slides.length > 0;
+        });
+        if (!shows.length)
+            return;
+
+        this.StartRecord(c_nCustomShowsRecord);
+        this.WriteRecordArray(0, 0, shows, function(show) {
+            oThis.WriteUChar(g_nodeAttributeStart);
+            oThis._WriteString2(0, show.name);
+            oThis._WriteInt2(1, show.id);
+            show.slides.forEach(function(index) {
+                oThis._WriteInt1(2, index);
+            });
+            oThis.WriteUChar(g_nodeAttributeEnd);
+        });
+        this.EndRecord();
+    };
+
     this.WritePresProps = function(presentation)
     {
         this.StartMainRecord(c_oMainTables.PresProps);
@@ -1187,6 +1257,7 @@ function CBinaryFileWriter()
             }
             this.EndRecord();
         }
+        this.WriteKeptParts(presentation);
         this.EndRecord();
     };
 
@@ -1308,6 +1379,8 @@ function CBinaryFileWriter()
         if (presentation.writecomments) {
             this.WriteComments(10, presentation.writecomments);
         }
+        this.WriteCustomShows(presentation);
+        this.WriteKeptParts(pres);
 
         this.EndRecord();
     };
@@ -1350,6 +1423,7 @@ function CBinaryFileWriter()
         });
         this.WriteRecord2(5, _master.hf, this.WriteHF);
         this.WriteRecord2(6, _master.txStyles, this.WriteTxStyles);
+        this.WriteKeptParts(_master);
         this.EndRecord();
     };
 
@@ -1373,6 +1447,7 @@ function CBinaryFileWriter()
             _layout.timing.toPPTY(oThis);
         });
         this.WriteRecord2(4, _layout.hf, this.WriteHF);
+        this.WriteKeptParts(_layout);
         this.EndRecord();
     };
 
@@ -1393,6 +1468,7 @@ function CBinaryFileWriter()
             _slide.timing.toPPTY(oThis);
         });
         this.WriteComments(4, _slide.writecomments);
+        this.WriteKeptParts(_slide);
         this.EndRecord();
     };
     this.WriteComments = function(type, comments)
@@ -1516,6 +1592,7 @@ function CBinaryFileWriter()
         this.WriteRecord1(1, _master.clrMap, this.WriteClrMap);
         this.WriteRecord2(2, _master.hf, this.WriteHF);
         this.WriteRecord2(3, _master.txStyles, this.WriteTextListStyle);
+        this.WriteKeptParts(_master);
         this.EndRecord();
     };
 
@@ -6070,6 +6147,8 @@ function CBinaryFileWriter()
     window['AscCommon'].GenerateTableWriteGrid = GenerateTableWriteGrid;
     window['AscCommon'].GetTableRowHeight = GetTableRowHeight;
     window['AscCommon'].c_oMainTables = c_oMainTables;
+    window['AscCommon'].c_nKeptPartRecord = c_nKeptPartRecord;
+    window['AscCommon'].c_nCustomShowsRecord = c_nCustomShowsRecord;
     window['AscCommon'].CBinaryFileWriter = CBinaryFileWriter;
     window['AscCommon'].pptx_content_writer = new CPPTXContentWriter();
     window['AscCommon'].CPPTXContentWriter = CPPTXContentWriter;

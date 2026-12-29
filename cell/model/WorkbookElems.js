@@ -6157,7 +6157,8 @@ StyleManager.prototype =
 		Ref: 0,
 		Location: 1,
 		Hyperlink: 2,
-		Tooltip: 3
+		Tooltip: 3,
+		Display: 4
 	};
 	/** @constructor */
 	function Hyperlink() {
@@ -6165,6 +6166,7 @@ StyleManager.prototype =
 		this.Ref = null;
 		this.Hyperlink = null;
 		this.Tooltip = null;
+		this.Display = null; // Only saved again
 		// Components of Location
 		this.Location = null;
 		this.LocationSheet = null;
@@ -6195,6 +6197,7 @@ StyleManager.prototype =
 			oNewHyp.Hyperlink = this.Hyperlink;
 		if (null !== this.Tooltip)
 			oNewHyp.Tooltip = this.Tooltip;
+		oNewHyp.Display = this.Display;
 		if (null !== this.bVisited)
 			oNewHyp.bVisited = this.bVisited;
 		return oNewHyp;
@@ -6311,6 +6314,7 @@ StyleManager.prototype =
 			case this.Properties.Location: return this.getLocation();
 			case this.Properties.Hyperlink: return this.Hyperlink;
 			case this.Properties.Tooltip: return this.Tooltip;
+			case this.Properties.Display: return this.Display;
 		}
 	};
 	Hyperlink.prototype.setProperty = function (nType, value) {
@@ -6328,6 +6332,7 @@ StyleManager.prototype =
 			case this.Properties.Location: this.setLocation(value);break;
 			case this.Properties.Hyperlink: this.Hyperlink = value;break;
 			case this.Properties.Tooltip: this.Tooltip = value;break;
+			case this.Properties.Display: this.Display = value;break;
 		}
 	};
 	Hyperlink.prototype.applyCollaborative = function (nSheetId, collaborativeEditing) {

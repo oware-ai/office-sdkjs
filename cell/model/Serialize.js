@@ -498,7 +498,8 @@
         Ref: 0,
         Hyperlink: 1,
         Location: 2,
-        Tooltip: 3
+        Tooltip: 3,
+        Display: 4
     };
     /** @enum */
     var c_oSerSheetFormatPrTypes =
@@ -6567,7 +6568,7 @@
                 this.memory.WriteString2(oHyperlink.Ref.getName());
             }
             if (null != oHyperlink.Hyperlink) {
-                var sHyperlink = oHyperlink.Hyperlink.length > Asc.c_nMaxHyperlinkLength ? this.Hyperlink.substring(0, Asc.c_nMaxHyperlinkLength) : oHyperlink.Hyperlink;
+                var sHyperlink = oHyperlink.Hyperlink.length > Asc.c_nMaxHyperlinkLength ? oHyperlink.Hyperlink.substring(0, Asc.c_nMaxHyperlinkLength) : oHyperlink.Hyperlink;
                 this.memory.WriteByte(c_oSerHyperlinkTypes.Hyperlink);
                 this.memory.WriteString2(sHyperlink);
             }
@@ -6578,6 +6579,10 @@
             if (null != oHyperlink.Tooltip) {
                 this.memory.WriteByte(c_oSerHyperlinkTypes.Tooltip);
                 this.memory.WriteString2(oHyperlink.Tooltip);
+            }
+            if (null != oHyperlink.Display) {
+                this.memory.WriteByte(c_oSerHyperlinkTypes.Display);
+                this.memory.WriteString2(oHyperlink.Display);
             }
         };
         this.WriteMergeCells = function(ws)
@@ -12542,6 +12547,8 @@
                 oHyperlink.checkAfterOpen();
             } else if ( c_oSerHyperlinkTypes.Tooltip == type )
                 oHyperlink.Tooltip = this.stream.GetString2LE(length);
+            else if ( c_oSerHyperlinkTypes.Display == type )
+                oHyperlink.Display = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;

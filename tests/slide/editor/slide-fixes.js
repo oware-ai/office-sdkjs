@@ -563,6 +563,52 @@ $(function ()
 		assert.strictEqual(scheme.createDuplicate().name, "Office", "The copy has the name");
 	});
 
+	function ReadRecord(write, read)
+	{
+		const writer = new AscCommon.CBinaryFileWriter();
+		write(writer);
+		const loader = new AscCommon.BinaryPPTYLoader();
+		loader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+		loader.presentation = logicDocument;
+		return read(loader, writer.pos);
+	}
+
+	QUnit.test("Custom shows follow their slides", function (assert)
+	{
+		const slides = [AddSlide(), AddSlide()];
+		const deleted = AddSlide();
+		const presentation = {Slides : slides.slice().reverse(), custShowList : [
+			{name : "Both", id : 0, slides : [slides[0], deleted, slides[1], slides[0]]},
+			{name : "Deleted", id : 1, slides : [deleted]}
+		]};
+		const result = {custShowList : []};
+		ReadRecord(function (writer) {
+			writer.WriteCustomShows(presentation);
+		}, function (loader, length) {
+			assert.strictEqual(loader.stream.GetUChar(), AscCommon.c_nCustomShowsRecord, "Type of the record");
+			loader.ReadCustomShows(result);
+			assert.strictEqual(loader.stream.cur, length, "All of it is read");
+		});
+		assert.deepEqual(result.custShowList, [{name : "Both", id : 0, slides : [1, 0, 1]}], "New places of the slides, without a deleted slide and an empty show");
+	});
+
+	QUnit.test("Parts the editor doesn't use are saved again", function (assert)
+	{
+		const parts = [{name : "ext", xml : "<p:ext uri=\"{1}\"/>"}, {name : "ext", xml : "<p:ext uri=\"{2}\"/>"}];
+		const master = AscCommonSlide.CreateNotesMaster();
+		master.keptParts = parts;
+		const result = ReadRecord(function (writer) {
+			writer.WriteNoteMaster(master);
+		}, function (loader) {
+			return loader.ReadNoteMaster();
+		});
+		assert.deepEqual(result.keptParts, parts, "Both extensions of a master");
+
+		const types = result.cSld.spTree.map(function (sp) {return sp.getPlaceholderType();});
+		assert.deepEqual(types, [AscFormat.phType_hdr, AscFormat.phType_dt, AscFormat.phType_sldImg, AscFormat.phType_body, AscFormat.phType_ftr, AscFormat.phType_sldNum],
+			"A new notes master has one of each placeholder");
+	});
+
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
 		const master = logicDocument.slideMasters[0];

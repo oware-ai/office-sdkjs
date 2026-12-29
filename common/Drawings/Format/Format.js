@@ -16235,6 +16235,14 @@
 						reader.ReadComments(oPresentattion.writecomments);
 						break;
 					}
+					case AscCommon.c_nCustomShowsRecord: {
+						reader.ReadCustomShows(oPresentattion);
+						break;
+					}
+					case AscCommon.c_nKeptPartRecord: {
+						reader.ReadKeptPart(this);
+						break;
+					}
 					default: {
 						s.SkipRecord();
 						break;

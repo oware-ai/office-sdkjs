@@ -608,6 +608,7 @@ function CPresentation(DrawingDocument) {
 	this.Slides = [];
 	this.slideMasters = [];
 	this.notesMasters = [];
+	this.handoutMasters = [];
 	this.notes = [];
 	this.globalTableStyles = null;
 	this.TrackMoveId = null;

@@ -498,6 +498,7 @@ function BinaryPPTYLoader()
             {
                 // slides
                 s.Seek2(_main_tables["24"]);
+                const presentation = this.presentation;
 
                 var _s_count = s.GetULong();
                 var bOldVal;
@@ -510,6 +511,11 @@ function BinaryPPTYLoader()
                 {
                     this.presentation.insertSlide(i, this.ReadSlide(i)) ;
                 }
+                this.presentation.custShowList.forEach(function(show) {
+                    show.slides = show.slides.map(function(index) {
+                        return presentation.Slides[index];
+                    }).filter(Boolean);
+                });
                 if(this.Api)
                 {
                     this.Api.bNoSendComments = bOldVal;
@@ -525,6 +531,19 @@ function BinaryPPTYLoader()
                 for (var i = 0; i < _nm_count; i++){
                     this.presentation.notesMasters[i] = this.ReadNoteMaster();
                     this.presentation.notesMasters[i].setTheme(this.aThemes[0]);// TODO: remove after the rails are done (?)
+                }
+            }
+
+            if (undefined != _main_tables["30"])
+            {
+                // The editor doesn't show handout masters, they are only saved again
+                s.Seek2(_main_tables["30"]);
+
+                const count = s.GetULong();
+                for (let i = 0; i < count; i++) {
+                    const master = this.ReadNoteMaster();
+                    master.setTheme(this.aThemes[0]);
+                    this.presentation.handoutMasters.push(master);
                 }
             }
 
@@ -697,6 +716,19 @@ function BinaryPPTYLoader()
 					_noteMasterNum++;
 				}
 			}
+			if (undefined != _main_tables["49"])
+			{
+				s.Seek2(_main_tables["49"]);
+				s.Skip2(6); // type + len + start attr
+
+				for (let i = 0; s.GetUChar() !== g_nodeAttributeEnd; i++)
+				{
+					const theme = this.aThemes[s.GetLong()];
+					if (theme && this.presentation.handoutMasters[i]) {
+						this.presentation.handoutMasters[i].setTheme(theme);
+					}
+				}
+			}
         }
 				if (this.IsThemeLoader) {
 					this.ClearSmartArts();
@@ -813,6 +845,60 @@ function BinaryPPTYLoader()
     {
         return null;
     };
+    // Child elements of a part that the editor doesn't use: they are only saved again, as they are
+    this.ReadKeptPart = function(owner)
+    {
+        const s = this.stream;
+        const end = s.cur + s.GetULong() + 4;
+        const part = {name: "", xml: ""};
+
+        s.Skip2(1); // start attributes
+        while (s.cur < end)
+        {
+            const type = s.GetUChar();
+            if (0 === type)
+                part.name = s.GetString2();
+            else if (1 === type)
+                part.xml = s.GetString2();
+            else
+                break;
+        }
+        owner.keptParts = owner.keptParts || [];
+        owner.keptParts.push(part);
+        s.Seek2(end);
+    };
+
+    // The slides are indexes until all slides are read
+    this.ReadCustomShows = function(presentation)
+    {
+        const s = this.stream;
+        const end = s.cur + s.GetULong() + 4;
+
+        s.Skip2(1 + 4); // type and length of the array
+        for (let count = s.GetULong(); count > 0; count--)
+        {
+            const show = {name: null, id: null, slides: []};
+            s.Skip2(1); // type
+            const showEnd = s.cur + s.GetULong() + 4;
+            s.Skip2(1); // start attributes
+            while (s.cur < showEnd)
+            {
+                const type = s.GetUChar();
+                if (0 === type)
+                    show.name = s.GetString2();
+                else if (1 === type)
+                    show.id = s.GetLong();
+                else if (2 === type)
+                    show.slides.push(s.GetLong());
+                else
+                    break;
+            }
+            s.Seek2(showEnd);
+            presentation.custShowList.push(show);
+        }
+        s.Seek2(end);
+    };
+
     this.ReadPresProps = function(presentation)
     {
         var s = this.stream;
@@ -835,6 +921,11 @@ function BinaryPPTYLoader()
                 case 1:
                 {
                     presentation.showPr = this.ReadShowPr();
+                    break;
+                }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.ReadKeptPart(presentation);
                     break;
                 }
                 default:
@@ -4053,6 +4144,11 @@ function BinaryPPTYLoader()
                     master.setTxStyles(this.ReadTxStyles());
                     break;
                 }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.ReadKeptPart(master);
+                    break;
+                }
                 default:
                 {
                     s.SkipRecord();
@@ -4203,6 +4299,11 @@ function BinaryPPTYLoader()
                     layout.setHF(this.ReadHF());
                     break;
                 }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.ReadKeptPart(layout);
+                    break;
+                }
                 default:
                 {
                     var _len = s.GetULong();
@@ -4281,6 +4382,11 @@ function BinaryPPTYLoader()
                 case 4:
                 {
                     this.ReadComments(slide.writecomments);
+                    break;
+                }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.ReadKeptPart(slide);
                     break;
                 }
                 default:
@@ -4590,6 +4696,11 @@ function BinaryPPTYLoader()
                 case 3:
                 {
                     oNotesMaster.setNotesStyle(this.ReadTextListStyle());
+                    break;
+                }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.ReadKeptPart(oNotesMaster);
                     break;
                 }
                 default:
