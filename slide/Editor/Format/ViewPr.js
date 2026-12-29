@@ -197,24 +197,18 @@
                 //oStream.SkipRecord();
                 break;
             }
-            case 1:
-            case 2:
-            case 3: {
-                oStream.SkipRecord();
-                break;
-            }
-            case 4: {
-                oStream.SkipRecord();
+            case 1: // normalViewPr
+            case 2: // notesTextViewPr
+            case 3: // notesViewPr
+            case 4: // outlineViewPr
+            case 6: { // sorterViewPr
+                pReader.KeepRecord(this, nType);
                 break;
             }
             case 5: {
                 let oSlideViewPr = new CCommonViewPr();
                 oSlideViewPr.fromPPTY(pReader);
                 this.setSlideViewPr(oSlideViewPr);
-                break;
-            }
-            case 6: {
-                oStream.SkipRecord();
                 break;
             }
             default: {
@@ -226,9 +220,12 @@
 
 
     CViewPr.prototype.privateWriteAttributes = function(pWriter) {
+        pWriter._WriteLimit2(0, this.lastView);
+        pWriter._WriteBool2(1, this.showComments);
     };
     CViewPr.prototype.writeChildren = function(pWriter) {
         fWriteSlideSize(this.gridSpacing, pWriter, 0);
+        pWriter.WriteKeptRecords(this);
         this.writeRecord2(pWriter, 5, this.slideViewPr);
     };
     CViewPr.prototype.readChildXml = function (name, reader) {
@@ -282,6 +279,7 @@
     CViewPr.prototype.fillObject = function (oCopy, oIdMap) {
         oCopy.setLastView(this.lastView);
         oCopy.setShowComments(this.showComments);
+        oCopy.keptRecords = this.keptRecords;
         if(this.slideViewPr) {
             oCopy.setSlideViewPr(this.slideViewPr.createDuplicate());
         }
@@ -544,12 +542,20 @@
         this.writeRecord2(pWriter, 0, this.cViewPr);
 
         pWriter.StartRecord(1);
-        pWriter.WriteULong(this.guideLst.length);
-        for (let nGd = 0; nGd < this.guideLst.length; ++nGd) {
-            this.writeRecord2(pWriter, 2, this.guideLst[nGd]);
+        const aGuides = this.hasOnlyImpliedGuides() ? [] : this.guideLst;
+        pWriter.WriteULong(aGuides.length);
+        for (let nGd = 0; nGd < aGuides.length; ++nGd) {
+            this.writeRecord2(pWriter, 2, aGuides[nGd]);
         }
 
         pWriter.EndRecord();
+    };
+    // The two guides in the middle that a file without guides gets when it is opened. They are saved after a change
+    CCSldViewPr.prototype.markImpliedGuides = function() {
+        this.guideLst.forEach(function(oGuide) {oGuide.impliedPos = oGuide.pos;});
+    };
+    CCSldViewPr.prototype.hasOnlyImpliedGuides = function() {
+        return 2 === this.guideLst.length && this.guideLst.every(function(oGuide) {return oGuide.impliedPos === oGuide.pos;});
     };
     CCSldViewPr.prototype.readChildXml = function (name, reader) {
         let oChild;
@@ -705,6 +711,7 @@
         CBFO.call(this);
         this.pos = null;
         this.orient = null;
+        this.impliedPos = undefined; // see markImpliedGuides
     }
     IC(CGuide, CBFO, AscDFH.historyitem_type_ViewPrGuide);
     CGuide.prototype.setPos = function(oPr) {
@@ -754,6 +761,7 @@
     CGuide.prototype.fillObject = function (oCopy, oIdMap) {
         oCopy.setPos(this.pos);
         oCopy.setOrient(this.orient);
+        oCopy.impliedPos = this.impliedPos;
     };
 
     CGuide.prototype.hit = function (x, y) {

@@ -11604,6 +11604,7 @@ CPresentation.prototype.createNecessaryObjectsIfNoPresent = function () {
 
 	if (this.notesMasters.length === 0) {
 		let oNotesMaster = AscCommonSlide.CreateNotesMaster();
+		oNotesMaster.isImplied = true; // see CNotes.isImplied
 		this.addNotesMaster(0, oNotesMaster);
 		let oNotesTheme = this.slideMasters[0].Theme.createDuplicate();
 		oNotesTheme.presentation = this;
@@ -11613,6 +11614,7 @@ CPresentation.prototype.createNecessaryObjectsIfNoPresent = function () {
 		let oSlide = this.Slides[nSlide];
 		if (!oSlide.notes) {
 			oSlide.setNotes(AscCommonSlide.CreateNotes());
+			oSlide.notes.isImplied = true;
 			oSlide.notes.setSlide(oSlide);
 			oSlide.notes.setNotesMaster(this.notesMasters[0]);
 		}
@@ -11624,6 +11626,7 @@ CPresentation.prototype.createNecessaryObjectsIfNoPresent = function () {
 	if (!this.canClearGuides()) {
 		this.checkViewPr().addVerticalGuide();
 		this.checkViewPr().addHorizontalGuide();
+		this.viewPr.slideViewPr.cSldViewPr.markImpliedGuides();
 	}
 };
 CPresentation.prototype.getDrawingObjects = function() {

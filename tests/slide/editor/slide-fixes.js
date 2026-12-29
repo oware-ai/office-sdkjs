@@ -882,6 +882,50 @@ $(function ()
 		logicDocument.keptComments = undefined;
 	});
 
+	QUnit.test("View settings", function (assert)
+	{
+		const save = function (viewPr) {
+			return ReadRecord(function (writer) {
+				writer.StartRecord(4);
+				viewPr.toPPTY(writer);
+				writer.EndRecord();
+			}, function (loader) {
+				return loader.ReadViewProps();
+			});
+		};
+		const source = new AscFormat.CViewPr();
+		source.setLastView(2);
+		source.setShowComments(false);
+		source.keptRecords = [1, 2, 3, 4, 6].map(function (type) {return {type : type, data : new Uint8Array([type, 7])};});
+		source.addVerticalGuide();
+		source.addHorizontalGuide();
+		assert.strictEqual(save(source).slideViewPr.cSldViewPr.guideLst.length, 2, "Guides of the file");
+
+		source.slideViewPr.cSldViewPr.markImpliedGuides();
+		source.setSnapToGrid(true); // makes a copy
+		const result = save(save(source.createDuplicate()));
+		assert.strictEqual(result.lastView, 2, "Last view");
+		assert.strictEqual(result.showComments, false, "Comments");
+		assert.deepEqual(result.keptRecords.map(function (record) {return [record.type, Array.from(record.data)];}),
+			[1, 2, 3, 4, 6].map(function (type) {return [type, [type, 7]];}), "Views the editor doesn't have");
+		assert.strictEqual(result.slideViewPr.cSldViewPr.snapToGrid, true, "Grid");
+		assert.strictEqual(result.slideViewPr.cSldViewPr.guideLst.length, 0, "Not the guides that were added on opening");
+
+		source.slideViewPr.cSldViewPr.guideLst[0].setPos(100);
+		assert.strictEqual(save(source).slideViewPr.cSldViewPr.guideLst.length, 2, "Unless one was moved");
+	});
+
+	QUnit.test("Notes that were added on opening", function (assert)
+	{
+		const slide = AddSlide();
+		slide.setNotes(AscCommonSlide.CreateNotes());
+		assert.notOk(slide.notes.isUnused(), "Empty notes of the file are saved");
+		slide.notes.isImplied = true;
+		assert.ok(slide.notes.isUnused(), "Added ones are not");
+		slide.notes.getBodyShape().getDocContent().GetElement(0).AddToParagraph(new AscWord.CRunText(65));
+		assert.notOk(slide.notes.isUnused(), "Unless they have text");
+	});
+
 	QUnit.test("Parts the editor doesn't use are saved again", function (assert)
 	{
 		const parts = [{name : "ext", xml : "<p:ext uri=\"{1}\"/>"}, {name : "ext", xml : "<p:ext uri=\"{2}\"/>"}];

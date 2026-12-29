@@ -324,6 +324,11 @@
         return oBodyShape.isEmptyPlaceholder();
     };
 
+    // isImplied: a page that the editor adds when it opens a file without notes. It is saved when it has got text
+    CNotes.prototype.isUnused = function(){
+        return !!this.isImplied && this.isEmptyBody();
+    };
+
     CNotes.prototype.showDrawingObjects = function(){
         var oPresentation = editor.WordControl.m_oLogicDocument;
         if(this.slide){

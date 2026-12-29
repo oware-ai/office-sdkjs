@@ -712,8 +712,8 @@ function CBinaryFileWriter()
         var _dst_masters = [];
         var _dst_layouts = [];
         var _dst_slides = [];
-        var _dst_notes = [];
-        var _dst_notesMasters = [];
+        var _dst_notes = this.GetUsedNotes(presentation);
+        var _dst_notesMasters = this.GetOwnNotesMasters(presentation);
 
         var _slides_rels = [];
         var _master_rels = [];
@@ -743,10 +743,6 @@ function CBinaryFileWriter()
         for (var i = 0; i < _slide_count; i++)
         {
             _dst_slides[i] = _slides[i];
-            if(_slides[i].notes)
-            {
-                _dst_notes.push(_slides[i].notes);
-            }
             var _layoutsC = _dst_layouts.length;
             for (var ii = 0; ii < _layoutsC; ii++)
             {
@@ -1162,6 +1158,17 @@ function CBinaryFileWriter()
         this.StartMainRecord(c_oMainTables.CustomProperties);
         customProperties.toStream(this, api);
     };
+    // Without the pages that the editor has added on opening and that are still empty
+    this.GetUsedNotes = function(presentation)
+    {
+        return presentation.Slides.map(function(slide) {return slide.notes;}).filter(function(notes) {return notes && !notes.isUnused();});
+    };
+    // The master of the file, which can be there without notes
+    this.GetOwnNotesMasters = function(presentation)
+    {
+        return (presentation.notesMasters || []).filter(function(master) {return !master.isImplied;}).slice(0, 1);
+    };
+
     this.WriteViewProps = function(viewPr)
     {
         this.StartMainRecord(c_oMainTables.ViewProps);
