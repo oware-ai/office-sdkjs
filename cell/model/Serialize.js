@@ -7381,6 +7381,20 @@
 			}
 			this.bs.WriteItem(c_oSer_ConditionalFormatting.ConditionalFormattingRule, function() {oThis.WriteConditionalFormattingRule(oRule);});
 		};
+		this.WriteConditionalFormattingDxf = function(rule) {
+			const oThis = this;
+			// A rule with its own dxf gets into the extensions of the sheet, which many programs don't read. Only rules
+			// that refer to other sheets have to be there
+			const isExt = rule.aRuleElements.some(function(elem) {
+				return elem instanceof AscCommonExcel.CFormulaCF && elem.Text && -1 !== elem.Text.indexOf("!");
+			});
+			if (isExt || this.isCopyPaste) {
+				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.Dxf, function(){oThis.bsw.WriteDxf(rule.dxf);});
+			} else {
+				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.DxfId, function(){oThis.memory.WriteLong(oThis.InitSaveManager.aDxfs.length);});
+				this.InitSaveManager.aDxfs.push(rule.dxf);
+			}
+		};
 		this.WriteConditionalFormattingRule = function(rule) {
 			var oThis = this;
 			if (null != rule.aboveAverage) {
@@ -7390,7 +7404,7 @@
 				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.Bottom, function() {oThis.memory.WriteBool(rule.bottom);});
 			}
 			if (null != rule.dxf) {
-				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.Dxf, function(){oThis.bsw.WriteDxf(rule.dxf);});
+				this.WriteConditionalFormattingDxf(rule);
 			}
 			if (null != rule.equalAverage) {
 				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.EqualAverage, function() {oThis.memory.WriteBool(rule.equalAverage);});

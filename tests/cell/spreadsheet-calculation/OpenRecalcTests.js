@@ -1004,4 +1004,34 @@ $(function () {
 		wb.copyWorksheet(0, 1);
 		assert.strictEqual(getRichValue(wb.getWorksheet(1), "A3"), 1, "A copy of the sheet");
 	});
+
+	QUnit.test("Formats of conditional formatting rules", function (assert) {
+		function addRule(ws, formula, isBold) {
+			const rule = new AscCommonExcel.CConditionalFormattingRule();
+			rule.type = Asc.ECfType.expression;
+			rule.priority = 1;
+			rule.ranges = [new Asc.Range(0, 0, 0, 5)];
+			rule.aRuleElements = [new AscCommonExcel.CFormulaCF()];
+			rule.aRuleElements[0].Text = formula;
+			rule.dxf = new AscCommonExcel.CellXfs();
+			rule.dxf.font = new AscCommonExcel.Font();
+			rule.dxf.font.b = isBold;
+			rule.dxf.font.i = !isBold;
+			ws.addCFRule(rule);
+		}
+		const wb = reopen(function (wb, ws) {
+			wb.createWorksheet(1, "Other");
+			addRule(ws, "A1>2", true);
+			addRule(ws, "A1>Other!A1", false);
+		});
+		const rules = {};
+		wb.getWorksheet(0).forEachConditionalFormattingRules(function (rule) {
+			rules[rule.aRuleElements[0].Text] = rule;
+		});
+		assert.strictEqual(rules["A1>2"].dxf.font.b, true, "Format of a rule");
+		assert.strictEqual(rules["A1>Other!A1"].dxf.font.i, true, "Format of a rule that uses another sheet");
+		assert.deepEqual(wb.dxfsOpen.map(function (dxf) {
+			return dxf.font.b;
+		}), [true], "Only the first one is among the formats of the workbook, the other one has to be in the extensions of the sheet");
+	});
 });
