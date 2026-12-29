@@ -18805,6 +18805,9 @@
 		if (undefined !== formulaToWrite.si) {
 			flagsExt |= 0x1000;
 		}
+		if (formulaToWrite.aca) {
+			flagsExt |= 0x8;
+		}
 		if (isBlankFormula) {
 			flagsExt |= 0x4000;
 		}

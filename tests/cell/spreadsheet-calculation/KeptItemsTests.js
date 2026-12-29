@@ -336,4 +336,62 @@ $(function () {
 		AscCommon.History.Undo();
 		has(assert, other, '<dataRef ref="A1:B5" sheet="Sheet1"/>', "Undo");
 	});
+
+	QUnit.test("Settings of filters, sorting, arrays and borders are saved", function (assert) {
+		const ws = prepare([]);
+		const wb = ws.workbook;
+		ws.getRange4(0, 0).fillData([["Value"], ["1"], ["2"], ["3"]]);
+		ws.getRange2("C1").setValue("=SUM(A2:A4*1)", undefined, undefined, ws.getRange2("C1").bbox);
+		ws._getCell(0, 2, function (cell) {
+			cell.formulaParsed.isArrayAlwaysCalculated = true;
+		});
+
+		ws.AutoFilter = new AscCommonExcel.AutoFilter();
+		ws.AutoFilter.Ref = new Asc.Range(0, 0, 1, 3);
+		const icon = new AscCommonExcel.FilterColumn();
+		icon.ColId = 0;
+		icon.IconFilter = new AscCommonExcel.IconFilter();
+		icon.IconFilter.IconSet = "3Stars";
+		icon.IconFilter.IconId = 0;
+		icon.IconFilter.ExtUri = "{test}";
+		const hidden = new AscCommonExcel.FilterColumn();
+		hidden.ColId = 1;
+		hidden.isHiddenButton = true;
+		hidden.ShowButton = false;
+		ws.AutoFilter.FilterColumns = [icon, hidden];
+		ws.AutoFilter.SortState = new AscCommonExcel.SortState();
+		ws.AutoFilter.SortState.Ref = new Asc.Range(0, 1, 0, 3);
+		const condition = new AscCommonExcel.SortCondition();
+		condition.Ref = new Asc.Range(0, 1, 0, 3);
+		condition.CustomList = "low,high";
+		ws.AutoFilter.SortState.SortConditions = [condition];
+
+		const rule = new AscCommonExcel.CConditionalFormattingRule();
+		const formula = new AscCommonExcel.CFormulaCF();
+		formula.Text = "A1>1";
+		rule.type = Asc.ECfType.expression;
+		rule.priority = 1;
+		rule.aRuleElements.push(formula);
+		rule.ranges = [new Asc.Range(0, 0, 0, 3)];
+		rule.dxf = new AscCommonExcel.CellXfs();
+		rule.dxf.border = new AscCommonExcel.Border();
+		rule.dxf.border.initDefault();
+		rule.dxf.border.outline = false;
+		ws.setCFRule(rule);
+
+		const result = openWorkbook(new AscCommonExcel.BinaryFileWriter(wb).Write()).getWorksheet(0);
+		const columns = result.AutoFilter.FilterColumns;
+		assert.deepEqual([columns[0].IconFilter.IconSet, columns[0].IconFilter.IconId, columns[0].IconFilter.ExtUri], ["3Stars", 0, "{test}"], "Filter by an icon");
+		assert.deepEqual([columns[1].isHiddenButton, columns[1].ShowButton], [true, false], "Hidden button");
+		assert.strictEqual(result.AutoFilter.SortState.SortConditions[0].CustomList, "low,high", "Order of a list");
+		result._getCell(0, 2, function (cell) {
+			assert.ok(cell.formulaParsed.getArrayFormulaRef(), "Array");
+			assert.strictEqual(cell.formulaParsed.isArrayAlwaysCalculated, true, "Always calculated");
+		});
+		let outline;
+		result.forEachConditionalFormattingRules(function (value) {
+			outline = value.dxf.border.outline;
+		});
+		assert.strictEqual(outline, false, "Border");
+	});
 });

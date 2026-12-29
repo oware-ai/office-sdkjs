@@ -756,7 +756,12 @@
         ConditionDescending:6,
         ConditionDxfId:7,
         ColumnSort: 8,
-        SortMethod: 9
+        SortMethod: 9,
+        // Euro-Office extensions
+        ConditionCustomList: 200,
+        ConditionIconSet: 201,
+        ConditionIconId: 202,
+        ConditionExtUri: 203
     };
     /** @enum */
     var c_oSer_AutoFilter =
@@ -779,7 +784,9 @@
         DynamicFilter: 7,
         HiddenButton: 8,
         ShowButton: 9,
-        FiltersBlank: 10
+        FiltersBlank: 10,
+        // Euro-Office extension: the records of the icon are the ones of a sort condition
+        IconFilter: 200
     };
     /** @enum */
     var c_oSer_Filter =
@@ -2302,6 +2309,26 @@
         return text;
     }
 
+    function writeText(memory, type, text)
+    {
+        if (null == text)
+            return;
+        memory.WriteByte(type);
+        memory.WriteByte(c_oSerPropLenType.Variable);
+        memory.WriteString2(text);
+    }
+    // The icon of a filter or of a sort condition
+    function writeIcon(memory, icon)
+    {
+        writeText(memory, c_oSer_SortState.ConditionIconSet, icon.IconSet);
+        if (null != icon.IconId)
+        {
+            memory.WriteByte(c_oSer_SortState.ConditionIconId);
+            memory.WriteByte(c_oSerPropLenType.Long);
+            memory.WriteLong(icon.IconId);
+        }
+        writeText(memory, c_oSer_SortState.ConditionExtUri, icon.ExtUri);
+    }
     /** @constructor */
     function BinaryTableWriter(memory, InitSaveManager, isCopyPaste, tableIds)
     {
@@ -2474,8 +2501,13 @@
             //Top10
             if(null != filterColumn.Top10)
                 this.bs.WriteItem(c_oSer_FilterColumn.Top10, function(){oThis.WriteTop10(filterColumn.Top10);});
+            //IconFilter
+            if(null != filterColumn.IconFilter)
+                this.bs.WriteItem(c_oSer_FilterColumn.IconFilter, function(){writeIcon(oThis.memory, filterColumn.IconFilter);});
             //ShowButton
-            if(null != filterColumn.ShowButton)
+            if(filterColumn.isHiddenButton && false === filterColumn.ShowButton)
+                this.bs.WriteItem(c_oSer_FilterColumn.HiddenButton, function(){oThis.memory.WriteBool(true);});
+            else if(null != filterColumn.ShowButton)
                 this.bs.WriteItem(c_oSer_FilterColumn.ShowButton, function(){oThis.memory.WriteBool(filterColumn.ShowButton);});
         };
         this.WriteFilters = function(filters)
@@ -2698,6 +2730,8 @@
                 this.memory.WriteLong(this.InitSaveManager.aDxfs.length);
                 this.InitSaveManager.aDxfs.push(sortCondition.dxf);
             }
+            writeText(this.memory, c_oSer_SortState.ConditionCustomList, sortCondition.CustomList);
+            writeIcon(this.memory, sortCondition);
         };
         this.WriteTableColumns = function(tableColumns)
         {
@@ -3326,6 +3360,8 @@
             //DiagonalUp
             if(border.du)
                 this.bs.WriteItem(c_oSerBorderTypes.DiagonalUp, function(){oThis.memory.WriteBool(border.du);});
+            if(null != border.outline)
+                this.bs.WriteItem(c_oSerBorderTypes.Outline, function(){oThis.memory.WriteBool(border.outline);});
         };
         this.WriteBorderProp = function(borderProp)
         {
@@ -8552,13 +8588,35 @@
                     return oThis.ReadTop10(t,l, oFilterColumn.Top10);
                 });
             }
+            else if ( c_oSer_FilterColumn.IconFilter == type )
+            {
+                oFilterColumn.IconFilter = new AscCommonExcel.IconFilter();
+                res = this.bcr.Read2Spreadsheet(length, function(t,l){
+                    return oThis.ReadIcon(t,l, oFilterColumn.IconFilter);
+                });
+            }
             else if ( c_oSer_FilterColumn.HiddenButton == type )
-                oFilterColumn.ShowButton = !this.stream.GetBool();
+            {
+                oFilterColumn.isHiddenButton = this.stream.GetBool();
+                oFilterColumn.ShowButton = !oFilterColumn.isHiddenButton;
+            }
             else if ( c_oSer_FilterColumn.ShowButton == type )
                 oFilterColumn.ShowButton = this.stream.GetBool();
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
+        };
+        this.ReadIcon = function(type, length, icon)
+        {
+            if ( c_oSer_SortState.ConditionIconSet == type )
+                icon.IconSet = this.stream.GetString2LE(length);
+            else if ( c_oSer_SortState.ConditionIconId == type )
+                icon.IconId = this.stream.GetULongLE();
+            else if ( c_oSer_SortState.ConditionExtUri == type )
+                icon.ExtUri = this.stream.GetString2LE(length);
+            else
+                return c_oSerConstants.ReadUnknown;
+            return c_oSerConstants.ReadOk;
         };
 		this.ReadFilterColumnExternal = function()
 		{
@@ -8731,8 +8789,10 @@
                 var DxfId = this.stream.GetULongLE();
                 oSortCondition.dxf = this.initOpenManager.Dxfs[DxfId];
             }
+            else if ( c_oSer_SortState.ConditionCustomList == type )
+                oSortCondition.CustomList = this.stream.GetString2LE(length);
             else
-                res = c_oSerConstants.ReadUnknown;
+                res = this.ReadIcon(type, length, oSortCondition);
             return res;
         };
         this.ReadSortCondition = function(type, length, aSortConditions)
@@ -9454,10 +9514,10 @@
             {
                 oNewBorder.du = this.stream.GetBool();
             }
-            // else if ( c_oSerBorderTypes.Outline == type )
-            // {
-            // oNewBorder.outline = this.stream.GetBool();
-            // }
+            else if ( c_oSerBorderTypes.Outline == type )
+            {
+                oNewBorder.outline = this.stream.GetBool();
+            }
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -15805,6 +15865,7 @@
                 var newFormulaParent = new AscCommonExcel.CCellWithFormula(cell.ws, cell.nRow, cell.nCol);
                 var parsed = new AscCommonExcel.parserFormula(formula.v, newFormulaParent, cell.ws);
                 parsed.ca = formula.ca;
+                parsed.isArrayAlwaysCalculated = !!formula.aca;
                 parsed.cm = formula.cm;
                 parsed.vm = formula.vm;
                 parseResult.needCorrect = true;
@@ -16804,7 +16865,7 @@
         if (formula && parsed && parsed.importFunctionsRangeLinks) {
             formula = "IFERROR(__xludf.DUMMYFUNCTION(\"" + formula.replace(/\"/g,"\"\"") + "\")" + "," + cell.getValue() + ")";
         }
-        return {formula: formula, si: si, ref: ref, type: type, ca: parsed.ca, cm: ref ? parsed.cm : null, vm: ref ? parsed.vm : null};
+        return {formula: formula, si: si, ref: ref, type: type, ca: parsed.ca, aca: parsed.isAlwaysCalculated(type), cm: ref ? parsed.cm : null, vm: ref ? parsed.vm : null};
     };
 
     function ReadWbComments (wb, contentWorkbookComment, InitOpenManager) {

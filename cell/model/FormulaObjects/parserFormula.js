@@ -6571,6 +6571,7 @@ function parserFormula( formula, parent, _ws ) {
 
 	this.listenerId = lastListenerId++;
 	this.ca = false;
+	this.isArrayAlwaysCalculated = false; // aca in the file. Not this.aca: that is an array without space for its result
 	this.isTable = false;
 	this.isInDependencies = false;
 	this.parent = parent;
@@ -6597,6 +6598,10 @@ function parserFormula( formula, parent, _ws ) {
   parserFormula.prototype.getListenerId = function() {
     return this.listenerId;
   };
+	// aca in the file
+	parserFormula.prototype.isAlwaysCalculated = function(type) {
+		return type === Asc.ECellFormulaType.cellformulatypeArray && this.isArrayAlwaysCalculated;
+	};
 	parserFormula.prototype.setIsTable = function(isTable){
 		this.isTable = isTable;
 	};
@@ -6803,6 +6808,7 @@ function parserFormula( formula, parent, _ws ) {
 		oRes.unreadText = this.unreadText;
 		oRes.ref = this.ref;
 		oRes.ca = this.ca;
+		oRes.isArrayAlwaysCalculated = this.isArrayAlwaysCalculated;
 		// Don't copy cm/vm/aca when copying between workbooks (opt_ws != null)
 		// They will be regenerated for the target workbook
 		if (!opt_ws) {

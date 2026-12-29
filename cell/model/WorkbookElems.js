@@ -4080,6 +4080,7 @@ var g_oFontProperties = {
 		this.iv = null;
 		this.dd = false;
 		this.du = false;
+		this.outline = null; // the format of a table or a rule has borders between the cells
 
 		this._hash = null;
 		this._index;
@@ -4094,7 +4095,8 @@ var g_oFontProperties = {
 		ih: 5,
 		iv: 6,
 		dd: 7,
-		du: 8
+		du: 8,
+		outline: 9
 	};
 	Border.prototype.getHash = function() {
 		if (!this._hash) {
@@ -4107,6 +4109,7 @@ var g_oFontProperties = {
 			this._hash += (this.iv ? this.iv.getHash() : '') + '|';
 			this._hash += this.dd + '|';
 			this._hash += this.du;
+			this._hash += null != this.outline ? '|' + this.outline : '';
 		}
 		return this._hash;
 	};
@@ -4213,7 +4216,8 @@ var g_oFontProperties = {
 		return BorderProp.prototype.isEqual2(this.l, val.l) && BorderProp.prototype.isEqual2(this.t, val.t)
 			&& BorderProp.prototype.isEqual2(this.r, val.r) && BorderProp.prototype.isEqual2(this.b, val.b)
 			&& BorderProp.prototype.isEqual2(this.d, val.d) && this.dd === val.dd && this.du === val.du
-			&& BorderProp.prototype.isEqual2(this.ih, val.ih) && BorderProp.prototype.isEqual2(this.iv, val.iv);
+			&& BorderProp.prototype.isEqual2(this.ih, val.ih) && BorderProp.prototype.isEqual2(this.iv, val.iv)
+			&& this.outline === val.outline;
 	};
 	Border.prototype.clone = function () {
 		var res = new Border();
@@ -4226,6 +4230,7 @@ var g_oFontProperties = {
 		res.iv = this.iv ? this.iv.clone() : null;
 		res.dd = this.dd;
 		res.du = this.du;
+		res.outline = this.outline;
 		return res;
 	};
 	Border.prototype.clean = function () {
@@ -4333,6 +4338,8 @@ var g_oFontProperties = {
 			case this.Properties.du:
 				return this.du;
 				break;
+			case this.Properties.outline:
+				return this.outline;
 		}
 	};
 	Border.prototype.setProperty = function (nType, value) {
@@ -4363,6 +4370,9 @@ var g_oFontProperties = {
 				break;
 			case this.Properties.du:
 				this.du = value;
+				break;
+			case this.Properties.outline:
+				this.outline = value;
 				break;
 		}
 	};
@@ -9803,7 +9813,18 @@ function RangeDataManagerElem(bbox, data)
 		return result;
 	};
 
+	// They may have been read before the values changed
+	function resetFilterIcons(autoFilter, columns, newColumn) {
+		(columns || autoFilter.FilterColumns || []).concat(newColumn || []).forEach(function(column) {
+			let filter = (column.filter || column).IconFilter;
+			if (filter) {
+				filter.resetIcons();
+			}
+		});
+	}
+
 	AutoFilter.prototype.setRowHidden = function(worksheet, newFilterColumn, opt_columnsFilter) {
+		resetFilterIcons(this, opt_columnsFilter, newFilterColumn);
 		var startRow = this.Ref.r1 + 1;
 		var endRow = this.Ref.r2;
 
@@ -10579,7 +10600,9 @@ function RangeDataManagerElem(bbox, data)
 		this.DynamicFilter = null;
 		this.ColorFilter = null;
 		this.Top10 = null;
+		this.IconFilter = null;
 		this.ShowButton = true;
+		this.isHiddenButton = false; // ShowButton is false because of the attribute hiddenButton
 	}
 
 	FilterColumn.prototype.Write_ToBinary2 = function(writer) {
@@ -10621,6 +10644,11 @@ function RangeDataManagerElem(bbox, data)
 		}
 
 		writer.WriteBool(this.ShowButton);
+		writer.WriteBool(this.isHiddenButton);
+		writer.WriteBool(null !== this.IconFilter);
+		if (this.IconFilter) {
+			this.IconFilter.Write_ToBinary2(writer);
+		}
 	};
 
 	FilterColumn.prototype.Read_FromBinary2 = function(reader) {
@@ -10653,6 +10681,11 @@ function RangeDataManagerElem(bbox, data)
 		}
 
 		this.ShowButton = reader.GetBool();
+		this.isHiddenButton = reader.GetBool();
+		if (reader.GetBool()) {
+			this.IconFilter = new IconFilter();
+			this.IconFilter.Read_FromBinary2(reader);
+		}
 	};
 
 
@@ -10674,7 +10707,11 @@ function RangeDataManagerElem(bbox, data)
 		if (this.Top10) {
 			res.Top10 = this.Top10.clone();
 		}
+		if (this.IconFilter) {
+			res.IconFilter = this.IconFilter.clone();
+		}
 		res.ShowButton = this.ShowButton;
+		res.isHiddenButton = this.isHiddenButton;
 		return res;
 	};
 	FilterColumn.prototype.isHideValue = function (val, isDateTimeFormat, top10Length, cell, isLabelFilter) {
@@ -10690,6 +10727,8 @@ function RangeDataManagerElem(bbox, data)
 			res = this.ColorFilter.isHideValue(cell);
 		} else if (this.DynamicFilter) {
 			res = this.DynamicFilter.isHideValue(val);
+		} else if (this.IconFilter) {
+			res = this.IconFilter.isHideValue(cell);
 		}
 
 		return res;
@@ -10700,6 +10739,7 @@ function RangeDataManagerElem(bbox, data)
 		this.DynamicFilter = null;
 		this.ColorFilter = null;
 		this.Top10 = null;
+		this.IconFilter = null;
 	};
 	FilterColumn.prototype.createFilter = function (obj) {
 
@@ -10795,7 +10835,7 @@ function RangeDataManagerElem(bbox, data)
 		var res = false;
 
 		if (this.Filters !== null || this.CustomFiltersObj !== null || this.DynamicFilter !== null ||
-			this.ColorFilter !== null || this.Top10 !== null) {
+			this.ColorFilter !== null || this.Top10 !== null || this.IconFilter !== null) {
 			res = true;
 		}
 
@@ -10827,7 +10867,7 @@ function RangeDataManagerElem(bbox, data)
 	FilterColumn.prototype.isApplyCustomFilter = function () {
 		var res = false;
 
-		if (this.Top10 || this.CustomFiltersObj || this.ColorFilter || this.DynamicFilter) {
+		if (this.Top10 || this.CustomFiltersObj || this.ColorFilter || this.DynamicFilter || this.IconFilter) {
 			res = true;
 		}
 
@@ -10851,7 +10891,7 @@ function RangeDataManagerElem(bbox, data)
 	FilterColumn.prototype.isAllClean = function () {
 
 		if (this.Filters === null && this.CustomFiltersObj === null &&
-			this.DynamicFilter === null && this.ColorFilter === null && this.Top10 === null &&
+			this.DynamicFilter === null && this.ColorFilter === null && this.Top10 === null && this.IconFilter === null &&
 			(this.ShowButton === true || this.ShowButton === null)) {
 			return true;
 		}
@@ -10906,7 +10946,8 @@ function RangeDataManagerElem(bbox, data)
 			}
 			this.Filters = newContext;
 		} else if ("iconFilter" === elem) {
-			//todo iconFilter
+			this.IconFilter = new IconFilter();
+			this.IconFilter.readAttributes(attr, uq);
 			newContext = null;
 		} else if ("top10" === elem) {
 			newContext = new Top10();
@@ -10955,6 +10996,9 @@ function RangeDataManagerElem(bbox, data)
 		}
 		if (null !== this.Top10) {
 			this.Top10.toXml(writer, "top10", childns, childns);
+		}
+		if (null !== this.IconFilter) {
+			this.IconFilter.toXml(writer, "iconFilter", childns);
 		}
 		writer.WriteXmlNodeEnd(ns + name);
 
@@ -12386,6 +12430,89 @@ function RangeDataManagerElem(bbox, data)
 		dxf	: 1
 	};
 
+	function writeIcon(obj, writer) {
+		[obj.IconSet, obj.ExtUri].forEach(function(val) {
+			writer.WriteBool(null !== val);
+			if (null !== val) {
+				writer.WriteString2(val);
+			}
+		});
+		writer.WriteBool(null !== obj.IconId);
+		if (null !== obj.IconId) {
+			writer.WriteLong(obj.IconId);
+		}
+	}
+	function readIcon(obj, reader) {
+		obj.IconSet = reader.GetBool() ? reader.GetString2() : null;
+		obj.ExtUri = reader.GetBool() ? reader.GetString2() : null;
+		obj.IconId = reader.GetBool() ? reader.GetLong() : null;
+	}
+
+	/**
+	 * Shows the rows with an icon of conditional formatting. Without an id the ones that have none
+	 * @constructor
+	 */
+	function IconFilter() {
+		// see SortCondition
+		this.IconSet = null;
+		this.IconId = null;
+		this.ExtUri = null;
+
+		this.icons = null;
+	}
+	IconFilter.prototype.clone = function() {
+		let res = new IconFilter();
+		res.IconSet = this.IconSet;
+		res.IconId = this.IconId;
+		res.ExtUri = this.ExtUri;
+		return res;
+	};
+	IconFilter.prototype.Write_ToBinary2 = function(writer) {
+		writeIcon(this, writer);
+	};
+	IconFilter.prototype.Read_FromBinary2 = function(reader) {
+		readIcon(this, reader);
+	};
+	IconFilter.prototype.isHideValue = function(cell) {
+		if (!cell) {
+			return false;
+		}
+		// The values of the rules are the same for all cells that are checked at once
+		if (!this.icons) {
+			this.icons = new AscCommonExcel.CellIcons(cell.worksheet);
+			Promise.resolve().then(this.resetIcons.bind(this));
+		}
+		let icon = null;
+		if (null !== this.IconId) {
+			icon = AscCommonExcel.getCFIcon({IconSet: FromXml_ST_IconSetType(this.IconSet)}, this.IconId);
+		}
+		return icon !== this.icons.get(cell);
+	};
+	IconFilter.prototype.resetIcons = function() {
+		this.icons = null;
+	};
+	IconFilter.prototype.readAttributes = function(attr, uq) {
+		let vals = attr && attr();
+		if (vals) {
+			if (undefined !== vals["iconSet"]) {
+				this.IconSet = AscCommon.unleakString(uq(vals["iconSet"]));
+			}
+			if (undefined !== vals["iconId"]) {
+				this.IconId = vals["iconId"] - 0;
+			}
+		}
+	};
+	IconFilter.prototype.toXml = function(writer, name, ns) {
+		writer.WriteXmlNodeStart((ns || "") + name);
+		if (null !== this.IconSet) {
+			writer.WriteXmlAttributeStringEncode("iconSet", this.IconSet);
+		}
+		if (null !== this.IconId) {
+			writer.WriteXmlAttributeNumber("iconId", this.IconId);
+		}
+		writer.WriteXmlAttributesEnd(true);
+	};
+
 	/** @constructor */
 	function ColorFilter() {
 		this.Properties = g_oColorFilter;
@@ -12847,6 +12974,10 @@ function RangeDataManagerElem(bbox, data)
 		this.ConditionSortBy = null;
 		this.ConditionDescending = null;
 		this.dxf = null;
+		this.CustomList = null;
+		this.IconSet = null; // the name in the file
+		this.IconId = null;
+		this.ExtUri = null; // of the extension in the file that has it, for the icons of Excel 2010
 
 		this._hasHeaders = null;
 	}
@@ -12857,6 +12988,10 @@ function RangeDataManagerElem(bbox, data)
 		res.ConditionDescending = this.ConditionDescending;
 		if (this.dxf)
 			res.dxf = this.dxf.clone();
+		res.CustomList = this.CustomList;
+		res.IconSet = this.IconSet;
+		res.IconId = this.IconId;
+		res.ExtUri = this.ExtUri;
 		return res;
 	};
 	SortCondition.prototype.Read_FromBinary2 = function(r) {
@@ -12888,6 +13023,8 @@ function RangeDataManagerElem(bbox, data)
 			});
 			this.dxf = oDxf;
 		}
+		this.CustomList = r.GetBool() ? r.GetString2() : null;
+		readIcon(this, r);
 	};
 	SortCondition.prototype.Write_ToBinary2 = function(w) {
 		if (null != this.Ref) {
@@ -12920,6 +13057,11 @@ function RangeDataManagerElem(bbox, data)
 		}else {
 			w.WriteBool(false);
 		}
+		w.WriteBool(null !== this.CustomList);
+		if (null !== this.CustomList) {
+			w.WriteString2(this.CustomList);
+		}
+		writeIcon(this, w);
 	};
 	SortCondition.prototype.moveRef = function(col, row) {
 		var ref = this.Ref.clone();
@@ -22930,6 +23072,7 @@ function RangeDataManagerElem(bbox, data)
 	window["AscCommonExcel"].FromXml_ST_CfvoType = FromXml_ST_CfvoType;
 	window["AscCommonExcel"].ToXml_ST_IconSetType = ToXml_ST_IconSetType;
 	window["AscCommonExcel"].FromXml_ST_IconSetType = FromXml_ST_IconSetType;
+	window["AscCommonExcel"].IconFilter = IconFilter;
 	window["AscCommonExcel"].ToXml_ST_CfType = ToXml_ST_CfType;
 	window["AscCommonExcel"].FromXml_ST_CfType = FromXml_ST_CfType;
 	window["AscCommonExcel"].ToXml_ST_DataValidationErrorStyle = ToXml_ST_DataValidationErrorStyle;

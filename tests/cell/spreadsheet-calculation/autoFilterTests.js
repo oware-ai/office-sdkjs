@@ -3279,4 +3279,120 @@ $(function () {
 		assert.strictEqual(t.sheet.getRange2("J10").getFormula(), "SUM(" + t.tableName + "[Quantity])", "a cell formula follows the applied changes");
 		assert.strictEqual(calcColSaved(t.sheet), expected, "the formula follows the applied changes");
 	});
+
+	function createIconSheet() {
+		const sheet = wb.createWorksheet(wb.getWorksheetCount());
+		const values = [["Value", "Name"], ["1", "a"], ["2", "b"], ["5", "a"], ["6", "b"], ["9", "a"], ["10", "b"], ["text", "a"]];
+		sheet.getRange4(0, 0).fillData(values);
+
+		const rule = new AscCommonExcel.CConditionalFormattingRule();
+		const icons = new AscCommonExcel.CIconSet();
+		icons.IconSet = Asc.EIconSetType.Arrows3;
+		[0, 40, 80].forEach(function (value) {
+			const cfvo = new AscCommonExcel.CConditionalFormatValueObject();
+			cfvo.Type = AscCommonExcel.ECfvoType.Number;
+			cfvo.Val = String(value / 10);
+			icons.aCFVOs.push(cfvo);
+		});
+		rule.type = Asc.ECfType.iconSet;
+		rule.priority = 1;
+		rule.aRuleElements.push(icons);
+		rule.ranges = [getRange(0, 1, 0, 7)];
+		sheet.setCFRule(rule);
+
+		sheet.AutoFilter = new AscCommonExcel.AutoFilter();
+		sheet.AutoFilter.Ref = getRange(0, 0, 1, 7);
+		const column = new AscCommonExcel.FilterColumn();
+		column.ColId = 0;
+		column.IconFilter = new AscCommonExcel.IconFilter();
+		column.IconFilter.IconSet = "3Arrows";
+		column.IconFilter.IconId = 1;
+		sheet.AutoFilter.FilterColumns = [column];
+		return {sheet: sheet, column: column};
+	}
+	function getVisibleRows(sheet) {
+		const rows = [];
+		for (let row = 1; row <= 7; ++row) {
+			if (!sheet.getRowHidden(row)) {
+				rows.push(row + 1);
+			}
+		}
+		return rows.join();
+	}
+
+	QUnit.test("Icon filter: rows with the icon stay", function (assert) {
+		const t = createIconSheet();
+		const apply = function () {
+			t.sheet.setRowHidden(false, 1, 7);
+			t.sheet.AutoFilter.setRowHidden(t.sheet, t.column);
+			return getVisibleRows(t.sheet);
+		};
+		assert.ok(t.sheet.AutoFilter.isApplyAutoFilter(), "it is a filter");
+		assert.strictEqual(apply(), "4,5", "the second icon");
+		t.column.IconFilter.IconId = 2;
+		assert.strictEqual(apply(), "6,7", "the third icon");
+		t.sheet.getRange2("A2").setValue("9");
+		assert.strictEqual(apply(), "2,6,7", "with a changed value");
+		t.column.IconFilter.IconId = null;
+		assert.strictEqual(apply(), "8", "no icon");
+		wb.removeWorksheet(t.sheet.getIndex());
+	});
+
+	QUnit.test("Icon filter: with a filter of another column", function (assert) {
+		const t = createIconSheet();
+		const names = new AscCommonExcel.FilterColumn();
+		names.ColId = 1;
+		names.Filters = new AscCommonExcel.Filters();
+		names.Filters.Values = {"a": true};
+		names.Filters.lowerCaseValues = null;
+		t.sheet.AutoFilter.FilterColumns.push(names);
+		t.sheet.AutoFilter.setRowHidden(t.sheet, names);
+		assert.strictEqual(getVisibleRows(t.sheet), "4", "both");
+
+		names.clean();
+		assert.ok(t.column.clone().isApplyAutoFilter(), "a copy filters too");
+		t.sheet.AutoFilter.setRowHidden(t.sheet, names);
+		assert.strictEqual(getVisibleRows(t.sheet), "4,5", "the rows of the icon come back");
+		t.column.clean();
+		assert.ok(t.column.isAllClean(), "removed");
+		wb.removeWorksheet(t.sheet.getIndex());
+	});
+
+	QUnit.test("Icon filter and sort settings are saved", function (assert) {
+		const column = new AscCommonExcel.FilterColumn();
+		column.ColId = 3;
+		column.isHiddenButton = true;
+		column.ShowButton = false;
+		column.IconFilter = new AscCommonExcel.IconFilter();
+		column.IconFilter.IconSet = "3Stars";
+		column.IconFilter.IconId = 0;
+		column.IconFilter.ExtUri = "{test}";
+		const condition = new AscCommonExcel.SortCondition();
+		condition.Ref = getRange(0, 1, 0, 5);
+		condition.CustomList = "low,middle,high";
+		condition.IconSet = "3Arrows";
+		condition.IconId = 2;
+
+		const check = function (column, condition, name) {
+			assert.deepEqual([column.ColId, column.ShowButton, column.isHiddenButton, column.IconFilter.IconSet, column.IconFilter.IconId, column.IconFilter.ExtUri],
+				[3, false, true, "3Stars", 0, "{test}"], name + ": filter");
+			assert.deepEqual([condition.CustomList, condition.IconSet, condition.IconId, condition.ExtUri], ["low,middle,high", "3Arrows", 2, null], name + ": sort condition");
+		};
+		check(column.clone(), condition.clone(), "copy");
+
+		const readBack = function (write, read) {
+			const memory = new AscCommon.CMemory();
+			write(memory);
+			return read(new AscCommon.FT_Stream2(memory.data, memory.pos), memory.pos);
+		};
+		const fromChange = function (item, result) {
+			return readBack(function (memory) {
+				item.Write_ToBinary2(memory);
+			}, function (stream) {
+				result.Read_FromBinary2(stream);
+				return result;
+			});
+		};
+		check(fromChange(column, new AscCommonExcel.FilterColumn()), fromChange(condition, new AscCommonExcel.SortCondition()), "change");
+	});
 });
