@@ -882,6 +882,41 @@ $(function ()
 		logicDocument.keptComments = undefined;
 	});
 
+	QUnit.test("The size of an embedded object", function (assert)
+	{
+		function Reopen(width, height)
+		{
+			return ReadRecord(function (writer) {
+				writer.StartRecord(0);
+				writer.WriteOleInfo({m_sApplicationId : "Equation.3", m_nPixWidth : width, m_nPixHeight : height});
+				writer.EndRecord();
+			}, function (loader) {
+				const stream = loader.stream;
+				stream.GetUChar();
+				stream.GetULong();
+				stream.GetUChar();
+				const result = {};
+				for (let type = stream.GetUChar(); type !== AscCommon.g_nodeAttributeEnd; type = stream.GetUChar())
+				{
+					if (type === 0)
+						stream.GetString2();
+					else if (type === 2 || type === 3)
+						result[type] = stream.GetULong();
+					else
+						stream.GetUChar();
+				}
+				return result;
+			});
+		}
+		for (let twips = 1; twips < 3000; twips += 7)
+		{
+			const result = Reopen(twips / 15, (twips + 1) / 15);
+			if (result[2] !== twips || result[3] !== twips + 1)
+				assert.deepEqual(result, {2 : twips, 3 : twips + 1});
+		}
+		assert.deepEqual(Reopen(null, null), {}, "Without a size");
+	});
+
 	QUnit.test("View settings", function (assert)
 	{
 		const save = function (viewPr) {

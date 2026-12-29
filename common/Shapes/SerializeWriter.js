@@ -119,6 +119,12 @@ function GUID()
         );
 }
 
+// An object without a size has none in the file either
+function PixToTwips(value)
+{
+    return null == value ? null : Math.round(value * 15);
+}
+
 function CBinaryFileWriter()
 {
     // temp members
@@ -4071,12 +4077,11 @@ function CBinaryFileWriter()
     };
     this.WriteOleInfo = function(ole)
     {
-		var ratio = 20 * 3 / 4;//px to twips
         oThis.WriteUChar(g_nodeAttributeStart);
         oThis._WriteString2(0, ole.m_sApplicationId);
         oThis._WriteString2(1, ole.m_sData);
-        oThis._WriteInt2(2, ratio * ole.m_nPixWidth);
-        oThis._WriteInt2(3, ratio * ole.m_nPixHeight);
+        oThis._WriteInt2(2, PixToTwips(ole.m_nPixWidth));
+        oThis._WriteInt2(3, PixToTwips(ole.m_nPixHeight));
         oThis._WriteUChar2(4, ole.m_nDrawAspect);
         oThis._WriteUChar2(5, 0);
         oThis._WriteString2(7, ole.m_sObjectFile);
@@ -6059,13 +6064,12 @@ function CBinaryFileWriter()
         };
         this.WriteOleInfo = function(ole)
         {
-			var ratio = 20 * 3 / 4;//px to twips
             var _writer = this.BinaryFileWriter;
             _writer.WriteUChar(g_nodeAttributeStart);
             _writer._WriteString2(0, ole.m_sApplicationId);
             _writer._WriteString2(1, ole.m_sData);
-			_writer._WriteInt2(2, ratio * ole.m_nPixWidth);
-			_writer._WriteInt2(3, ratio * ole.m_nPixHeight);
+			_writer._WriteInt2(2, PixToTwips(ole.m_nPixWidth));
+			_writer._WriteInt2(3, PixToTwips(ole.m_nPixHeight));
             _writer._WriteUChar2(4, ole.m_nDrawAspect);
             _writer._WriteUChar2(5, 0);
 			_writer._WriteString2(7, ole.m_sObjectFile);
