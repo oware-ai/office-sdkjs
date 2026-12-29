@@ -7497,6 +7497,9 @@ Because of this, the display is sometimes not correct.
 					return;
 				}
 				AscFormat.ExecuteNoHistory(function () {
+					if (this.localDrawingId === null && this.keepDrawingOfFile()) {
+						return;
+					}
 					this.generateDrawingPart();
 					this.isLocalDrawingPart = true;
 					this.localDrawingId = this.drawing.Get_Id();
@@ -7588,6 +7591,43 @@ Because of this, the display is sometimes not correct.
 			}
 			this.fillDrawing();
     };
+		/**
+		 * After a file is read. The drawing that is in the file stays if all its shapes are found in the layout:
+		 * a new one would lose the positions, margins and text sizes that the file has
+		 */
+		SmartArt.prototype.checkDrawingPartAfterRead = function () {
+			if (!this.keepDrawingOfFile()) {
+				this.generateDrawingPart();
+			}
+		};
+		/**
+		 * @returns {boolean} false if the drawing has to be generated
+		 */
+		SmartArt.prototype.keepDrawingOfFile = function () {
+			if (this.isDrawingFromData() || this.isEmptyDrawing() || !this.isCanGenerateSmartArt()) {
+				return false;
+			}
+			let isKept = false;
+			try {
+				this.reconnectSmartArtShapes();
+				isKept = this.drawing.spTree.every(function (shape) {
+					return !!shape.getSmartArtInfo();
+				});
+			} catch (err) {
+			}
+			if (!isKept) {
+				return false;
+			}
+			this.drawing.spTree.forEach(function (shape) {
+				if (shape.getSmartArtPointContent() && !shape.isCorrectSmartArtContentPoints()) {
+					shape.correctUngeneratedSmartArtContent();
+				}
+			});
+			this.isLocalDrawingPart = false;
+			// The sizes of the texts are those of the file until something changes
+			this.recalcInfo.fitFontSize = false;
+			return true;
+		};
 		SmartArt.prototype.isEmptyDrawing = function () {
 			return !!this.dataModel && !(this.drawing && this.drawing.spTree.length);
 		};

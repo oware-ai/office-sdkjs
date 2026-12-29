@@ -324,7 +324,7 @@ function BinaryPPTYLoader()
 		this.GenerateSmartArts = function () {
 			while (this.smartarts.length) {
 				const smartart = this.smartarts.pop();
-				smartart.generateDrawingPart();
+				smartart.checkDrawingPartAfterRead();
 			}
 		};
 	this.ClearSmartArts = function () {

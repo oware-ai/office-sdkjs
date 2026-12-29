@@ -129,6 +129,26 @@ $(function ()
 		assert.ok(substituted.length < 15, "Layouts that are shown as a block list: " + substituted.join(", "));
 	});
 
+	QUnit.test("The drawing of the file stays", function (assert)
+	{
+		const generated = [];
+		allTypes.forEach(function (name)
+		{
+			const smartArt = CreatePreset(name);
+			if (!smartArt.isCanGenerateSmartArt() || smartArt.isEmptyDrawing())
+				return;
+			const shapes = smartArt.drawing.spTree.slice();
+			const boxes = GetBoxes(smartArt);
+			AscFormat.ExecuteNoHistory(function () {smartArt.checkDrawingPartAfterRead();}, this, []);
+			const isSame = shapes.length === smartArt.drawing.spTree.length && shapes.every(function (shape, i) {return shape === smartArt.drawing.spTree[i];});
+			if (!isSame)
+				generated.push(name);
+			else
+				assert.deepEqual(GetBoxes(smartArt), boxes, name);
+		});
+		assert.deepEqual(generated, [], "Layouts that are generated again");
+	});
+
 	QUnit.test("The connections of the file stay", function (assert)
 	{
 		function GetConnections(smartArt)
