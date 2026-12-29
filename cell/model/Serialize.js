@@ -15532,6 +15532,8 @@
         var formula = tmp.formula;
         var curFormula;
         var prevFormula = tmp.prevFormulas[cell.nCol];
+        // a formula of a file that is over a limit of the parser is kept like one it can't read
+        var isCopyPaste = this.copyPasteObj && this.copyPasteObj.isCopyPaste;
         var unreadFormula = null !== formula.si && tmp.unreadFormulas && tmp.unreadFormulas[formula.si];
         if (unreadFormula) {
             // the parser can't move the references of this shared formula, each cell gets its own text
@@ -15549,7 +15551,7 @@
                 }
                 tmp.prevFormulas[cell.nCol] = curFormula;
             }
-        } else if (formula.v && formula.v.length <= AscCommon.c_oAscMaxFormulaLength) {
+        } else if (formula.v && (!isCopyPaste || formula.v.length <= AscCommon.c_oAscMaxFormulaLength)) {
             if (formula.v.startsWith("_xludf.")) {
                 // when opening such formulas ms removes the prefix
                 // TODO it also sets the ca flag - consider whether we should add it
@@ -15606,7 +15608,7 @@
                 if (parseResult.needAssemble) {
                     parsed.Formula = parsed.assemble(true);
                 }
-                if (parseResult.error === Asc.c_oAscError.ID.FrmlMaxReference) {
+                if (isCopyPaste && parseResult.error === Asc.c_oAscError.ID.FrmlMaxReference) {
                     tmp.ws.workbook.openErrors.push(cell.getName());
                     return;
                 }
@@ -15615,7 +15617,8 @@
 				// make a new, different text of the formula and calculate it again.
 				let isUnread = !parsed.isParsed && parseResult.error !== Asc.c_oAscError.ID.FrmlParenthesesCorrectCount;
 				if (isUnread) {
-					parsed.outStack = [];
+					parsed.Formula = formula.v;
+					parsed.setUnread();
 					if (null !== formula.si) {
 						tmp.unreadFormulas = tmp.unreadFormulas || {};
 						tmp.unreadFormulas[formula.si] = {formula: formula.v, nRow: cell.nRow, nCol: cell.nCol};
@@ -15659,8 +15662,6 @@
                 tmp.sharedFormulas[formula.si] = curFormula;
                 tmp.siFormulas[curFormula.parsed.getListenerId()] = curFormula.parsed;
             }
-        } else if (formula.v && !(this.copyPasteObj && this.copyPasteObj.isCopyPaste)) {
-            tmp.ws.workbook.openErrors.push(cell.getName());
         }
         if (curFormula) {
             cell.setFormulaInternal(curFormula.parsed);

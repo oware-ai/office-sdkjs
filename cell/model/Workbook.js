@@ -15528,7 +15528,9 @@
 			//todo without parse
 			var newFormula = new parserFormula(parsed.getFormula(), oNewCell, t.ws);
 			AscCommonExcel.executeInR1C1Mode(false, function () {
-				newFormula.parse();
+				if (!newFormula.parse() && parsed.unreadText) {
+					newFormula.setUnread();
+				}
 			});
 			if (parsed.ca) { // For recursive formulas
 				newFormula.ca = parsed.ca;
@@ -16054,7 +16056,8 @@
 			DataOld = this.getValueData();
 		}
 
-		if (!formulaParsed || (formulaParsed && !formulaParsed.ca)) {
+		// a formula that can't be read keeps its value, it can't be calculated again
+		if (!formulaParsed || (!formulaParsed.ca && !formulaParsed.unreadText)) {
 			this.cleanText();
 		}
 		action(this);
@@ -17683,8 +17686,9 @@
 	Cell.prototype._BuildDependencies = function(parse, opt_dirty) {
 		var parsed = this.getFormulaParsed();
 		if (parsed) {
-			if (parse) {
-				parsed.parse();
+			// only formulas that were in the file get here without being readable (undo, moved cells)
+			if (parse && !parsed.parse()) {
+				parsed.setUnread();
 			}
 			parsed.buildDependencies();
 			if (opt_dirty || parsed.ca || this.isNullTextString()) {

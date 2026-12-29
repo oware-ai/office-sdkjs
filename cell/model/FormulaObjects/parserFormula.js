@@ -6584,6 +6584,9 @@ function parserFormula( formula, parent, _ws ) {
 	//mark function, when need reparse and recalculate on custom function change
 	this.unknownOrCustomFunction = null;
 
+	// a formula of the file that can't be parsed: the text around its references, which are in outStack
+	this.unreadText = null;
+
 	if (AscFonts.IsCheckSymbols) {
 		AscFonts.FontPickerByCharacter.getFontsByString(this.Formula);
 	}
@@ -6797,6 +6800,7 @@ function parserFormula( formula, parent, _ws ) {
 			}
 		}
 		oRes.isParsed = this.isParsed;
+		oRes.unreadText = this.unreadText;
 		oRes.ref = this.ref;
 		oRes.ca = this.ca;
 		// Don't copy cm/vm/aca when copying between workbooks (opt_ws != null)
@@ -6830,9 +6834,66 @@ function parserFormula( formula, parent, _ws ) {
 		this.value = null;
 		this.outStack = [];
 		this.isParsed = false;
+		this.unreadText = null;
 		this.ca = false;
 		//this.isTable = false;
 		this.isInDependencies = false;
+	};
+
+	/**
+	 * Keeps a formula that can't be parsed. It has no value of its own, the cell keeps the one of the file, but its
+	 * references follow the sheet: they become the outStack, the text between them stays as it is.
+	 */
+	parserFormula.prototype.setUnread = function () {
+		const t = this;
+		this.is3D = false;
+		this.outStack = [];
+		this.unreadText = [];
+		let start = 0;
+		AscCommonExcel.executeInR1C1Mode(false, function () {
+			forEachReferenceInText(t.Formula, function (sheet, ref, index, end) {
+				const ws = null === sheet ? t.ws : t.wb.getWorksheetByName(sheet);
+				const bbox = ws && AscCommonExcel.g_oRangeCache.getAscRange(ref);
+				if (!bbox) {
+					return;
+				}
+				const isCell = -1 === ref.indexOf(":");
+				let elem;
+				if (null === sheet) {
+					elem = isCell ? new cRef(ref, ws) : new cArea(ref, ws);
+				} else {
+					elem = isCell ? new cRef3D(ref, ws) : new cArea3D(ref, ws, ws);
+					t.is3D = true;
+				}
+				t.outStack.push(elem);
+				t.unreadText.push(t.Formula.substring(start, index));
+				start = end;
+			});
+		});
+		this.unreadText.push(this.Formula.substring(start));
+	};
+	parserFormula.prototype._assembleUnread = function () {
+		const t = this;
+		let res = this.unreadText[0];
+		AscCommonExcel.executeInR1C1Mode(false, function () {
+			t.outStack.forEach(function (elem, index) {
+				res += elem.toString() + t.unreadText[index + 1];
+			});
+		});
+		return res;
+	};
+	/**
+	 * The cell of a formula that can't be parsed has a value from the file
+	 */
+	parserFormula.prototype._isUnreadWithValue = function () {
+		let res = false;
+		const parent = this.parent;
+		if (this.unreadText && parent && null != parent.nRow && null != parent.nCol) {
+			this.ws._getCellNoEmpty(parent.nRow, parent.nCol, function (cell) {
+				res = !!cell && (null !== cell.number || null !== cell.text || null !== cell.multiText);
+			});
+		}
+		return res;
 	};
 
 	/**
@@ -7506,6 +7567,10 @@ function parserFormula( formula, parent, _ws ) {
 
 		if (this.isParsed) {
 			return this.isParsed;
+		}
+		if (this.unreadText) {
+			this.setUnread();
+			return false;
 		}
 
 		if(!parseResult){
@@ -9498,7 +9563,10 @@ function parserFormula( formula, parent, _ws ) {
 		if (AscCommonExcel.g_LockCustomFunctionRecalculate && this.unknownOrCustomFunction) {
 			return;
 		}
-		if (this.outStack.length < 1) {
+		if (this._isUnreadWithValue()) {
+			return;
+		}
+		if (this.outStack.length < 1 || this.unreadText) {
 			this.value = new cError(cErrorType.wrong_name);
 			this._endCalculate();
 			return this.value;
@@ -10536,6 +10604,9 @@ function parserFormula( formula, parent, _ws ) {
 	};
 
 	parserFormula.prototype._assembleExec = function (locale, digitDelim, bLocale) {
+		if (this.unreadText) {
+			return this._assembleUnread();
+		}
 		// a formula that could not be parsed has only its text
 		if (0 === this.outStack.length) {
 			return this.Formula;
@@ -12835,6 +12906,32 @@ function parserFormula( formula, parent, _ws ) {
 		}
 
 		return minValue;
+	}
+
+	/**
+	 * Finds the references to cells of this workbook in the text of a formula that the parser can't read.
+	 * Text in quotes and brackets, names and references to other workbooks are left out.
+	 * @param {string} text
+	 * @param {function(?string, string, number, number)} callback - sheet name or null, reference, its start and end
+	 */
+	function forEachReferenceInText(text, callback) {
+		const cell = "\\$?[A-Z]{1,3}\\$?\\d{1,7}";
+		const ref = "(" + cell + "(?::" + cell + ")?|\\$?[A-Z]{1,3}:\\$?[A-Z]{1,3}|\\$?\\d{1,7}:\\$?\\d{1,7})(?![\\w.(!\\\\\\u0080-\\uFFFF])";
+		const tokens = new RegExp([
+			"\"(?:[^\"]|\"\")*\"",
+			"\\[[^\\[\\]]*\\][\\w.:\\u0080-\\uFFFF]*![$\\w:]*",
+			"\\[(?:'.|[^\\[\\]']|\\[(?:'.|[^\\[\\]'])*\\])*\\]",
+			"(?:'((?:[^']|'')+)'!|([A-Z_\\u0080-\\uFFFF][\\w.:\\u0080-\\uFFFF]*)!)?" + ref,
+			"'(?:[^']|'')*'![$\\w:]*",
+			"[\\w.\\\\?\\u0080-\\uFFFF]+(?:![$\\w:]*)?"
+		].join("|"), "gi");
+		let match;
+		while ((match = tokens.exec(text))) {
+			if (match[3]) {
+				const sheet = match[1] ? match[1].replace(/''/g, "'") : match[2] || null;
+				callback(sheet, match[3], match.index, match.index + match[0].length);
+			}
+		}
 	}
 
 	/**

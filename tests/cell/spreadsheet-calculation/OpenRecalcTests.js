@@ -736,6 +736,9 @@ $(function () {
 			Object.assign(tmp.formula, item[1]);
 			manager.initCellAfterRead(tmp);
 		});
+		Object.values(tmp.prevFormulas).forEach(function (formula) {
+			formula.parsed.buildDependencies();
+		});
 		return {wb: wb, ws: ws, getFormulas: function () {
 			const saver = new AscCommonExcel.InitSaveManager(wb, false);
 			return cells.map(function (item) {
@@ -764,6 +767,57 @@ $(function () {
 			["C1", {v: "B1#+$B$1", t: shared, si: 0, ref: "C1:C3"}], ["C2", {t: shared, si: 0}], ["C3", {t: shared, si: 0}]
 		]);
 		assert.deepEqual(file.getFormulas(), ["B1#+$B$1", "B2#+$B$1", "B3#+$B$1"]);
+	});
+
+	QUnit.test("Formulas over a limit are kept", function (assert) {
+		const long = "1" + "+B5".repeat(3000);
+		const file = openAndWriteFormulas([["A1", {v: long}], ["A2", {v: long}]]);
+		assert.ok(long.length > AscCommon.c_oAscMaxFormulaLength, "Longer than the limit");
+		assert.deepEqual(file.getFormulas(), [long, long], "Text");
+		assert.strictEqual(file.wb.openErrors.length, 0, "No warning, nothing is lost");
+		AscCommon.History.Create_NewPoint();
+		file.ws.insertRowsBefore(3, 1);
+		file.wb.dependencyFormulas.calcTree();
+		assert.deepEqual(file.getFormulas(), [long, long].map(function (text) {return text.replace(/B5/g, "B6");}), "Inserted row");
+		assert.deepEqual(getStoredValues(file.ws, ["A1", "A2"]), [5, 5], "Values");
+	});
+
+	QUnit.test("References follow the sheet", function (assert) {
+		const file = openAndWriteFormulas([
+			["A1", {v: "SUM(B5:$B$9)+B5#+\"B5\"&T_B5&Table[B5]&[1]Data!B5&'[1]My data'!B5&LOG10(B5)"}],
+			["A2", {v: "'It''s'!C5#+Sheet9!C5:D$6"}],
+			["A3", {v: "@B7:B9"}]
+		]);
+		const wb = file.wb, ws = file.ws;
+		const before = file.getFormulas();
+		const act = function (action) {
+			AscCommon.History.Create_NewPoint();
+			AscCommon.History.StartTransaction();
+			action();
+			AscCommon.History.EndTransaction();
+			wb.dependencyFormulas.calcTree();
+		};
+		act(function () {ws.insertRowsBefore(3, 2);});
+		assert.deepEqual(file.getFormulas(), [
+			"SUM(B7:$B$11)+B7#+\"B5\"&T_B5&Table[B5]&[1]Data!B5&'[1]My data'!B5&LOG10(B7)", before[1], "@B9:B11"
+		], "Inserted rows");
+		assert.deepEqual(getStoredValues(ws, ["A1", "A2", "A3"]), [5, 5, 5], "Values stay");
+		act(function () {ws.removeCols(1, 1);});
+		assert.deepEqual(file.getFormulas()[2], "@#REF!", "Deleted column");
+		const view = api.wb;
+		const nothing = function () {return null;};
+		api.wb = new Proxy({wsViews: [], customFunctionEngine: null}, {get: function (target, name) {
+			return name in target ? target[name] : nothing;
+		}});
+		try {
+			AscCommon.History.Undo();
+			AscCommon.History.Undo();
+		} finally {
+			api.wb = view;
+		}
+		wb.dependencyFormulas.calcTree();
+		assert.deepEqual(file.getFormulas(), before, "Undo");
+		assert.deepEqual(getStoredValues(ws, ["A1", "A2", "A3"]), [5, 5, 5], "Values after undo");
 	});
 
 	QUnit.test("Moving references in text", function (assert) {
