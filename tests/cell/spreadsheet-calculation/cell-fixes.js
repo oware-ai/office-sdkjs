@@ -437,4 +437,14 @@ $(function () {
 		api.canSave = canSave;
 		api.downloadAs = downloadAs;
 	});
+
+	QUnit.test("Margins of headers and footers", function (assert) {
+		const headerFooter = new Asc.CHeaderFooter();
+		headerFooter.setAlignWithMargins(true);
+		assert.strictEqual(headerFooter.alignWithMargins, null, "aligned with the margins by default");
+		headerFooter.setAlignWithMargins(false);
+		assert.strictEqual(headerFooter.alignWithMargins, false, "not aligned with the margins");
+		headerFooter.setAlignWithMargins(true);
+		assert.strictEqual(headerFooter.alignWithMargins, true, "aligned again");
+	});
 });

@@ -14300,7 +14300,8 @@ function RangeDataManagerElem(bbox, data)
 		var oldVal = this.alignWithMargins;
 		var defaultVal = null === oldVal && (newVal === 1 || newVal === true);
 
-		if(!compareValues(oldVal, newVal) && !defaultVal) {
+		// Not set means true here, unlike the other settings
+		if(oldVal !== newVal && !defaultVal) {
 			this.alignWithMargins = newVal;
 
 			if (this.ws && AscCommon.History.Is_On()) {
