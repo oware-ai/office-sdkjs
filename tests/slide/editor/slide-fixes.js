@@ -958,6 +958,34 @@ $(function ()
 		assert.deepEqual(result.keptParts, parts, "Also from a copy");
 	});
 
+	QUnit.test("Empty font names of a theme stay empty", function (assert)
+	{
+		let fontMap = null;
+		const theme = AscFormat.ExecuteNoHistory(function () {
+			const theme = logicDocument.slideMasters[0].Theme.createDuplicate();
+			const fonts = theme.themeElements.fontScheme;
+			[fonts.majorFont, fonts.minorFont].forEach(function (collection)
+			{
+				collection.setLatin("Georgia");
+				collection.setEA("");
+				collection.setCS("");
+			});
+			return ReadRecord(function (writer) {
+				writer.WriteTheme(theme);
+				fontMap = writer.font_map;
+			}, function (loader) {
+				return loader.ReadTheme();
+			});
+		}, this, []);
+		const fonts = theme.themeElements.fontScheme;
+		assert.deepEqual([fonts.minorFont.latin, fonts.minorFont.ea, fonts.minorFont.cs, fonts.majorFont.ea, fonts.majorFont.cs],
+			["Georgia", "", "", "", ""], "Saved and read again");
+		assert.strictEqual(fonts.checkFont("+mn-lt"), "Georgia");
+		assert.strictEqual(fonts.checkFont("+mn-ea"), "Arial", "The editor needs a font to draw with");
+		assert.strictEqual(fonts.checkFont("+mj-cs"), "Arial");
+		assert.notOk("" in fontMap, "No font without a name to load");
+	});
+
 	QUnit.test("Settings of the end of a paragraph are saved again", function (assert)
 	{
 		const kept = CreateKept({"p3" : "mark", "f3" : "Arial\n0\n020B0604020202020204\n34"});

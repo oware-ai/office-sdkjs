@@ -1515,38 +1515,26 @@
 		}
 
 
-		function checkThemeFonts(oFontMap, font_scheme) {
-			if (oFontMap["+mj-lt"]) {
-				if (font_scheme.majorFont && typeof font_scheme.majorFont.latin === "string" && font_scheme.majorFont.latin.length > 0)
-					oFontMap[font_scheme.majorFont.latin] = 1;
-				delete oFontMap["+mj-lt"];
-			}
-			if (oFontMap["+mj-ea"]) {
-				if (font_scheme.majorFont && typeof font_scheme.majorFont.ea === "string" && font_scheme.majorFont.ea.length > 0)
-					oFontMap[font_scheme.majorFont.ea] = 1;
-				delete oFontMap["+mj-ea"];
-			}
-			if (oFontMap["+mj-cs"]) {
-				if (font_scheme.majorFont && typeof font_scheme.majorFont.cs === "string" && font_scheme.majorFont.cs.length > 0)
-					oFontMap[font_scheme.majorFont.cs] = 1;
-				delete oFontMap["+mj-cs"];
-			}
+		// Office picks a font for the language if a theme has an empty name, the editor takes this one
+		const EMPTY_THEME_FONT = "Arial";
 
-			if (oFontMap["+mn-lt"]) {
-				if (font_scheme.minorFont && typeof font_scheme.minorFont.latin === "string" && font_scheme.minorFont.latin.length > 0)
-					oFontMap[font_scheme.minorFont.latin] = 1;
-				delete oFontMap["+mn-lt"];
+		function checkThemeFonts(oFontMap, font_scheme) {
+			function check(key, collection, type) {
+				if (!oFontMap[key]) {
+					return;
+				}
+				const font = collection && collection[type];
+				if (typeof font === "string") {
+					oFontMap[font || EMPTY_THEME_FONT] = 1;
+				}
+				delete oFontMap[key];
 			}
-			if (oFontMap["+mn-ea"]) {
-				if (font_scheme.minorFont && typeof font_scheme.minorFont.ea === "string" && font_scheme.minorFont.ea.length > 0)
-					oFontMap[font_scheme.minorFont.ea] = 1;
-				delete oFontMap["+mn-ea"];
-			}
-			if (oFontMap["+mn-cs"]) {
-				if (font_scheme.minorFont && typeof font_scheme.minorFont.cs === "string" && font_scheme.minorFont.cs.length > 0)
-					oFontMap[font_scheme.minorFont.cs] = 1;
-				delete oFontMap["+mn-cs"];
-			}
+			check("+mj-lt", font_scheme.majorFont, "latin");
+			check("+mj-ea", font_scheme.majorFont, "ea");
+			check("+mj-cs", font_scheme.majorFont, "cs");
+			check("+mn-lt", font_scheme.minorFont, "latin");
+			check("+mn-ea", font_scheme.minorFont, "ea");
+			check("+mn-cs", font_scheme.minorFont, "cs");
 		}
 
 		function ExecuteNoHistory(f, oThis, args, notOffTableId) {
@@ -10219,6 +10207,9 @@
 			this.name = readString(r);
 		};
 		FontScheme.prototype.checkFromFontCollection = function (font, fontCollection, region) {
+			if ("" === font) {
+				font = EMPTY_THEME_FONT;
+			}
 			if (fontCollection === this.majorFont) {
 				switch (region) {
 					case FONT_REGION_LT: {

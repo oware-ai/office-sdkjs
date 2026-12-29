@@ -2534,7 +2534,7 @@ function CBinaryFileWriter()
         }
 
         if ((0 != typeface.Name.indexOf("+mj")) && (0 != typeface.Name.indexOf("+mn")))
-            oThis.font_map[typeface.Name] = true;
+            oThis.font_map[typeface.Name || "Arial"] = true;
 
         oThis._WriteString1(3, typeface.Name);
 
