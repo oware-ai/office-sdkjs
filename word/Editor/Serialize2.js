@@ -753,7 +753,8 @@ var c_oSer_CommentsType = {
 	CommentContent: 13,
 	DateUtc: 14,
 	UserData: 15,
-	KeepContent: 16
+	KeepContent: 16,
+	NumIdPositions: 17
 };
 
 var c_oSerPermission = {
@@ -2040,10 +2041,10 @@ function BinaryFileWriter(doc, bMailMergeDocx, bMailMergeHtml, isCompatible, opt
 		//Write Comments
 		var oMapCommentId = {};
 		var commentUniqueGuids = {};
-		this.WriteTable(c_oSerTableTypes.Comments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, false));
-		this.WriteTable(c_oSerTableTypes.DocumentComments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, true));
+		var oNumIdMap = BinaryNumberingTableWriter.GetNumIdMap(this.Document);
+		this.WriteTable(c_oSerTableTypes.Comments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, false, false, oNumIdMap));
+		this.WriteTable(c_oSerTableTypes.DocumentComments, new BinaryCommentsTableWriter(this.memory, this.Document, oMapCommentId, commentUniqueGuids, true, false, oNumIdMap));
         //Write Numbering
-		var oNumIdMap = {};
         this.WriteTable(c_oSerTableTypes.Numbering, new BinaryNumberingTableWriter(this.memory, this.Document, oNumIdMap, null, this.saveParams));
         //Write StyleTable
         this.WriteTable(c_oSerTableTypes.Style, new BinaryStyleTableWriter(this.memory, this.Document, oNumIdMap, null, this.saveParams));
@@ -5153,6 +5154,16 @@ function BinaryHeaderFooterTableWriter(memory, doc, oNumIdMap, oMapCommentId, sa
         this.bs.WriteItem(c_oSerHdrFtrTypes.HdrFtr_Content, function(){dtw.WriteDocumentContent(item.Content);});
     };
 };
+/**
+ * The numbers that the lists of a document get in the file, by the id of the list
+ */
+BinaryNumberingTableWriter.GetNumIdMap = function(doc)
+{
+	const result = {};
+	if (doc.Numbering)
+		Object.keys(doc.Numbering.Num).forEach((id, index) => result[id] = index + 1);
+	return result;
+};
 function BinaryNumberingTableWriter(memory, doc, oNumIdMap, oUsedNumIdMap, saveParams)
 {
     this.memory = memory;
@@ -7338,8 +7349,9 @@ function BinaryOtherTableWriter(memory, doc)
 		this.bs.WriteItem(c_oSerOtherTableTypes.DocxTheme, function(){pptx_content_writer.WriteTheme(oThis.memory, oThis.Document.theme);});
     };
 };
-function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuids, isDocument, isCopyPaste)
+function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuids, isDocument, isCopyPaste, oNumIdMap)
 {
+	this.oNumIdMap = oNumIdMap;
 	this.isCopyPaste = isCopyPaste;
     this.memory = memory;
     this.Document = doc;
@@ -7402,7 +7414,7 @@ function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuid
 			this.bs.WriteItem(c_oSer_CommentsType.Solved, function(){oThis.memory.WriteBool(comment.m_bSolved);});
 		}
 		// The converter would write the text without its formatting
-		const fileContent = this.isCopyPaste ? null : this.Document.Comments.GetFileContent(comment);
+		const fileContent = this.isCopyPaste ? null : this.Document.Comments.GetFileContent(comment, this.oNumIdMap);
 		if(null != comment.m_nDurableId)
 		{
 			while (this.commentUniqueGuids[comment.m_nDurableId]) {
@@ -7417,7 +7429,7 @@ function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuid
 			this.memory.WriteString2(comment.m_sText);
 		}
 		if (fileContent)
-			this.bs.WriteItem(c_oSer_CommentsType.CommentContent, function(){AscWord.KeptValues.WriteBytes(oThis.memory, AscCommon.Base64.decode(fileContent));});
+			this.bs.WriteItem(c_oSer_CommentsType.CommentContent, function(){AscWord.KeptValues.WriteBytes(oThis.memory, fileContent);});
 		if(null != comment.m_aReplies && comment.m_aReplies.length > 0)
 		{
 			this.bs.WriteItem(c_oSer_CommentsType.Replies, function(){oThis.WriteReplies(comment.m_aReplies);});
@@ -8641,6 +8653,7 @@ function BinaryFileReader(doc, openParams)
 
 		var setting = this.oReadResult.setting;        
 		const fileComments = this.Document.Comments;
+		const numToNumClass = this.oReadResult.numToNumClass;
 		var fInitCommentData = function(comment)
 		{
 			var oCommentObj = new AscCommon.CCommentData();
@@ -8665,7 +8678,7 @@ function BinaryFileReader(doc, openParams)
 			if(null != comment.DurableId)
 				oCommentObj.m_nDurableId = comment.DurableId;
 			if (comment.KeepContent && comment.Content)
-				fileComments.SetFileContent(oCommentObj, comment.Content);
+				fileComments.SetFileContent(oCommentObj, comment.Content, comment.NumIdPositions, numToNumClass);
 			if(null != comment.Replies)
 			{
 				for(var  i = 0, length = comment.Replies.length; i < length; ++i)
@@ -16727,6 +16740,12 @@ function Binary_CommentsTableReader(doc, oReadResult, stream, oComments)
 		else if ( c_oSer_CommentsType.KeepContent === type )
 		{
 			oNewImage.KeepContent = this.stream.GetBool();
+		}
+		else if ( c_oSer_CommentsType.NumIdPositions === type )
+		{
+			oNewImage.NumIdPositions = [];
+			for (let i = 0; i < length / 4; ++i)
+				oNewImage.NumIdPositions.push(this.stream.GetULongLE());
 		}
         else
             res = c_oSerConstants.ReadUnknown;
