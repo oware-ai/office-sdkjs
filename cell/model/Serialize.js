@@ -318,7 +318,8 @@
         Si: 0,
         Run: 1,
         RPr: 2,
-        Text: 3
+        Text: 3,
+        Phonetic: 4
     };
     /** @enum */
     var c_oSerWorkbookTypes = {
@@ -3060,18 +3061,20 @@
             var oThis = this;
             var oSharedStrings = this.InitSaveManager.oSharedStrings;
             var aSharedStrings = [];
+            const phonetics = [];
 			for (var i in oSharedStrings.strings) {
 				if (oSharedStrings.strings.hasOwnProperty(i)){
 					var from = i - 0;
 					var to = oSharedStrings.strings[i];
 					aSharedStrings[to] = this.wb.sharedStrings.get(from);
+					phonetics[to] = this.wb.sharedStrings.getPhonetic(from);
                 }
 			}
 			for (var i = 0; i < aSharedStrings.length; ++i) {
-				this.bs.WriteItem(c_oSerSharedStringTypes.Si, function(){oThis.WriteSi(aSharedStrings[i]);});
+				this.bs.WriteItem(c_oSerSharedStringTypes.Si, function(){oThis.WriteSi(aSharedStrings[i], phonetics[i]);});
 			}
         };
-        this.WriteSi = function(si)
+        this.WriteSi = function(si, phonetic)
         {
 			var oThis = this;
 			if (typeof si === 'string') {
@@ -3081,6 +3084,10 @@
 				for (var i = 0, length = si.length; i < length; ++i) {
 					this.bs.WriteItem(c_oSerSharedStringTypes.Run, function() {oThis.WriteRun(si[i]);});
 				}
+			}
+			if (phonetic) {
+				this.memory.WriteByte(c_oSerSharedStringTypes.Phonetic);
+				this.memory.WriteString2(phonetic);
 			}
         };
         this.WriteRun = function(run)
@@ -9095,7 +9102,7 @@
         this.wb = wb;
         this.bcr = new Binary_CommonReader(this.stream);
         this.offsets = null;
-        this.tempValue = {text: null, multiText: null};
+        this.tempValue = {text: null, multiText: null, phonetic: null};
         this.Read = function()
         {
             var oThis = this;
@@ -9117,12 +9124,16 @@
                 this.wb.sharedStrings.initWithBinaryReader(bssr);
             } else {
                 const sharedStrings = [];
+                const phonetics = {};
                 res = this.bcr.ReadTable(function(t, l){
                     const res = oThis.ReadSharedStringContent(t,l);
+                    if (oThis.tempValue.phonetic) {
+                        phonetics[sharedStrings.length] = oThis.tempValue.phonetic;
+                    }
                     sharedStrings.push(oThis._getSharedStringFormTemp());
                     return res;
                 });
-                this.wb.sharedStrings.initWithSharedStrings(sharedStrings, opt_sharedStringIndexMap);
+                this.wb.sharedStrings.initWithSharedStrings(sharedStrings, opt_sharedStringIndexMap, phonetics);
             }
             return res;
         };
@@ -9161,6 +9172,7 @@
                 var oThis = this;
                 this.tempValue.text = null;
                 this.tempValue.multiText = null;
+                this.tempValue.phonetic = null;
                 res = this.bcr.Read1(length, function(t,l){
                     return oThis.ReadSharedString(t,l);
                 });
@@ -9189,6 +9201,8 @@
                     this.tempValue.text = "";
                 this.tempValue.text = checkMaxCellLength(this.stream.GetString2LE(length));
             }
+            else if ( c_oSerSharedStringTypes.Phonetic == type )
+                this.tempValue.phonetic = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;

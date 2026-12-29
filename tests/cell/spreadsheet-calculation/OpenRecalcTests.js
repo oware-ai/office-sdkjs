@@ -1071,6 +1071,84 @@ $(function () {
 		assert.strictEqual(ws.getRange2("A1").getValueForEdit(), "#VALUE!", "The picture was replaced");
 	});
 
+	QUnit.test("How a text is read (furigana)", function (assert) {
+		const city = '<rPh sb="0" eb="2"><t>\u30c8\u30a6\u30ad\u30e7\u30a6</t></rPh>';
+		const suffix = '<rPh sb="2" eb="3"><t>\u30c8</t></rPh>';
+		const settings = '<phoneticPr fontId="1" type="Hiragana"/>';
+		const phonetic = city + suffix + settings;
+		const text = "\u6771\u4eac\u90fd";
+
+		function getCell(ws, ref, name) {
+			let result = null;
+			ws.getRange2(ref)._foreachNoEmpty(function (cell) {
+				result = "style" === name ? !!(cell.xfs && cell.xfs.phonetic) : cell.getPhonetic();
+			});
+			return result;
+		}
+		function getFragment(newText) {
+			const fragment = new AscCommonExcel.Fragment();
+			fragment.setFragmentText(newText);
+			fragment.format = new AscCommonExcel.Font();
+			return fragment;
+		}
+		function edit(ws, ref, newText) {
+			ws.getRange2(ref).setValue2([getFragment(newText)]);
+			return getCell(ws, ref);
+		}
+
+		const wb = reopen(function (wb, ws) {
+			["A1", "A2", "A3", "A4", "A6"].forEach(function (ref) {
+				ws.getRange2(ref).setValue(text);
+			});
+			["A1", "A3", "A6"].forEach(function (ref) {
+				ws.getRange2(ref)._foreach(function (cell) {
+					cell.setPhonetic(phonetic);
+				});
+			});
+			["A1", "A5"].forEach(function (ref) {
+				ws.getRange2(ref)._foreach(function (cell) {
+					cell._setPhoneticStyle(cell.xfs);
+				});
+			});
+		});
+		const ws = wb.getWorksheet(0);
+		const refs = ["A1", "A2", "A3", "A4"];
+		assert.deepEqual(getValues(ws, refs), [text, text, text, text], "The texts");
+		assert.deepEqual(refs.map(function (ref) {return getCell(ws, ref);}), [phonetic, null, phonetic, null], "Only for the cells that had it");
+		assert.deepEqual(["A1", "A2", "A5"].map(function (ref) {return getCell(ws, ref, "style");}), [true, false, true], "Shown");
+
+		AscCommon.History.Create_NewPoint();
+		ws.getRange2("A1").move(new Asc.Range(2, 0, 2, 0), true);
+		assert.deepEqual([getCell(ws, "C1"), getCell(ws, "C1", "style")], [phonetic, true], "Copied");
+
+		assert.strictEqual(edit(ws, "A1", text), phonetic, "Closing the editor without a change");
+		assert.strictEqual(edit(ws, "A1", text + "\u5e81"), phonetic, "Something new at the end");
+		assert.strictEqual(edit(ws, "A1", "x" + text + "\u5e81"), phonetic.replace('sb="0" eb="2"', 'sb="1" eb="3"').replace('sb="2" eb="3"', 'sb="3" eb="4"'), "And at the start");
+		assert.strictEqual(edit(ws, "A3", "\u6771\u90fd"), suffix.replace('sb="2" eb="3"', 'sb="1" eb="2"') + settings, "A part of a word is gone");
+		ws.getRange2("A3").setValue("=1");
+		assert.strictEqual(getCell(ws, "A3"), null, "A formula");
+
+		ws.getRange2("A6")._foreach(function (cell) {
+			const bold = new AscCommonExcel.CMultiTextElem();
+			bold.text = text;
+			bold.format = new AscCommonExcel.Font();
+			bold.format.setBold(true);
+			cell.setValueMultiTextInternal([bold]);
+		});
+		assert.strictEqual(getCell(ws, "A6"), phonetic, "Another font");
+
+		let oldValue;
+		ws.getRange2("A6")._foreach(function (cell) {
+			oldValue = cell.getValueData();
+		});
+		ws.getRange2("A6").setValue(text);
+		assert.strictEqual(getCell(ws, "A6"), null, "A new value");
+		ws.getRange2("A6")._foreach(function (cell) {
+			cell.setValueData(oldValue);
+		});
+		assert.strictEqual(getCell(ws, "A6"), phonetic, "Undo");
+	});
+
 	QUnit.test("The default row height of the file", function (assert) {
 		function getSavedHeight(change) {
 			const wb = reopen(function (wb) {

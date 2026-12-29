@@ -4593,7 +4593,8 @@ var g_oFontProperties = {
 		applyProtection: 8,
 		hidden: 9,
 		locked: 10,
-		checkbox: 11
+		checkbox: 11,
+		phonetic: 12
     };
 
     /** @constructor */
@@ -4611,6 +4612,7 @@ var g_oFontProperties = {
         this.locked = null;
         this.hidden = null;
         this.checkbox = null;
+        this.phonetic = null; // show how the text is read (furigana), only kept
 
         //inner
         this._hash;
@@ -4633,6 +4635,7 @@ var g_oFontProperties = {
             this._hash += this.locked + '|';
             this._hash += this.hidden + '|';
             this._hash += this.checkbox + '|';
+            this._hash += this.phonetic + '|';
         }
         return this._hash;
     };
@@ -4717,6 +4720,7 @@ var g_oFontProperties = {
             cache.locked = this._mergeProperty(null, xfs.locked, this.locked);
             cache.hidden = this._mergeProperty(null, xfs.hidden, this.hidden);
             cache.checkbox = this._mergeProperty(null, xfs.checkbox, this.checkbox);
+            cache.phonetic = this._mergeProperty(null, xfs.phonetic, this.phonetic);
             cache = g_StyleCache.addXf(cache);
             this.setOperationCache("merge", xfIndexNumber, cache);
         }
@@ -4742,6 +4746,7 @@ var g_oFontProperties = {
         res.locked = this.locked;
         res.hidden = this.hidden;
         res.checkbox = this.checkbox;
+        res.phonetic = this.phonetic;
 
         return res;
     };
@@ -4749,7 +4754,7 @@ var g_oFontProperties = {
 		return this.font === xfs.font && this.fill === xfs.fill && this.border === xfs.border && this.num === xfs.num &&
 			this.align === xfs.align && this.QuotePrefix === xfs.QuotePrefix && this.PivotButton === xfs.PivotButton &&
 			this.XfId === xfs.XfId && this.applyProtection === xfs.applyProtection && this.locked === xfs.locked &&
-			this.hidden === xfs.hidden && this.checkbox === xfs.checkbox;
+			this.hidden === xfs.hidden && this.checkbox === xfs.checkbox && this.phonetic === xfs.phonetic;
     };
     CellXfs.prototype.getType = function () {
         return UndoRedoDataTypes.StyleXfs;
@@ -4783,6 +4788,8 @@ var g_oFontProperties = {
                 return this.hidden;
             case this.Properties.checkbox:
                 return this.checkbox;
+            case this.Properties.phonetic:
+                return this.phonetic;
         }
     };
     CellXfs.prototype.setProperty = function (nType, value) {
@@ -4822,6 +4829,9 @@ var g_oFontProperties = {
                 break;
             case this.Properties.checkbox:
                 this.checkbox = value;
+                break;
+            case this.Properties.phonetic:
+                this.phonetic = value;
                 break;
         }
     };
@@ -7536,7 +7546,8 @@ var g_oCCellValueProperties = {
 		multiText: 1,
 		number: 2,
 		type: 3,
-		richValue: 4
+		richValue: 4,
+		phonetic: 5
 	};
 
 function CCellValue(opt_cell)
@@ -7547,12 +7558,14 @@ function CCellValue(opt_cell)
 		this.number = opt_cell.number;
 		this.type = opt_cell.type;
 		this.richValue = opt_cell.getRichValue ? opt_cell.getRichValue() : null;
+		this.phonetic = opt_cell.getPhonetic ? opt_cell.getPhonetic() : null;
 	} else {
 		this.text = null;
 		this.multiText = null;
 		this.number = null;
 		this.type = CellValueType.Number;
 		this.richValue = null;
+		this.phonetic = null;
 	}
 }
 CCellValue.prototype =
@@ -7569,6 +7582,8 @@ CCellValue.prototype =
 		if(this.type != val.type)
 			return false;
 		if(this.richValue != (val.getRichValue ? val.getRichValue() : val.richValue))
+			return false;
+		if(this.phonetic != (val.getPhonetic ? val.getPhonetic() : val.phonetic))
 			return false;
 		if(null != this.multiText && null != val.multiText)
 		{
@@ -7609,6 +7624,7 @@ CCellValue.prototype =
 			case this.Properties.number: return this.number;break;
 			case this.Properties.type: return this.type;break;
 			case this.Properties.richValue: return this.richValue;
+			case this.Properties.phonetic: return this.phonetic;
 		}
 	},
 	setProperty : function(nType, value)
@@ -7620,6 +7636,7 @@ CCellValue.prototype =
 			case this.Properties.number: this.number = value;break;
 			case this.Properties.type: this.type = value;break;
 			case this.Properties.richValue: this.richValue = value;break;
+			case this.Properties.phonetic: this.phonetic = value;break;
 		}
 	},
 	getTextValue : function(num)
@@ -13338,6 +13355,8 @@ function RangeDataManagerElem(bbox, data)
 		this.multiTextMap = Object.create(null);
 		this.richValues = {}; // index -> value metadata of the cells with this text
 		this.richValueTexts = Object.create(null); // value metadata and text -> index
+		this.phonetics = {}; // index -> how the text is read (furigana), XML
+		this.phoneticTexts = Object.create(null); // XML and text -> indexes
 
 		this.bssr = null;
 	}
@@ -13347,19 +13366,79 @@ function RangeDataManagerElem(bbox, data)
 	 * so that the rich value goes wherever the text of the cell goes and is gone with the first new value of the cell.
 	 * @param {string} text
 	 * @param {number} valueMetadata - vm of the cell, 1-based index in the metadata of the workbook
+	 * @param {?string} [opt_phonetic] - see addPhoneticText
 	 * @returns {number}
 	 */
-	CSharedStrings.prototype.addRichValueText = function(text, valueMetadata) {
-		const key = valueMetadata + " " + text;
+	CSharedStrings.prototype.addRichValueText = function(text, valueMetadata, opt_phonetic) {
+		const key = valueMetadata + " " + (opt_phonetic || "") + " " + text;
 		if (!this.richValueTexts[key]) {
 			this.all.push(text);
 			this.richValueTexts[key] = this.all.length;
 			this.richValues[this.all.length] = valueMetadata;
+			if (opt_phonetic) {
+				this.phonetics[this.all.length] = opt_phonetic;
+			}
 		}
 		return this.richValueTexts[key];
 	};
 	CSharedStrings.prototype.getRichValue = function(index) {
 		return this.richValues[index] || null;
+	};
+	/**
+	 * Text with the way it is read (furigana). The editor doesn't show that. Like a text with a rich value it gets an index of
+	 * its own, the same text without it is another one
+	 * @param {string | Array<CMultiTextElem>} text
+	 * @param {string} phonetic - the elements rPh and phoneticPr of the file
+	 * @returns {number}
+	 */
+	CSharedStrings.prototype.addPhoneticText = function(text, phonetic) {
+		const isSimple = typeof text === "string";
+		const key = phonetic + " " + (isSimple ? text : AscCommonExcel.getStringFromMultiText(text));
+		const indexes = this.phoneticTexts[key] || (this.phoneticTexts[key] = []);
+		for (let i = 0; i < indexes.length; ++i) {
+			const other = this.all[indexes[i] - 1];
+			if (isSimple ? text === other : typeof other !== "string" && AscCommonExcel.isEqualMultiText(text, other)) {
+				return indexes[i];
+			}
+		}
+		this.all.push(text);
+		indexes.push(this.all.length);
+		this.phonetics[this.all.length] = phonetic;
+		if (AscFonts.IsCheckSymbols) {
+			AscFonts.FontPickerByCharacter.getFontsByString(isSimple ? text : AscCommonExcel.getStringFromMultiText(text));
+		}
+		return this.all.length;
+	};
+	CSharedStrings.prototype.getPhonetic = function(index) {
+		return this.phonetics[index] || null;
+	};
+	/**
+	 * What still applies after an edit: the parts of the text before and after the change are read as they were
+	 * @param {string} phonetic
+	 * @param {string} oldText
+	 * @param {string} newText
+	 * @returns {string}
+	 */
+	CSharedStrings.prototype.changePhonetic = function(phonetic, oldText, newText) {
+		const maxLength = Math.min(oldText.length, newText.length);
+		let start = 0;
+		while (start < maxLength && oldText[start] === newText[start]) {
+			++start;
+		}
+		let end = 0;
+		while (end < maxLength - start && oldText[oldText.length - 1 - end] === newText[newText.length - 1 - end]) {
+			++end;
+		}
+		const shift = newText.length - oldText.length;
+		return phonetic.replace(/<rPh sb="(\d+)" eb="(\d+)">[\s\S]*?<\/rPh>/g, function(run, from, to) {
+			if (to <= start) {
+				return run;
+			}
+			if (from < oldText.length - end) {
+				return "";
+			}
+			return run.replace(/sb="\d+" eb="\d+"/, 'sb="' + (+from + shift) + '" eb="' + (+to + shift) + '"');
+		});
 	};
 	CSharedStrings.prototype.hasRichValues = function() {
 		return Object.keys(this.richValues).length > 0;
@@ -13410,13 +13489,16 @@ function RangeDataManagerElem(bbox, data)
 	 * Adds new shared strings to existing ones without removing existing data.
 	 * @param {Array<string | Array<{text: string, format: CellXfs}>>} sharedStrings
 	 * @param {Array<number>} [opt_sharedStringIndexMap] - optional array to collect index mappings
+	 * @param {Object<number, string>} [opt_phonetics] - number of the string -> how it is read
 	 */
-	CSharedStrings.prototype.initWithSharedStrings = function(sharedStrings, opt_sharedStringIndexMap) {
+	CSharedStrings.prototype.initWithSharedStrings = function(sharedStrings, opt_sharedStringIndexMap, opt_phonetics) {
 		if (this.all.length > 0) {
 			for (let i = 0; i < sharedStrings.length; i++) {
 				const item = sharedStrings[i];
 				let index;
-				if (typeof item === 'string') {
+				if (opt_phonetics && opt_phonetics[i]) {
+					index = this.addPhoneticText(item, opt_phonetics[i]);
+				} else if (typeof item === 'string') {
 					index = this.addText(item);
 				} else {
 					index = this.addMultiText(item);
@@ -13427,28 +13509,37 @@ function RangeDataManagerElem(bbox, data)
 			}
 			return;
 		}
-		this.replaceSharedStrings(sharedStrings, opt_sharedStringIndexMap);
+		this.replaceSharedStrings(sharedStrings, opt_sharedStringIndexMap, opt_phonetics);
 	};
 	/**
 	 * Replace all shared strings with new ones (fast path for empty state).
 	 * @param {Array<string | Array<{text: string, format: CellXfs}>>} sharedStrings
 	 * @param {Array<number>} [opt_sharedStringIndexMap] - optional array to collect index mappings
+	 * @param {Object<number, string>} [opt_phonetics] - number of the string -> how it is read
 	 */
-	CSharedStrings.prototype.replaceSharedStrings = function(sharedStrings, opt_sharedStringIndexMap) {
+	CSharedStrings.prototype.replaceSharedStrings = function(sharedStrings, opt_sharedStringIndexMap, opt_phonetics) {
 		this.all = sharedStrings.slice(); // copy
 		this.text = Object.create(null);
 		this.multiTextMap = Object.create(null);
 
 		for (let i = 0; i < sharedStrings.length; i++) {
 			const text = sharedStrings[i];
-			this._addSharedStringCacheByIndex(text, i + 1); // 1-based indexing
+			this._addSharedStringCacheByIndex(text, i + 1, opt_phonetics && opt_phonetics[i]); // 1-based indexing
 			if (opt_sharedStringIndexMap) {
 				opt_sharedStringIndexMap.push(i + 1);
 			}
 		}
 	};
-	CSharedStrings.prototype._addSharedStringCacheByIndex = function(text, index) {
-		if (typeof text === 'string') {
+	CSharedStrings.prototype._addSharedStringCacheByIndex = function(text, index, opt_phonetic) {
+		if (opt_phonetic) {
+			const string = typeof text === "string" ? text : AscCommonExcel.getStringFromMultiText(text);
+			const key = opt_phonetic + " " + string;
+			(this.phoneticTexts[key] || (this.phoneticTexts[key] = [])).push(index);
+			this.phonetics[index] = opt_phonetic;
+			if (AscFonts.IsCheckSymbols) {
+				AscFonts.FontPickerByCharacter.getFontsByString(string);
+			}
+		} else if (typeof text === 'string') {
 			this.text[text] = index;
 			if (AscFonts.IsCheckSymbols) {
 				AscFonts.FontPickerByCharacter.getFontsByString(text);

@@ -15602,6 +15602,7 @@
 		oNewCell.number = this.number;
 		oNewCell.text = this.text;
 		oNewCell.multiText = this.multiText;
+		oNewCell.setPhonetic(this.getPhonetic());
 		oNewCell.setRichValue(this.getRichValue());
 		this.processFormula(function(parsed) {
 			//todo without parse
@@ -15635,6 +15636,7 @@
 		oNewCell.number = this.number;
 		oNewCell.text = this.text;
 		oNewCell.multiText = this.multiText;
+		oNewCell.setPhonetic(this.getPhonetic());
 		if (oNewWs.workbook === this.ws.workbook) {
 			oNewCell.setRichValue(this.getRichValue());
 		}
@@ -15748,18 +15750,24 @@
 		this._hasChanged = true;
 	};
 	Cell.prototype.setValueTextInternal=function(val) {
+		const phonetic = this.getPhonetic();
+		const oldText = phonetic && this._getSimpleText();
 		this.number = null;
 		this.text = val;
 		this.multiText = null;
 		this.textIndex = null;
 		this._hasChanged = true;
+		this._changePhonetic(phonetic, oldText);
 	};
 	Cell.prototype.setValueMultiTextInternal=function(val) {
+		const phonetic = this.getPhonetic();
+		const oldText = phonetic && this._getSimpleText();
 		this.number = null;
 		this.text = null;
 		this.multiText = val;
 		this.textIndex = null;
 		this._hasChanged = true;
+		this._changePhonetic(phonetic, oldText);
 	};
 	Cell.prototype.setValue=function(val,callback, isCopyPaste, byRef, ignoreHyperlink, dynamicRangeProps, skipExternalCheck) {
 		var ws = this.ws;
@@ -16091,11 +16099,14 @@
 			//this.ws.dynamicArrayManager.changeCell(this);
 		}
 
+		const phonetic = this.getPhonetic();
+		const oldText = phonetic && this._getSimpleText();
 		var xfTableAndCond = this.getCompiledStyleCustom(true, false, true);
 		var oldFP = this.formulaParsed;
 		this.setFormulaInternal(null);
 		this.cleanText();
 		this._setValue2(array, undefined, xfTableAndCond);
+		this._changePhonetic(phonetic, oldText);
 		this.ws.workbook.dependencyFormulas.addToChangedCell(this);
 		this.ws.workbook.sortDependency();
 		var DataNew = null;
@@ -16719,7 +16730,6 @@
 		}
 		return this.textIndex;
 	};
-	// Value metadata (vm) of the file, null when the cell has a new value
 	/**
 	 * An error with a rich value is only for programs that don't know that value, a picture for example.
 	 * It isn't text to edit: that would replace the value, even if the text is the same
@@ -16730,14 +16740,42 @@
 			return false;
 		return null != this.text || null != this.number;
 	};
+	// Value metadata (vm) of the file, null when the cell has a new value
 	Cell.prototype.getRichValue = function() {
 		return null !== this.text && null !== this.textIndex ? this.ws.workbook.sharedStrings.getRichValue(this.textIndex) : null;
 	};
 	Cell.prototype.setRichValue = function(valueMetadata) {
 		if (valueMetadata && null !== this.text) {
-			this.textIndex = this.ws.workbook.sharedStrings.addRichValueText(this.text, valueMetadata);
+			this.textIndex = this.ws.workbook.sharedStrings.addRichValueText(this.text, valueMetadata, this.getPhonetic());
 			this._hasChanged = true;
 		}
+	};
+	// How the text is read (furigana), null when there is nothing about it or the cell has a new text
+	Cell.prototype.getPhonetic = function() {
+		return null !== this.textIndex && (null !== this.text || null !== this.multiText) ? this.ws.workbook.sharedStrings.getPhonetic(this.textIndex) : null;
+	};
+	Cell.prototype.setPhonetic = function(phonetic) {
+		const text = null !== this.text ? this.text : this.multiText;
+		if (phonetic && null !== text && CellValueType.String === this.type) {
+			this.textIndex = this.ws.workbook.sharedStrings.addPhoneticText(text, phonetic);
+			this._hasChanged = true;
+		}
+	};
+	/**
+	 * Keep how the text was read for the parts that are still the same
+	 * @param {?string} phonetic - of the text before the change
+	 * @param {string} oldText
+	 */
+	Cell.prototype._changePhonetic = function(phonetic, oldText) {
+		if (phonetic && !this.isFormula()) {
+			this.setPhonetic(this.ws.workbook.sharedStrings.changePhonetic(phonetic, oldText, this._getSimpleText()));
+		}
+	};
+	Cell.prototype._getSimpleText = function() {
+		if (null !== this.text) {
+			return this.text;
+		}
+		return null !== this.multiText ? AscCommonExcel.getStringFromMultiText(this.multiText) : "";
 	};
 	Cell.prototype.getValueMultiText = function() {
 		this._checkDirty();
@@ -17805,6 +17843,7 @@
 		this.textIndex = null;
 		this.type = val.type;
 		this._hasChanged = true;
+		this.setPhonetic(val.phonetic);
 		this.setRichValue(val.richValue);
 	};
 	Cell.prototype._getValue2 = function(dDigitsCount, fIsFitMeasurer, opt_numFormat, opt_cultureInfo, opt_AffectingText) {
@@ -18349,12 +18388,7 @@
 
 		this.setRowCol(row, stream.GetULongLE() & 0x3FFF);
 		var nFlags2 = stream.GetULongLE();
-		if (0 !== (nFlags2 & 0xFFFFFF)) {
-			var xf = aCellXfs[nFlags2 & 0xFFFFF];
-			if (xf) {
-				this.setStyle(xf);
-			}
-		}
+		this.fromXLSBStyle(nFlags2, aCellXfs);
 		//todo rt_CELL_RK
 		if (AscCommonExcel.XLSB.rt_CELL_REAL === type || AscCommonExcel.XLSB.rt_FMLA_NUM === type) {
 			this.setTypeInternal(CellValueType.Number);
@@ -18444,6 +18478,23 @@
 		}
 
 		stream.Seek2(end);
+	};
+	// The file has it in the cell, but it is a part of the format: it's copied and cleared with it
+	Cell.prototype._setPhoneticStyle = function(xf) {
+		const phoneticXf = xf ? xf.clone() : new AscCommonExcel.CellXfs();
+		phoneticXf.phonetic = true;
+		this.setStyle(phoneticXf);
+	};
+	Cell.prototype.fromXLSBStyle = function(flags, aCellXfs) {
+		const xf = aCellXfs[flags & 0xFFFFF];
+		if (0 !== (flags & 0x1000000)) {
+			this._setPhoneticStyle(xf);
+		} else if (0 !== (flags & 0xFFFFFF) && xf) {
+			this.setStyle(xf);
+		}
+	};
+	Cell.prototype.getXLSBStyle = function(nXfsId) {
+		return (null !== nXfsId ? nXfsId : 0) | (this.xfs && this.xfs.phonetic ? 0x1000000 : 0);
 	};
 	Cell.prototype.fromXLSBFormula = function(stream, formula) {
 		var flags = stream.GetUChar();
@@ -18579,10 +18630,7 @@
 			}
 		}
 
-		var nFlags2 = 0;
-		if (null !== nXfsId) {
-			nFlags2 = nXfsId;
-		}
+		var nFlags2 = this.getXLSBStyle(nXfsId);
 		if (formulaToWrite && formulaToWrite.cm != null && AscCommonExcel.bIsSupportDynamicArrays) {
 			nFlags2 |= 0x2000000;
 			len += 4;
