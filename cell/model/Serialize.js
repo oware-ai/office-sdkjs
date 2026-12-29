@@ -477,7 +477,8 @@
         Name: 0,
         SheetId: 1,
         State: 2,
-        Ref: 3
+        Ref: 3,
+        ChartSheet: 200 // flags: 1 = a chart sheet, 2 = its zoom fits the window
     };
     /** @enum */
     var c_oSerWorksheetColTypes =
@@ -5970,6 +5971,12 @@
                     this.memory.WriteByte(EVisibleType.visibleHidden);
                 else
                     this.memory.WriteByte(EVisibleType.visibleVisible);
+            }
+            if (ws.chartSheetFlags && ws.isChartSheet())
+            {
+                this.memory.WriteByte(c_oSerWorksheetPropTypes.ChartSheet);
+                this.memory.WriteByte(c_oSerPropLenType.Byte);
+                this.memory.WriteByte(ws.chartSheetFlags);
             }
             //activeRange(serialize activeRange)
             if(oThis.isCopyPaste)
@@ -12329,6 +12336,8 @@
                     case EVisibleType.visibleVisible: oWorksheet.bHidden = false;break;
                 }
             }
+            else if (c_oSerWorksheetPropTypes.ChartSheet === type)
+                oWorksheet.chartSheetFlags = this.stream.GetUChar();
             else if(this.InitOpenManager.copyPasteObj.isCopyPaste && c_oSerWorksheetPropTypes.Ref == type)
                 this.InitOpenManager.copyPasteObj.activeRange = this.stream.GetString2LE(length);
             else

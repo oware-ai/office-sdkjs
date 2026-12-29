@@ -767,4 +767,23 @@ $(function () {
 		font.setName("Arial");
 		assert.strictEqual(font.kept, "206:1", "Family and charset belong to the old font name");
 	});
+
+	QUnit.test("Chart sheets stay chart sheets", function (assert) {
+		function getFlags(isChartSheet, flags) {
+			return reopen(function (wb, ws) {
+				ws.chartSheetFlags = flags;
+				ws.isChartSheet = function () {
+					return isChartSheet;
+				};
+			}).getWorksheet(0).chartSheetFlags;
+		}
+		assert.strictEqual(getFlags(true, 3), 3, "A chart sheet of the file");
+		assert.strictEqual(getFlags(true, 0), 0, "A worksheet that only looks like a chart sheet");
+		assert.strictEqual(getFlags(false, 3), 0, "A chart sheet that got other content becomes a worksheet");
+
+		const wb = openWorkbook(AscCommon.getEmpty());
+		wb.getWorksheet(0).chartSheetFlags = 1;
+		wb.copyWorksheet(0, 1);
+		assert.strictEqual(wb.getWorksheet(1).chartSheetFlags, 1, "A copy");
+	});
 });
