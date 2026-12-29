@@ -1133,7 +1133,9 @@ var c_oSerDocPr = {
 	Descr: 4,
 	Form: 5,
 	HlinkClick: 6,
-	HlinkHover: 7
+	HlinkHover: 7,
+	CreationId: 8,
+	KeptExt: 200
 };
 var c_oSerBackgroundType = {
 	Color: 0,
@@ -6674,6 +6676,18 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 				pptx_content_writer.WriteHyperlink(oThis.memory, docPr.hlinkHover, 1);
 			});
 		}
+		this.WriteKeptDocPr(docPr);
+	}
+	// Extensions the editor doesn't use. The data is the same as in the records of BinaryPPTYLoader.KeepRecord
+	this.WriteKeptDocPr = function(docPr)
+	{
+		let oThis = this;
+		(docPr.keptRecords || []).forEach(function(record) {
+			oThis.memory.WriteByte(AscCommon.c_nKeptPartRecord === record.type ? c_oSerDocPr.KeptExt : c_oSerDocPr.CreationId);
+			oThis.bs.WriteItemWithLength(function() {
+				oThis.memory.WriteBuffer(record.data, 0, record.data.length);
+			});
+		});
 	}
 	this.WriteEffectExtent = function(EffectExtent)
 	{
@@ -13064,9 +13078,21 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 				hyperlink && docPr.setHlinkHover(hyperlink);
 			}
 		} else {
-			res = c_oSerConstants.ReadUnknown;
+			res = this.ReadKeptDocPr(type, length, docPr);
 		}
 		return res;
+	}
+	this.ReadKeptDocPr = function(type, length, docPr)
+	{
+		if (c_oSerDocPr.CreationId !== type && c_oSerDocPr.KeptExt !== type)
+			return c_oSerConstants.ReadUnknown;
+
+		docPr.keptRecords = docPr.keptRecords || [];
+		docPr.keptRecords.push({
+			type : c_oSerDocPr.KeptExt === type ? AscCommon.c_nKeptPartRecord : 2,
+			data : this.stream.GetBufferUint8(length)
+		});
+		return c_oSerConstants.ReadOk;
 	}
 	this.ReadEffectExtent = function(type, length, oEffectExtent)
 	{

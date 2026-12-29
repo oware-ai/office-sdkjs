@@ -4709,6 +4709,7 @@ function BinaryPPTYLoader()
                     }
                     oNotesMaster.setCSldName(cSld.name);
                     oNotesMaster.cSld.creationId = cSld.creationId;
+                    oNotesMaster.cSld.keptRecords = cSld.keptRecords;
                     break;
                 }
                 case 1:
@@ -4788,6 +4789,7 @@ function BinaryPPTYLoader()
                     }
                     oNotes.setCSldName(cSld.name);
                     oNotes.cSld.creationId = cSld.creationId;
+                    oNotes.cSld.keptRecords = cSld.keptRecords;
                     break;
                 }
                 case 1:
@@ -4847,6 +4849,11 @@ function BinaryPPTYLoader()
                 {
                     s.Skip2(4); // len
                     csld.creationId = s.GetULong() >>> 0;
+                    break;
+                }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.KeepRecord(csld, _at);
                     break;
                 }
                 default:
@@ -5735,6 +5742,14 @@ function BinaryPPTYLoader()
         return oEffectProperties;
     };
 
+    // For what only the converter uses: the record goes back into the file unchanged
+    this.KeepRecord = function(owner, type)
+    {
+        var length = this.stream.GetULong();
+        owner.keptRecords = owner.keptRecords || [];
+        owner.keptRecords.push({type: type, data: this.stream.GetBufferUint8(length)});
+    };
+
     this.ReadSpPr = function(spPr)
     {
         var s = this.stream;
@@ -5787,16 +5802,10 @@ function BinaryPPTYLoader()
                     spPr.setEffectPr(this.ReadEffectProperties());
                     break;
                 }
-                case 5:
+                case 5: // scene3d
+                case 6: // sp3d
                 {
-                    var _len = s.GetULong();
-                    s.Skip2(_len);
-                    break;
-                }
-                case 6:
-                {
-                    var _len = s.GetULong();
-                    s.Skip2(_len);
+                    this.KeepRecord(spPr, _at);
                     break;
                 }
                 default:
@@ -5847,16 +5856,10 @@ function BinaryPPTYLoader()
                     spPr.setFill(this.ReadUniFill(spPr, null, null));
                     break;
                 }
-                case 2:
+                case 2: // effects
+                case 3: // scene3d
                 {
-                    var _len = s.GetULong();
-                    s.Skip2(_len);
-                    break;
-                }
-                case 3:
-                {
-                    var _len = s.GetULong();
-                    s.Skip2(_len);
+                    this.KeepRecord(spPr, _at);
                     break;
                 }
                 default:
@@ -8354,6 +8357,11 @@ function BinaryPPTYLoader()
                     cNvPr.setHlinkHover(this.ReadHyperlink());
                     break;
                 }
+                case 2: // creationId
+                case AscCommon.c_nKeptPartRecord:{
+                    this.KeepRecord(cNvPr, _at);
+                    break;
+                }
                 default:{
                     this.stream.SkipRecord();
                     break;
@@ -8977,6 +8985,11 @@ function BinaryPPTYLoader()
                     nvPr.setUniMedia(new AscFormat.UniMedia());
                     var _len = s.GetULong();
                     s.Skip2(_len);
+                    break;
+                }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    this.KeepRecord(nvPr, _at);
                     break;
                 }
                 default:
@@ -12004,16 +12017,10 @@ function BinaryPPTYLoader()
                         spPr.setEffectPr(this.Reader.ReadEffectProperties());
                         break;
                     }
-                    case 5:
+                    case 5: // scene3d
+                    case 6: // sp3d
                     {
-                        var _len = s.GetULong();
-                        s.Skip2(_len);
-                        break;
-                    }
-                    case 6:
-                    {
-                        var _len = s.GetULong();
-                        s.Skip2(_len);
+                        this.Reader.KeepRecord(spPr, _at);
                         break;
                     }
                     default:

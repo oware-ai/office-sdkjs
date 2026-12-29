@@ -1181,6 +1181,16 @@ function CBinaryFileWriter()
         });
     };
 
+    // See KeepRecord in BinaryPPTYLoader
+    this.WriteKeptRecords = function(owner)
+    {
+        (owner.keptRecords || []).forEach(function(record) {
+            oThis.WriteUChar(record.type);
+            oThis.WriteULong(record.data.length);
+            oThis.WriteBuffer(record.data, 0, record.data.length);
+        });
+    };
+
     this.WriteCustomShows = function(presentation)
     {
         // A show without slides can't be played
@@ -1815,6 +1825,7 @@ function CBinaryFileWriter()
             oThis.WriteULong(cSld.creationId);
             oThis.EndRecord();
         }
+        oThis.WriteKeptRecords(cSld);
     };
     this.WriteSpTree = function (spTree)
     {
@@ -4499,6 +4510,7 @@ function CBinaryFileWriter()
         if (grpSpPr.WriteXfrm && grpSpPr.WriteXfrm.isNotNull())
             oThis.WriteRecord2(0, grpSpPr.WriteXfrm, oThis.WriteXfrm);
         oThis.WriteRecord1(1, grpSpPr.Fill, oThis.WriteUniFill);
+        oThis.WriteKeptRecords(grpSpPr);
     };
 
     this.WriteSpPr = function(spPr)
@@ -4555,6 +4567,7 @@ function CBinaryFileWriter()
                 oThis.WriteRecord1(4, oEffectPr.EffectDag, oThis.WriteEffectDag)
             }
         }
+        oThis.WriteKeptRecords(spPr);
     };
 
     this.WriteEffectLst = function(oEffectLst)
@@ -4839,6 +4852,7 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeEnd);
         oThis.WriteRecord2(0, cNvPr.hlinkClick, oThis.Write_Hyperlink2);
         oThis.WriteRecord2(1, cNvPr.hlinkHover, oThis.Write_Hyperlink2);
+        oThis.WriteKeptRecords(cNvPr);
     };
 
     this.Write_Hyperlink2 = function(hyper)
@@ -4909,6 +4923,7 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeEnd);
 
         oThis.WriteRecord2(0, nvPr.ph, oThis.Write_ph);
+        oThis.WriteKeptRecords(nvPr);
     };
 
     this.Write_ph = function(ph)

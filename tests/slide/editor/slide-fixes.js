@@ -604,6 +604,39 @@ $(function ()
 		assert.deepEqual(Array.from(gray), [88, 88, 88, 255], "Grayscale");
 	});
 
+	QUnit.test("Records of a shape that the editor doesn't use", function (assert)
+	{
+		const slide = AddSlide();
+		const shape = AddTextShape(slide, "q");
+		const record = function (type) {return {type : type, data : new Uint8Array([type, 2, 3])};};
+		shape.spPr.keptRecords = [record(5), record(6)];
+		shape.nvSpPr.cNvPr.keptRecords = [record(2), record(200)];
+		shape.nvSpPr.nvPr.keptRecords = [record(200)];
+		const getTypes = function (object) {return (object.keptRecords || []).map(function (kept) {return kept.type;});};
+
+		const spPr = ReadBack(shape.spPr, function (writer, value) {writer.WriteSpPr(value);}, function (reader)
+		{
+			const result = new AscFormat.CSpPr();
+			reader.ReadSpPr(result);
+			return result;
+		});
+		assert.deepEqual(getTypes(spPr), [5, 6], "3D settings are saved");
+		assert.deepEqual(Array.from(spPr.keptRecords[1].data), [6, 2, 3], "As they were");
+		assert.ok(spPr.geometry && spPr.Fill, "The other settings are still read");
+
+		const nvSpPr = ReadBack(shape.nvSpPr, function (writer, value) {writer.WriteUniNvPr(value);}, function (reader)
+		{
+			return reader.ReadNvUniProp(shape);
+		});
+		assert.deepEqual(getTypes(nvSpPr.cNvPr), [2, 200], "Extensions are saved");
+		assert.deepEqual(getTypes(nvSpPr.nvPr), [200], "Tags are saved");
+
+		const copy = shape.copy();
+		assert.deepEqual(getTypes(copy.spPr), [5, 6], "A copy has the 3D settings");
+		assert.deepEqual(getTypes(copy.nvSpPr.cNvPr), [200], "But not the id of the original");
+		assert.deepEqual(getTypes(copy.nvSpPr.nvPr), [200], "And has the tags");
+	});
+
 	QUnit.test("Animations of SmartArt parts keep their target", function (assert)
 	{
 		const id = "{AFBF704B-0639-4268-9020-F20199E7E4B7}";

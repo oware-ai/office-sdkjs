@@ -381,4 +381,43 @@ $(function ()
 		assert.strictEqual(getKept(result, 0).Get(fitText), 0, "tcFitText");
 		assert.strictEqual(getKept(result, 1), undefined, "The other cell has none");
 	});
+
+	QUnit.test("Extensions of a drawing", function (assert)
+	{
+		const paragraph = logicDocument.GetElement(0);
+		const shape = AscFormat.ExecuteNoHistory(function()
+		{
+			const result = new AscFormat.CShape();
+			result.setBDeleted(false);
+			result.setWordShape(true);
+			result.setSpPr(new AscFormat.CSpPr());
+			result.spPr.setParent(result);
+			result.spPr.setXfrm(new AscFormat.CXfrm());
+			result.spPr.xfrm.setExtX(20);
+			result.spPr.xfrm.setExtY(20);
+			result.spPr.setGeometry(AscFormat.CreateGeometry("rect"));
+			return result;
+		}, this, []);
+		const drawing = new AscCommonWord.ParaDrawing(20, 20, shape, logicDocument.DrawingDocument, logicDocument, null);
+		shape.setParent(drawing);
+		const run = new AscWord.CRun(paragraph);
+		run.AddToContent(0, drawing);
+		paragraph.AddToContent(0, run);
+
+		const creationId = [1, 0, 0, 0, 65, 0];
+		const extension  = [2, 0, 0, 0, 60, 0, 47, 0];
+		drawing.docPr.keptRecords = [{type : 2, data : new Uint8Array(creationId)}, {type : 200, data : new Uint8Array(extension)}];
+		shape.spPr.keptRecords = [{type : 5, data : new Uint8Array([1, 2, 3])}];
+
+		for (let trip = 1; trip < 3; ++trip)
+		{
+			Reopen();
+			const result = logicDocument.GetAllDrawingObjects()[0];
+			assert.ok(result, "The drawing is there after trip " + trip);
+			const records = result.docPr.keptRecords || [];
+			assert.deepEqual(records.map(function(record) {return [record.type, Array.from(record.data)];}),
+				[[2, creationId], [200, extension]], "Extensions after trip " + trip);
+			assert.deepEqual(Array.from(result.GraphicObj.spPr.keptRecords[0].data), [1, 2, 3], "3D settings after trip " + trip);
+		}
+	});
 });

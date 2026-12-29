@@ -1443,6 +1443,7 @@ function fFillFromCSld(oSlideLikeObject, oCSld) {
     oSlideLikeObject.setCSldName(oCSld.name);
 	oSlideLikeObject.changeBackground(oCSld.Bg);
 	oSlideLikeObject.cSld.creationId = oCSld.creationId;
+	oSlideLikeObject.cSld.keptRecords = oCSld.keptRecords;
 }
 
 const DEFAULT_SLIDE_W = 338.6666666666667;
