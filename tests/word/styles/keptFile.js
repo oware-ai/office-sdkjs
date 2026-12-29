@@ -271,8 +271,11 @@ $(function ()
 		assert.strictEqual(GetWritten()[0].Content, CONTENT, "Solved comment");
 
 		data.m_sText = "other";
-		assert.strictEqual(GetWritten()[0].Content, undefined, "Edited comment");
+		assert.strictEqual(GetWritten()[0].Content, CONTENT, "Edited comment: the converter changes its text");
 		assert.strictEqual(GetWritten()[0].Text, "other", "Text of the edited comment");
+		assert.strictEqual(logicDocument.Comments.GetFileContent(data, {}).text, "text", "Text that the content has");
+		data.m_sText = "";
+		assert.strictEqual(GetWritten()[0].Content, undefined, "Comment without text");
 		assert.strictEqual(GetWritten()[0].Replies[0].Content, CONTENT, "Its reply is still the same");
 	});
 
@@ -291,7 +294,7 @@ $(function ()
 
 		const map = BinaryNumberingTableWriter.GetNumIdMap(logicDocument);
 		assert.strictEqual(map[num.GetId()], Object.keys(numbering.Num).indexOf(num.GetId()) + 1, "Number in the new file");
-		assert.deepEqual(Array.from(comments.GetFileContent(data, map)), [9, map[num.GetId()], 0, 0, 0, 9], "The list has the new number");
+		assert.deepEqual(Array.from(comments.GetFileContent(data, map).bytes), [9, map[num.GetId()], 0, 0, 0, 9], "The list has the new number");
 		assert.strictEqual(comments.GetFileContent(data, {}), null, "The list is gone");
 
 		data.m_nDurableId = 101;
@@ -620,5 +623,32 @@ $(function ()
 				[[2, creationId], [200, extension]], "Extensions after trip " + trip);
 			assert.deepEqual(Array.from(result.GraphicObj.spPr.keptRecords[0].data), [1, 2, 3], "3D settings after trip " + trip);
 		}
+	});
+
+	QUnit.test("Types and behaviors of a building block", function (assert)
+	{
+		const glossary = logicDocument.GetGlossaryDocument();
+		glossary.FileDocParts = []; // those of the tests before
+		const TYPES = Asc.c_oAscDocPartType, BEHAVIORS = Asc.c_oAscDocPartBehavior;
+		const add = function(name, types, behavior)
+		{
+			const docPart = glossary.CreateDocPart(name);
+			docPart.Pr.Types    = types;
+			docPart.Pr.Behavior = behavior;
+			glossary.AddFileDocPart(docPart);
+		};
+		add("Several", TYPES.AutoExp | TYPES.Toolbar, BEHAVIORS.Content | BEHAVIORS.Pg);
+		add("All", TYPES.All | TYPES.Normal, BEHAVIORS.P);
+		add("Nothing", TYPES.Undefined, BEHAVIORS.Undefined);
+		const get = function()
+		{
+			return glossary.GetFileDocParts().map(function(docPart) {return [docPart.Pr.Name, docPart.Pr.Types, docPart.Pr.Behavior].join();});
+		};
+		const before = get();
+		assert.strictEqual(before.length, 3);
+		const data = Save();
+		glossary.FileDocParts = [];
+		Open(data);
+		assert.deepEqual(get(), before);
 	});
 });

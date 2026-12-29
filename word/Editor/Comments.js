@@ -913,12 +913,13 @@ function CCommentDrawingRect(X, Y, W, H, CommentId, InvertTransform)
 	/**
 	 * @param {CCommentData} data
 	 * @param {object} [numIdMap] - the numbers that the lists get in the new file, by their ids
-	 * @returns {?Uint8Array} null if the text has changed since, or a list is gone
+	 * @returns {?{text : string, bytes : Uint8Array}} the content and the text it had, null if a list is gone or there is no text anymore
 	 */
 	CComments.prototype.GetFileContent = function(data, numIdMap)
 	{
 		const item = null !== data.m_nDurableId ? this.m_oFileContents[data.m_nDurableId] : null;
-		if (!item || item.text !== data.m_sText || !item.lists.every(list => numIdMap && numIdMap[list.id]))
+		if (!item || item.text !== data.m_sText && !data.m_sText
+			|| !item.lists.every(list => numIdMap && numIdMap[list.id]))
 			return null;
 
 		const bytes = item.bytes.slice();
@@ -927,7 +928,7 @@ function CCommentDrawingRect(X, Y, W, H, CommentId, InvertTransform)
 			for (let i = 0; i < 4; ++i)
 				bytes[list.pos + i] = numIdMap[list.id] >> 8 * i & 0xFF;
 		});
-		return bytes;
+		return {text : item.text, bytes : bytes};
 	};
 	CComments.prototype.isUse = function()
 	{

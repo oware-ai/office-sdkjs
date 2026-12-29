@@ -774,7 +774,8 @@ var c_oSer_CommentsType = {
 	DateUtc: 14,
 	UserData: 15,
 	KeepContent: 16,
-	NumIdPositions: 17
+	NumIdPositions: 17,
+	FileText: 18 // of the content, if the text was changed since
 };
 
 var c_oSerPermission = {
@@ -5487,6 +5488,25 @@ function BinaryNumberingTableWriter(memory, doc, oNumIdMap, oUsedNumIdMap, saveP
         }
     };
 };
+// A building block can have several types
+function getDocPartTypesByName()
+{
+	return {
+		"all"      : c_oAscDocPartType.All,
+		"autoExp"  : c_oAscDocPartType.AutoExp,
+		"bbPlcHdr" : c_oAscDocPartType.BBPlcHolder,
+		"formFld"  : c_oAscDocPartType.FormFld,
+		"none"     : c_oAscDocPartType.None,
+		"normal"   : c_oAscDocPartType.Normal,
+		"speller"  : c_oAscDocPartType.Speller,
+		"toolbar"  : c_oAscDocPartType.Toolbar
+	};
+}
+function getDocPartTypeNames(types)
+{
+	const byName = getDocPartTypesByName();
+	return Object.keys(byName).filter(function (name) { return types & byName[name]; });
+}
 function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyParams, saveParams, oBinaryHeaderFooterTableWriter)
 {
     this.memory = memory;
@@ -5916,27 +5936,22 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 				});
 			}
 		}
-		if (null != docPart.Types) {
+		if (docPart.Types) {
 			this.bs.WriteItem(c_oSerGlossary.Types, function () {
-				oThis.bs.WriteItem(c_oSerGlossary.Type, function () {
-					var type = "none";
-					switch (docPart.Types) {
-						case c_oAscDocPartType.AutoExp:type = "autoExp";break;
-						case c_oAscDocPartType.BBPlcHolder:type = "bbPlcHdr";break;
-						case c_oAscDocPartType.FormFld:type = "formFld";break;
-						case c_oAscDocPartType.None:type = "none";break;
-						case c_oAscDocPartType.Normal:type = "normal";break;
-						case c_oAscDocPartType.Speller:type = "speller";break;
-						case c_oAscDocPartType.Toolbar:type = "toolbar";break;
-					}
-					oThis.memory.WriteString3(type);
+				getDocPartTypeNames(docPart.Types).forEach(function (name) {
+					oThis.bs.WriteItem(c_oSerGlossary.Type, function () {
+						oThis.memory.WriteString3(name);
+					});
 				});
 			});
 		}
-		if (null != docPart.Behavior) {
+		if (docPart.Behavior) {
 			this.bs.WriteItem(c_oSerGlossary.Behaviors, function () {
-				oThis.bs.WriteItem(c_oSerGlossary.Behavior, function () {
-					oThis.memory.WriteByte(docPart.Behavior - 1);
+				// 0 - content, 1 - paragraph, 2 - page
+				[0, 1, 2].filter(function (index) { return docPart.Behavior & (1 << index); }).forEach(function (index) {
+					oThis.bs.WriteItem(c_oSerGlossary.Behavior, function () {
+						oThis.memory.WriteByte(index);
+					});
 				});
 			});
 		}
@@ -7494,7 +7509,7 @@ function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuid
 			this.memory.WriteString2(comment.m_sText);
 		}
 		if (fileContent)
-			this.bs.WriteItem(c_oSer_CommentsType.CommentContent, function(){AscWord.KeptValues.WriteBytes(oThis.memory, fileContent);});
+			this.WriteFileContent(fileContent, comment.m_sText);
 		if(null != comment.m_aReplies && comment.m_aReplies.length > 0)
 		{
 			this.bs.WriteItem(c_oSer_CommentsType.Replies, function(){oThis.WriteReplies(comment.m_aReplies);});
@@ -7510,6 +7525,16 @@ function BinaryCommentsTableWriter(memory, doc, oMapCommentId, commentUniqueGuid
 			this.memory.WriteString2(comment.m_sUserData);
 		}
     };
+	this.WriteFileContent = function(fileContent, text)
+	{
+		// The converter changes the text in the content
+		if (fileContent.text !== text)
+		{
+			this.memory.WriteByte(c_oSer_CommentsType.FileText);
+			this.memory.WriteString2(fileContent.text);
+		}
+		this.bs.WriteItem(c_oSer_CommentsType.CommentContent, () => AscWord.KeptValues.WriteBytes(this.memory, fileContent.bytes));
+	};
 	this.WriteReplies = function(aComments)
 	{
         var oThis = this;
@@ -11954,16 +11979,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 	{
 		var res = c_oSerConstants.ReadOk;
 		if (c_oSerGlossary.Type === type) {
-			var type = this.stream.GetString2LE(length);
-			switch (type) {
-				case "autoExp": docPartPr.Types = c_oAscDocPartType.AutoExp;break;
-				case "bbPlcHdr": docPartPr.Types = c_oAscDocPartType.BBPlcHolder;break;
-				case "formFld": docPartPr.Types = c_oAscDocPartType.FormFld;break;
-				case "none": docPartPr.Types = c_oAscDocPartType.None;break;
-				case "normal": docPartPr.Types = c_oAscDocPartType.Normal;break;
-				case "speller": docPartPr.Types = c_oAscDocPartType.Speller;break;
-				case "toolbar": docPartPr.Types = c_oAscDocPartType.Toolbar;break;
-			}
+			docPartPr.Types |= getDocPartTypesByName()[this.stream.GetString2LE(length)] || 0;
 		} else
 			res = c_oSerConstants.ReadUnknown;
 		return res;
@@ -11972,7 +11988,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 	{
 		var res = c_oSerConstants.ReadOk;
 		if (c_oSerGlossary.Behavior === type) {
-			docPartPr.Behavior = this.stream.GetByte() + 1;
+			docPartPr.Behavior |= 1 << this.stream.GetByte();
 		} else
 			res = c_oSerConstants.ReadUnknown;
 		return res;
