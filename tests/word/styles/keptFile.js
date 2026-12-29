@@ -268,6 +268,12 @@ $(function ()
 		abstractNum.Kept = new AscWord.KeptValues();
 		abstractNum.Kept.Add("w3", 2);
 		abstractNum.Kept.Add("w39", 0x7310EC42);
+		abstractNum.Kept.Add("w41", "TQB5AA==");
+		const level = abstractNum.GetLvl(1).Copy();
+		level.Kept = new AscWord.KeptValues();
+		level.Kept.Add("w30", 1);
+		level.Kept.Add("w31", 0x040C0019);
+		abstractNum.SetLvl(1, level);
 		logicDocument.GetElement(0).SetNumPr(num.GetId(), 0);
 		const data = Save();
 		logicDocument.Numbering = new AscWord.CNumbering();
@@ -278,6 +284,8 @@ $(function ()
 		assert.strictEqual(result.GetLvl(0).GetPStyle(), GetStyle("My list").GetId(), "A level finds its style by the id of the file");
 		assert.strictEqual(result.Kept.Get("w3"), 2, "Kind of list");
 		assert.strictEqual(result.Kept.Get("w39"), 0x7310EC42, "Template");
+		assert.strictEqual(result.Kept.Get("w41"), "TQB5AA==", "Name");
+		assert.deepEqual(result.GetLvl(1).Copy().Kept.Values, {"w30" : 1, "w31" : 0x040C0019}, "Unused level and its template");
 	});
 
 	QUnit.test("Settings", function (assert)

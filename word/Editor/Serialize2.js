@@ -145,7 +145,9 @@ var c_oSerNumTypes = {
 	LegacySpace: 36,
 	lvl_Jc: 37,
 	Nsid: 38,
-	Tmpl: 39
+	Tmpl: 39,
+	RestartAfterBreak: 40,
+	AbstractNum_Name: 41
 };
 var c_oSerOtherTableTypes = {
     ImageMap:0,
@@ -379,7 +381,17 @@ const KeptCellItems = {
 };
 const KeptNumItems = {
 	3  : AscWord.KeptValues.LenType.Byte,     // AbstractNum_Type
-	39 : AscWord.KeptValues.LenType.Long      // Tmpl
+	39 : AscWord.KeptValues.LenType.Long,     // Tmpl
+	40 : AscWord.KeptValues.LenType.Byte,     // RestartAfterBreak
+	41 : AscWord.KeptValues.LenType.Variable  // AbstractNum_Name
+};
+function ReadKeptItem(owner, types, stream, type, length)
+{
+	return AscWord.KeptValues.ReadItem(owner, types, stream, type, length) ? c_oSerConstants.ReadOk : c_oSerConstants.ReadUnknown;
+}
+const KeptLvlItems = {
+	30 : AscWord.KeptValues.LenType.Byte, // Tentative
+	31 : AscWord.KeptValues.LenType.Long  // Tplc
 };
 const KeptParaItems = {
 	45 : AscWord.KeptValues.LenType.Variable, // CnfStyle
@@ -5404,18 +5416,7 @@ function BinaryNumberingTableWriter(memory, doc, oNumIdMap, oUsedNumIdMap, saveP
 			this.memory.WriteByte(c_oSerPropLenType.Long);
 			this.memory.WriteLong(ILvl);
 		}
-		// if(null != lvl.Tentative)
-		// {
-		// 	this.memory.WriteByte(c_oSerNumTypes.Tentative);
-		// 	this.memory.WriteByte(c_oSerPropLenType.Byte);
-		// 	this.memory.WriteBool(lvl.Tentative);
-		// }
-		// if(null != lvl.Tplc)
-		// {
-		// 	this.memory.WriteByte(c_oSerNumTypes.Tplc);
-		// 	this.memory.WriteByte(c_oSerPropLenType.Long);
-		// 	this.memory.WriteLong(AscFonts.FT_Common.UintToInt(lvl.Tplc));
-		// }
+		AscWord.KeptValues.WriteItems(lvl.Kept, KeptLvlItems, this.memory);
 		if(null != lvl.IsLgl)
 		{
 			this.memory.WriteByte(c_oSerNumTypes.IsLgl);
@@ -11555,14 +11556,6 @@ function Binary_NumberingTableReader(doc, oReadResult, stream)
 		{
 			tmp.nLevelNum = this.stream.GetULongLE();
 		}
-		// else if ( c_oSerNumTypes.Tentative === type )
-		// {
-		// 	oNewLvl.Tentative = this.stream.GetBool();
-		// }
-		// else if ( c_oSerNumTypes.Tplc === type )
-		// {
-		// 	oNewLvl.Tplc = AscFonts.FT_Common.IntToUInt(this.stream.GetULongLE());
-		// }
 		else if ( c_oSerNumTypes.IsLgl === type )
 		{
 			oNewLvl.IsLgl = this.stream.GetBool();
@@ -11575,7 +11568,7 @@ function Binary_NumberingTableReader(doc, oReadResult, stream)
 			});
 		}
         else
-            res = c_oSerConstants.ReadUnknown;
+            res = ReadKeptItem(oNewLvl, KeptLvlItems, this.stream, type, length);
         return res;
     }
 	this.ReadLvlLegacy = function(type, length, lvlLegacy) {
