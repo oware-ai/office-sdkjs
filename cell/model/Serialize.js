@@ -2730,7 +2730,7 @@
             if(null != tableColumn.CalculatedColumnFormula)
             {
                 this.memory.WriteByte(c_oSer_TableColumns.CalculatedColumnFormula);
-                this.memory.WriteString2(tableColumn.CalculatedColumnFormula.getFormula());
+                this.memory.WriteString2(tableColumn.CalculatedColumnFormula);
             }
             this.WritePreserved(tableColumn.preserved, c_oPreservedTableColumn);
 			if(null != tableColumn.uniqueName)
@@ -8668,9 +8668,7 @@
                 var DxfId = this.stream.GetULongLE();
                 oTableColumn.dxf = this.initOpenManager.Dxfs[DxfId];
             } else if (c_oSer_TableColumns.CalculatedColumnFormula === type) {
-                this.initOpenManager.oReadResult.tableCustomFunc.push({
-                    formula: this.stream.GetString2LE(length), column: oTableColumn, ws: this.ws, isCalculatedColumn: true
-                });
+                oTableColumn.CalculatedColumnFormula = this.stream.GetString2LE(length);
             } else if (c_oPreservedTableColumn[type]) {
                 res = this.ReadPreserved(type, length, c_oPreservedTableColumn, oTableColumn);
             } else if (c_oSer_TableColumns.QueryTableFieldId === type) {

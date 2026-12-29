@@ -2363,11 +2363,7 @@ function (window, undefined) {
 					const formulaWb = window["Asc"]["editor"].wbModel;
 					const formulaWs = formulaWb && formulaWb.getActiveWs();
 					formulaWs && initOpenManager.oReadResult.tableCustomFunc.forEach(function (elem) {
-						if (elem.isCalculatedColumn) {
-							elem.column.applyCalculatedColumnFormula(elem.formula, formulaWs, false);
-						} else {
-							elem.column.applyTotalRowFormula(elem.formula, formulaWs, false);
-						}
+						elem.column.applyTotalRowFormula(elem.formula, formulaWs, false);
 					});
 				}
 

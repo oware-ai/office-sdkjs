@@ -3463,11 +3463,7 @@
 		} );
 		for(var i = 0, length = tableCustomFunc.length; i < length; ++i) {
 			var elem = tableCustomFunc[i];
-			if (elem.isCalculatedColumn) {
-				elem.column.applyCalculatedColumnFormula(elem.formula, elem.ws, !bNoBuildDep);
-			} else {
-				elem.column.applyTotalRowFormula(elem.formula, elem.ws, !bNoBuildDep);
-			}
+			elem.column.applyTotalRowFormula(elem.formula, elem.ws, !bNoBuildDep);
 		}
 		//ws
 		this.forEach(function (ws) {
