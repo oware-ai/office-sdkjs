@@ -1660,7 +1660,7 @@
 		"word/Editor/Serialize2.js | this.ReadRunContent = function (type, length, oPos, paragraphContent, oRes)": 30,
 		"word/Editor/Serialize2.js | this.ReadRunContent = function (type, length, run)": 53,
 		"word/Editor/Serialize2.js | this.ReadSdtPr = function(type, length, oSdtPr, oSdt) {": 44,
-		"word/Editor/Serialize2.js | this.ReadSettingsContent = function(type, length)": 40,
+		"word/Editor/Serialize2.js | this.ReadSettingsContent = function(type, length)": 41,
 		"word/Editor/Serialize2.js | this.ReadStyleContent = function(type, length, style, oId)": 26,
 		"word/Editor/Serialize2.js | this.Read_SecPr = function(type, length, oSectPr, oAdditional)": 31,
 		"word/Editor/Serialize2.js | this.WriteColorSchemeMapping = function()": 26,
