@@ -6113,6 +6113,39 @@ var wb, ws, wsData, pivotStyle, tableName, defNameName, defNameLocalName, report
 		});
 	}
 	function testPivotSerializeDefaults() {
+		QUnit.test("Test: extensions the editor doesn't know are kept", function(assert) {
+			const pivot = api._asc_insertPivot(wb, dataRef, ws, reportRange);
+			const layout = '<ext uri="{747A6164-185A-40DC-8AA5-F01512510D54}" xmlns:xpdl="http://schemas.microsoft.com/office/spreadsheetml/2016/pivotdefaultlayout"' +
+				' xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><xpdl:pivotTableDefinition16 EnabledSubtotalsDefault="0" SubtotalsOnTopDefault="0"/></ext>';
+			const nested = '<ext uri="{1}" xmlns:t="urn:t" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+				'<t:a b="x:y &amp;amp; &lt;"><t:c>1 &lt; 2</t:c><d xmlns="urn:d" xmlns:e="urn:e" e:f="1"/></t:a></ext>';
+			const broken = '<ext uri="{2}"><unknown:a/></ext>';
+			const write = function(definition) {
+				return getXml(definition, false);
+			};
+			const read = function(definition, xml) {
+				new AscCommon.openXml.SaxParserBase().parse(xml, definition);
+				return definition;
+			};
+			const addExtensions = function(xml, end) {
+				const list = xml.match(/<extLst>.*<\/extLst>/);
+				const added = layout + nested + broken;
+				return list && xml.endsWith(list[0] + end) ?
+					xml.slice(0, -"</extLst>".length - end.length) + added + "</extLst>" + end :
+					xml.slice(0, -end.length) + "<extLst>" + added + "</extLst>" + end;
+			};
+			[[pivot, "</pivotTableDefinition>"], [pivot.cacheDefinition, "</pivotCacheDefinition>"]].forEach(function(item) {
+				const source = write(item[0]);
+				const copy = read(new item[0].constructor(true), addExtensions(source, item[1]));
+				[write(copy), write(read(new item[0].constructor(true), write(copy)))].forEach(function(xml) {
+					assert.ok(-1 !== xml.indexOf(layout + nested + "</extLst>" + item[1]), item[1] + " " + xml.slice(-900));
+				});
+			});
+			const field = new Asc.CT_DataField(true);
+			field.onEndNode({ext: [], getKept: function() {return null;}}, "extLst");
+			assert.strictEqual(write({toXml: function(writer) {field.toXml(writer, "dataField");}}).indexOf("extLst"), -1, "No empty list");
+			ws.deletePivotTables(new AscCommonExcel.MultiplyRange(pivot.getReportRanges()).getUnionRange());
+		});
 		QUnit.test("Test: default data field attributes are not written", function(assert) {
 			const dataField = new Asc.CT_DataField(true);
 			const xml = getXml({toXml: function(writer) {dataField.toXml(writer, "dataField");}}, false);

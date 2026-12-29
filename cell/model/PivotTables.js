@@ -1464,6 +1464,8 @@ function ToXml_ST_AllocationMethod(val) {
  * @constructor
  */
 function CT_PivotCacheDefinition() {
+	// extensions that the editor doesn't know, kept for the file
+	this.keptExt = null;
 //Attributes
 	this.id = null;
 	this.invalid = false;
@@ -1718,6 +1720,7 @@ CT_PivotCacheDefinition.prototype.onEndNode = function(prevContext, elem) {
 				this.pivotCacheDefinitionX14 = ext.elem;
 			}
 		}
+		this.keptExt = prevContext.getKept();
 	}
 };
 CT_PivotCacheDefinition.prototype.toXml = function(writer, stylesForWrite) {
@@ -1815,14 +1818,7 @@ CT_PivotCacheDefinition.prototype.toXml = function(writer, stylesForWrite) {
 	if (null !== this.maps) {
 		this.maps.toXml(writer, "maps");
 	}
-	if (null !== this.pivotCacheDefinitionX14) {
-		var ext = new CT_Extension();
-		ext.uri = "{725AE2AE-9491-48be-B2B4-4EB974FC3084}";
-		ext.elem = this.pivotCacheDefinitionX14;
-		var extList = new CT_ExtensionList();
-		extList.ext.push(ext);
-		extList.toXml(writer, "extLst");
-	}
+	writeExtensions(writer, "{725AE2AE-9491-48be-B2B4-4EB974FC3084}", this.pivotCacheDefinitionX14, this.keptExt);
 	writer.WriteXmlNodeEnd("pivotCacheDefinition");
 };
 CT_PivotCacheDefinition.prototype.getFields = function () {
@@ -3341,6 +3337,8 @@ function PivotTableChanged() {
  * @constructor
  */
 function CT_pivotTableDefinition(setDefaults) {
+	// extensions that the editor doesn't know, kept for the file
+	this.keptExt = null;
 //Attributes
 	this.name = null;
 	this.cacheId = null;
@@ -4045,6 +4043,7 @@ CT_pivotTableDefinition.prototype.onEndNode = function(prevContext, elem) {
 				this.pivotTableDefinitionX14 = ext.elem;
 			}
 		}
+		this.keptExt = prevContext.getKept();
 	}
 };
 CT_pivotTableDefinition.prototype.toXml = function(writer, stylesForWrite, dxfs) {
@@ -4313,14 +4312,7 @@ CT_pivotTableDefinition.prototype.toXml = function(writer, stylesForWrite, dxfs)
 	if (null !== this.colHierarchiesUsage) {
 		this.colHierarchiesUsage.toXml(writer, "colHierarchiesUsage");
 	}
-	if (null !== this.pivotTableDefinitionX14) {
-		var ext = new CT_Extension();
-		ext.uri = "{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}";
-		ext.elem = this.pivotTableDefinitionX14;
-		var extList = new CT_ExtensionList();
-		extList.ext.push(ext);
-		extList.toXml(writer, "extLst");
-	}
+	writeExtensions(writer, "{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}", this.pivotTableDefinitionX14, this.keptExt);
 	writer.WriteXmlNodeEnd("pivotTableDefinition");
 };
 CT_pivotTableDefinition.prototype.init = function () {
@@ -12830,6 +12822,71 @@ CT_MeasureDimensionMaps.prototype.toXml = function(writer, name) {
 	}
 	writer.WriteXmlNodeEnd(name);
 };
+/**
+ * Writes the extension the editor knows and the ones it keeps from the file
+ * @param {CMemory} writer
+ * @param {string} uri
+ * @param {?Object} elem - content of the known extension
+ * @param {?CT_Extension[]} kept
+ */
+function writeExtensions(writer, uri, elem, kept) {
+	const extList = new CT_ExtensionList();
+	if (elem) {
+		const ext = new CT_Extension();
+		ext.uri = uri;
+		ext.elem = elem;
+		extList.ext.push(ext);
+	}
+	extList.ext = extList.ext.concat(kept || []);
+	if (extList.ext.length) {
+		extList.toXml(writer, "extLst");
+	}
+}
+/**
+ * @param {string} tag - start tag from the file
+ * @returns {string[]} its declarations of prefixes, like xmlns:x14="..."
+ */
+function getNamespaces(tag) {
+	return tag.match(/\bxmlns:[\w.-]+\s*=\s*(?:"[^"]*"|'[^']*')/g) || [];
+}
+/**
+ * Content of an extension that the editor doesn't know, as it is in the file
+ */
+function KeptXml() {
+	this.text = "";
+	this.prefixes = {};
+	this.declared = {};
+}
+KeptXml.prototype.onStartNode = function(elem, attr, uq, isTagEnd, getStringNode) {
+	const tag = getStringNode();
+	const t = this;
+	this.text += tag;
+	getNamespaces(tag).forEach(function (item) {
+		t.declared[item.substring(6, item.search(/\s*=/))] = true;
+	});
+	(tag.replace(/"[^"]*"|'[^']*'/g, "").match(/[\w.-]+(?=:)/g) || []).forEach(function (prefix) {
+		t.prefixes[prefix] = true;
+	});
+	return this;
+};
+KeptXml.prototype.onTextNode = function(text) {
+	this.text += text;
+};
+KeptXml.prototype.onEndNode = function(prevContext, elem, uq, isTagStart) {
+	if (!isTagStart) {
+		this.text += "</" + elem + ">";
+	}
+};
+/**
+ * Without the namespace of each prefix the file would be broken
+ */
+KeptXml.prototype.isComplete = function(namespaces) {
+	const declared = this.declared;
+	return Object.keys(this.prefixes).every(function (prefix) {
+		return "xmlns" === prefix || "xml" === prefix || "x14" === prefix || declared[prefix] ||
+			namespaces.some(function (item) {return 0 === item.search(new RegExp("xmlns:" + prefix + "\\s*="));});
+	});
+};
 function CT_ExtensionList() {
 //Members
 	/**
@@ -12837,10 +12894,15 @@ function CT_ExtensionList() {
 	 */
 	this.ext = [];
 }
-CT_ExtensionList.prototype.onStartNode = function(elem, attr, uq) {
+CT_ExtensionList.prototype.getKept = function() {
+	const res = this.ext.filter(function (ext) {return ext.kept;});
+	return res.length ? res : null;
+};
+CT_ExtensionList.prototype.onStartNode = function(elem, attr, uq, isTagEnd, getStringNode) {
 	var newContext = this;
 	if ("ext" === elem) {
 		newContext = new CT_Extension();
+		newContext.namespaces = getStringNode ? getNamespaces(getStringNode()) : [];
 		if (newContext.readAttributes) {
 			newContext.readAttributes(attr, uq);
 		}
@@ -16196,6 +16258,8 @@ function CT_Extension() {
 	 * )}
 	 */
 	this.elem = null;
+	this.kept = null;
+	this.namespaces = [];
 }
 CT_Extension.prototype.readAttributes = function(attr, uq) {
 	if (attr()) {
@@ -16207,7 +16271,7 @@ CT_Extension.prototype.readAttributes = function(attr, uq) {
 		}
 	}
 };
-CT_Extension.prototype.onStartNode = function(elem, attr, uq) {
+CT_Extension.prototype.onStartNode = function(elem, attr, uq, isTagEnd, getStringNode) {
 	var newContext = this;
 	if ("x14:pivotTableDefinition" === elem) {
 		newContext = new CT_pivotTableDefinitionX14();
@@ -16233,13 +16297,37 @@ CT_Extension.prototype.onStartNode = function(elem, attr, uq) {
 			newContext.readAttributes(attr, uq);
 		}
 		this.elem = newContext;
+	} else if (getStringNode && !this.elem) {
+		this.kept = this.kept || new KeptXml();
+		newContext = this.kept.onStartNode(elem, attr, uq, isTagEnd, getStringNode);
 	} else {
 		newContext = null;
 	}
 	return newContext;
 };
+CT_Extension.prototype.onEndNode = function(prevContext, elem, uq, isTagStart) {
+	if (this.kept) {
+		this.kept.onEndNode(prevContext, elem, uq, isTagStart);
+	}
+};
+CT_Extension.prototype.writeKept = function(writer, name) {
+	if (!this.kept || !this.kept.isComplete(this.namespaces)) {
+		return;
+	}
+	writer.WriteXmlNodeStart(name);
+	if (null !== this.uri) {
+		writer.WriteXmlAttributeStringEncode("uri", this.uri);
+	}
+	const x14 = "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"";
+	const hasX14 = this.namespaces.some(function (item) {return /^xmlns:x14\s*=/.test(item);});
+	writer.WriteXmlString(" " + this.namespaces.concat(hasX14 ? [] : [x14]).join(" "));
+	writer.WriteXmlAttributesEnd();
+	writer.WriteXmlString(this.kept.text);
+	writer.WriteXmlNodeEnd(name);
+};
 CT_Extension.prototype.toXml = function(writer, name) {
 	if (!this.elem) {
+		this.writeKept(writer, name);
 		return;
 	}
 
@@ -16335,6 +16423,8 @@ CT_Tuples.prototype.toXml = function(writer, name) {
  * @constructor
  */
 function CT_PivotField(setDefaults) {
+	// extensions that the editor doesn't know, kept for the file
+	this.keptExt = null;
 //Attributes
 	this.name = null;
 	this.axis = null;
@@ -16467,6 +16557,7 @@ CT_PivotField.prototype.setDefaults = function() {
 };
 CT_PivotField.prototype.clone = function() {
 	var res = new CT_PivotField(true);
+	res.keptExt = this.keptExt;
 	res.name = this.name;
 	res.axis = this.axis;
 	res.dataField = this.dataField;
@@ -16758,6 +16849,7 @@ CT_PivotField.prototype.onEndNode = function(prevContext, elem) {
 				this.pivotFieldX14 = ext.elem;
 			}
 		}
+		this.keptExt = prevContext.getKept();
 	}
 };
 CT_PivotField.prototype.toXml = function(writer, name, stylesForWrite) {
@@ -16911,14 +17003,7 @@ CT_PivotField.prototype.toXml = function(writer, name, stylesForWrite) {
 	if (null !== this.autoSortScope) {
 		this.autoSortScope.toXml(writer, "autoSortScope");
 	}
-	if (null !== this.pivotFieldX14) {
-		var ext = new CT_Extension();
-		ext.uri = "{2946ED86-A175-432a-8AC1-64E0C546D7DE}";
-		ext.elem = this.pivotFieldX14;
-		var extList = new CT_ExtensionList();
-		extList.ext.push(ext);
-		extList.toXml(writer, "extLst");
-	}
+	writeExtensions(writer, "{2946ED86-A175-432a-8AC1-64E0C546D7DE}", this.pivotFieldX14, this.keptExt);
 	writer.WriteXmlNodeEnd(name);
 };
 CT_PivotField.prototype.getType = function() {
@@ -18113,6 +18198,8 @@ CT_PageField.prototype.asc_getIndex = function () {
  * @constructor
  */
 function CT_DataField(setDefaults) {
+	// extensions that the editor doesn't know, kept for the file
+	this.keptExt = null;
 //Attributes
 	this.name = null;
 	this.fld = null;
@@ -18200,6 +18287,7 @@ CT_DataField.prototype.onEndNode = function (prevContext, elem) {
 				this.showDataAs = ext.elem.pivotShowAs;
 			}
 		}
+		this.keptExt = prevContext.getKept();
 	}
 };
 
@@ -18225,15 +18313,12 @@ CT_DataField.prototype.toXml = function(writer, name, stylesForWrite) {
 	}
 	WriteNumXml(writer, this.num, stylesForWrite);
 	writer.WriteXmlAttributesEnd();
+	var dataFieldX14 = null;
 	if (c_oAscShowDataAs.Index < this.showDataAs) {
-		var ext = new CT_Extension();
-		ext.uri = "{E15A36E0-9728-4e99-A89B-3F7291B0FE68}";
-		ext.elem = new CT_DataFieldX14();
-		ext.elem.pivotShowAs = this.showDataAs;
-		var extList = new CT_ExtensionList();
-		extList.ext.push(ext);
-		extList.toXml(writer, "extLst");
+		dataFieldX14 = new CT_DataFieldX14();
+		dataFieldX14.pivotShowAs = this.showDataAs;
 	}
+	writeExtensions(writer, "{E15A36E0-9728-4e99-A89B-3F7291B0FE68}", dataFieldX14, this.keptExt);
 	writer.WriteXmlNodeEnd(name);
 };
 CT_DataField.prototype.asc_getName = function () {
