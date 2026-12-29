@@ -4190,6 +4190,7 @@
 			if(!(bFromRedo === true))
 			{
 				wsFrom.copyObjects(newSheet, renameParams);
+				AscCommonExcel.KeptItems.copyPictures(wsFrom, newSheet);
 				var i;
 				if (wsFrom.aNamedSheetViews) {
 					for (i = 0; i < wsFrom.aNamedSheetViews.length; ++i) {

@@ -5549,15 +5549,16 @@
                 dxfs.push(new AscCommonExcel.CellXfs());
 			}
         };
-        // What the editor doesn't use. Not for sheets that go to another workbook
+        // What the editor doesn't use. Not for copied cells
         this.WriteKeptContent = function(ws)
         {
-            if (this.isCopyPaste || false === this.isCopyPaste) {
+            if (this.isCopyPaste) {
                 return;
             }
             if (ws.picture) {
                 this.memory.WriteByte(c_oSerWorksheetsTypes.Picture);
-                this.memory.WriteString2(ws.picture);
+                // Another workbook has to download it
+                this.memory.WriteString2(false === this.isCopyPaste ? AscCommon.getFullImageSrc2(ws.picture) : ws.picture);
             }
             this.bs.WriteKeptItems(c_oSerWorksheetsTypes.KeptItems, ws.keptItems);
         };
@@ -11816,6 +11817,7 @@
 		this.ReadKeptContent = function (type, length, oWorksheet) {
 			if (c_oSerWorksheetsTypes.Picture === type) {
 				oWorksheet.picture = this.stream.GetString2LE(length);
+				AscCommonExcel.KeptItems.collectPicture(oWorksheet);
 			} else if (c_oSerWorksheetsTypes.KeptItems === type) {
 				oWorksheet.keptItems = this.stream.GetBufferUint8(length);
 			} else {

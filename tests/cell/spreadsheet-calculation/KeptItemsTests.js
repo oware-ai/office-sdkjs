@@ -173,6 +173,53 @@ $(function () {
 		assert.notDeepEqual(xml(copy), xml(ws).slice(0, 2), "Changes in one sheet don't change the other");
 	});
 
+	QUnit.test("Sheet that goes to another workbook", function (assert) {
+		const PRINTER = '<printerSettings data="QUJD"/>';
+		const ws = prepare([SCENARIOS, VIEWS, PRINTER, '<dataConsolidate><dataRefs count="1"><dataRef ref="A1" sheet="x"/></dataRefs></dataConsolidate>']);
+		const createImage = function (url) {
+			const image = new AscFormat.CImageShape();
+			image.setBlipFill(new AscFormat.CBlipFill());
+			image.blipFill.setRasterImageId(url);
+			image.setSpPr(new AscFormat.CSpPr());
+			image.spPr.setParent(image);
+			return image;
+		};
+		ws.picture = "http://example.com/back.png";
+		ws.legacyDrawingHF = new AscCommonExcel.CLegacyDrawingHF(ws);
+		["LH", "CF"].forEach(function (id) {
+			ws.legacyDrawingHF.addPicture({id : id, graphicObject : createImage("http://example.com/" + id + ".png")});
+		});
+		const view = api.wb.getWorksheet;
+		api.wb.getWorksheet = function () { return {}; };
+		const binary = AscCommonExcel.g_clipboardExcel.copyProcessor.getBinaryForCopy(ws, null, null, true, true);
+		api.wb.getWorksheet = view;
+
+		const wb = prepare([]).workbook;
+		const temp = new AscCommonExcel.Workbook(undefined, undefined, false);
+		temp.DrawingDocument = wb.DrawingDocument;
+		temp.setCommonIndexObjectsFrom(wb);
+		const images = AscCommonExcel.g_clipboardExcel.pasteProcessor._readExcelBinary(binary.split("xslData;")[1], temp, true);
+		assert.deepEqual(images.map(function (image) { return image.Url; }).sort(), ["CF", "LH", "back"].map(function (name) {
+			return "http://example.com/" + name + ".png";
+		}), "Pictures to download");
+		images.forEach(function (image) { image.SetUrl(image.Url.replace(/.*\//, "new_")); });
+
+		AscCommon.History.Create_NewPoint();
+		wb.copyWorksheet(0, 1, "Copy", undefined, undefined, undefined, temp.aWorksheets[0], binary);
+		const copy = wb.getWorksheet(1);
+		assert.deepEqual(xml(copy), [SCENARIOS, PRINTER], "Kept elements");
+		assert.strictEqual(copy.picture, "new_back.png", "Background");
+		assert.deepEqual(copy.legacyDrawingHF.drawings.map(function (drawing) {
+			return drawing.id + " " + drawing.graphicObject.blipFill.RasterImageId;
+		}), ["CF new_CF.png", "LH new_LH.png"], "Pictures of the header and footer");
+		const point = AscCommon.History.Points[AscCommon.History.Index];
+		const count = function (type) {
+			return point.Items.filter(function (item) { return AscCommonExcel.g_oUndoRedoWorksheet === item.Class && type === item.Type; }).length;
+		};
+		assert.strictEqual(count(AscCH.historyitem_Worksheet_ChangePicture), 1, "Background for the others");
+		assert.strictEqual(count(AscCH.historyitem_Worksheet_ChangeLegacyDrawingHFDrawing), 2, "Header and footer for the others");
+	});
+
 	QUnit.test("Moved cells", function (assert) {
 		const ws = prepare([SCENARIOS]);
 		const before = xml(ws);

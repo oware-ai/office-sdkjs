@@ -366,31 +366,88 @@
 		const isSameWorkbook = from.workbook === to.workbook;
 		if (from.keptItems) {
 			to.keptItems = writeItems(readItems(from.keptItems).filter(function(xml) {
-				// A page is published from one sheet. The names of custom views are in the workbook
-				return !/^<webPublishItems[\s>]/.test(xml) && (isSameWorkbook || !/^<customSheetViews[\s>]/.test(xml));
+				// A page is published from one sheet. The names of custom views and the sheets with the data to
+				// consolidate are in the workbook
+				return !/^<webPublishItems[\s>]/.test(xml) && (isSameWorkbook || !/^<(?:customSheetViews|dataConsolidate)[\s>]/.test(xml));
 			}));
 		}
 		to.sortState = from.sortState ? from.sortState.clone() : null;
-		// The pictures are files of the workbook
+		// The pictures are files of the workbook, see copyPictures
 		if (!isSameWorkbook)
 			return;
 		to.picture = from.picture;
 		to.legacyDrawingHF = from.legacyDrawingHF ? from.legacyDrawingHF.clone(to) : null;
 	}
 
-	// The history item of setKeptItems. Wrapped, so that the methods with all other types don't grow
+	/**
+	 * The background and the pictures in the header and footer of a sheet from another workbook. They were downloaded
+	 * for this workbook, so others need their new names
+	 * @param from {AscCommonExcel.Worksheet}
+	 * @param to {AscCommonExcel.Worksheet}
+	 */
+	function copyPictures(from, to) {
+		if (from.workbook === to.workbook)
+			return;
+		if (from.picture) {
+			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ChangePicture, to.getId(), null,
+				new AscCommonExcel.UndoRedoData_FromTo("", from.picture));
+			to.picture = from.picture;
+		}
+		const drawings = from.legacyDrawingHF ? from.legacyDrawingHF.drawings : [];
+		// The last one that is added comes first
+		drawings.slice().reverse().forEach(function(drawing) {
+			if (!drawing.graphicObject)
+				return;
+			const copy = new AscCommonExcel.CLegacyDrawingHFDrawing();
+			copy.id = drawing.id;
+			copy.graphicObject = drawing.graphicObject.copy(undefined);
+			copy.graphicObject.setWorksheet(to);
+			if (!to.legacyDrawingHF)
+				to.legacyDrawingHF = new AscCommonExcel.CLegacyDrawingHF(to);
+			to.legacyDrawingHF.changePicture(null, copy, true);
+		});
+	}
+	/**
+	 * The background of a sheet that is read for another workbook is downloaded like the pictures of its drawings
+	 * @param ws {AscCommonExcel.Worksheet}
+	 */
+	function collectPicture(ws) {
+		const reader = AscCommon.pptx_content_loader.Reader;
+		if (!reader || !reader.IsUseFullUrl)
+			return;
+		const local = AscCommon.g_oDocumentUrls.getImageLocal(ws.picture);
+		if (local) {
+			ws.picture = local;
+			return;
+		}
+		reader.RebuildImages.push({
+			Url            : ws.picture,
+			AdditionalUrls : [],
+			SetUrl         : function(url) {
+				ws.picture = "error" === url ? null : url;
+			}
+		});
+	}
+
+	// The history items of this file. Wrapped, so that the methods with all other types don't grow
+	function isOwnType(type) {
+		return AscCH.historyitem_Worksheet_ChangeKeptItems === type || AscCH.historyitem_Worksheet_ChangePicture === type;
+	}
 	const history = AscCommonExcel.UndoRedoWoorksheet.prototype;
 	const undoRedo = history.UndoRedo;
 	history.UndoRedo = function(type, data, sheetId, isUndo) {
-		if (AscCH.historyitem_Worksheet_ChangeKeptItems !== type)
+		if (!isOwnType(type))
 			return undoRedo.apply(this, arguments);
 		const ws = this.wb.getWorksheetById(sheetId);
-		if (ws)
-			ws.keptItems = fromText(isUndo ? data.from : data.to);
+		const value = isUndo ? data.from : data.to;
+		if (ws && AscCH.historyitem_Worksheet_ChangePicture === type)
+			ws.picture = value || null;
+		else if (ws)
+			ws.keptItems = fromText(value);
 	};
 	const createReverseChange = history.CreateReverseChangeSpreadsheet;
 	history.CreateReverseChangeSpreadsheet = function(toClass, type, sheetId, range, data, localChange) {
-		if (AscCH.historyitem_Worksheet_ChangeKeptItems !== type)
+		if (!isOwnType(type))
 			return createReverseChange.apply(this, arguments);
 		return new AscCommonExcel.UndoRedoItemSerializable(toClass, type, sheetId, range, data.CreateReverseChangeSpreadsheet(), localChange);
 	};
@@ -403,6 +460,8 @@
 		copySheet   : copySheet,
 		read        : readItems,
 		write       : writeItems,
-		fromText    : fromText
+		fromText    : fromText,
+		copyPictures   : copyPictures,
+		collectPicture : collectPicture
 	};
 })(window);
