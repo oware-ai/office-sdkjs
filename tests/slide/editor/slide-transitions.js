@@ -112,4 +112,56 @@ $(function ()
 		const result = Parse("p:split");
 		assert.strictEqual(result.option, Params.Split_HorizontalOut, "Horizontal out by default");
 	});
+
+	function Save(transition)
+	{
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.WriteRecord2(2, transition, writer.WriteSlideTransition);
+		const data = writer.data.slice(1, writer.pos);
+		return {data : data, last : function () { return data.lastIndexOf(201) > data.lastIndexOf(200) ? 201 : 200; }};
+	}
+	function Open(data)
+	{
+		const loader = new AscCommon.BinaryPPTYLoader();
+		loader.stream = new AscCommon.FileStream(data, data.length);
+		return loader.ReadTransition();
+	}
+
+	QUnit.test("Effects and sounds of the file are saved again", function (assert)
+	{
+		const xml = '<p:transition><p15:prstTrans prst="curtains"/><p:sndAc/></p:transition>';
+		const source = new Asc.CAscSlideTransition();
+		source.setDefaultParams();
+		source.put_TransitionDuration(2000);
+		source.keepXml(xml);
+
+		const opened = Open(Save(source).data);
+		assert.strictEqual(opened.get_TransitionDuration(), 2000, "the time is read");
+		assert.strictEqual(opened.keptXml, xml, "the transition of the file is read");
+		assert.ok(opened.isKept(), "it is not changed");
+
+		const ofSlide = new Asc.CAscSlideTransition();
+		ofSlide.setDefaultParams();
+		ofSlide.applyProps(opened);
+		assert.ok(ofSlide.isKept(), "the slide has it");
+		assert.ok(ofSlide.createDuplicate().isKept(), "a copy has it");
+		assert.strictEqual(Save(ofSlide).last(), 200, "it is saved as it was");
+
+		ofSlide.applyProps({TransitionType : Types.Push, TransitionOption : Params.Param_Left});
+		assert.notOk(ofSlide.isKept(), "another effect replaces it");
+		assert.strictEqual(ofSlide.keptXml, xml, "the sound is still known");
+		assert.strictEqual(Save(ofSlide).last(), 201, "it is saved as changed");
+	});
+
+	QUnit.test("The transition of the file in a change", function (assert)
+	{
+		const source = new Asc.CAscSlideTransition();
+		source.setDefaultParams();
+		source.keepXml("<p:transition/>");
+		const writer = new AscCommon.CMemory();
+		source.Write_ToBinary(writer);
+		const read = new Asc.CAscSlideTransition();
+		read.Read_FromBinary(new AscCommon.FT_Stream2(writer.data, writer.GetCurPosition()));
+		assert.ok(read.isKept(), "undo and other users have it too");
+	});
 });

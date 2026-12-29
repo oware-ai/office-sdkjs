@@ -85,6 +85,7 @@ var c_oMainTables = {
 
 // Far away from the numbers that are given one after another
 const c_nKeptPartRecord = 200;
+const c_nChangedTransitionRecord = 201; // what was kept of a transition that was changed
 // In the common data of a slide
 const c_nCreationIdRecord = 3;
 // Of a modern comment
@@ -1702,6 +1703,13 @@ function CBinaryFileWriter()
 			oThis.EndRecord();
 		} else {
 			oThis.WriteUChar(g_nodeAttributeEnd);
+		}
+
+		if (_transition.keptXml) {
+			// Only the sound of a transition that was changed is saved again
+			oThis.StartRecord(_transition.isKept() ? c_nKeptPartRecord : c_nChangedTransitionRecord);
+			oThis.WriteString2(_transition.keptXml);
+			oThis.EndRecord();
 		}
 	};
 

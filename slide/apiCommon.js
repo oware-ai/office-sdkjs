@@ -52,6 +52,9 @@ function CAscSlideTransition()
     this.SlideAdvanceAfter          = undefined;
     this.SlideAdvanceDuration       = undefined;
     this.ShowLoop                   = undefined;
+
+    this.keptXml   = undefined; // the transition in the file, it can have a sound and effects that the editor doesn't know
+    this.keptState = undefined; // what the editor made of it
 }
 AscFormat.InitClass(CAscSlideTransition, AscFormat.CBaseNoIdObject, 0);
 
@@ -91,6 +94,27 @@ CAscSlideTransition.prototype.applyProps = function(v)
         this.SlideAdvanceDuration = v.SlideAdvanceDuration;
     if (undefined !== v.ShowLoop && null !== v.ShowLoop)
         this.ShowLoop = v.ShowLoop;
+    if (v.keptXml)
+        this.copyKeptXml(v);
+};
+CAscSlideTransition.prototype.getState = function()
+{
+    return this.ToArray().join();
+};
+CAscSlideTransition.prototype.keepXml = function(xml)
+{
+    this.keptXml = xml || undefined;
+    this.keptState = xml ? this.getState() : undefined;
+};
+CAscSlideTransition.prototype.copyKeptXml = function(transition)
+{
+    this.keptXml = transition.keptXml;
+    this.keptState = transition.keptState;
+};
+// The transition is as it was in the file
+CAscSlideTransition.prototype.isKept = function()
+{
+    return !!this.keptXml && this.keptState === this.getState();
 };
 CAscSlideTransition.prototype.createDuplicate = function(v)
 {
@@ -124,6 +148,7 @@ CAscSlideTransition.prototype.fillObject = function(_slideT)
     _slideT.SlideAdvanceAfter          = this.SlideAdvanceAfter;
     _slideT.SlideAdvanceDuration       = this.SlideAdvanceDuration;
     _slideT.ShowLoop                   = this.ShowLoop;
+    _slideT.copyKeptXml(this);
 };
 
 CAscSlideTransition.prototype.createDuplicate = function()
@@ -372,6 +397,8 @@ CAscSlideTransition.prototype.Write_ToBinary = function(w)
     if(AscFormat.isRealNumber(this.SlideAdvanceDuration))
         w.WriteLong(this.SlideAdvanceDuration);
     AscFormat.writeBool(w, this.ShowLoop);
+    AscFormat.writeString(w, this.keptXml);
+    AscFormat.writeString(w, this.keptState);
 };
 
 CAscSlideTransition.prototype.Read_FromBinary = function(r)
@@ -398,6 +425,8 @@ CAscSlideTransition.prototype.Read_FromBinary = function(r)
     if(r.GetBool())
         this.SlideAdvanceDuration = r.GetLong();
     this.ShowLoop = AscFormat.readBool(r);
+    this.keptXml = AscFormat.readString(r);
+    this.keptState = AscFormat.readString(r);
 };
 
 CAscSlideTransition.prototype.ToArray = function()

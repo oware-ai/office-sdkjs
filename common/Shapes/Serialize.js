@@ -4610,6 +4610,7 @@ function BinaryPPTYLoader()
     {
         var _transition = new Asc.CAscSlideTransition();
         _transition.setDefaultParams();
+        let keptXml = "";
 
         var s = this.stream;
         var end = s.cur + s.GetULong() + 4;
@@ -4699,6 +4700,12 @@ function BinaryPPTYLoader()
                     s.Seek2(_end_rec2);
                     break;
                 }
+                case AscCommon.c_nKeptPartRecord:
+                {
+                    s.Skip2(4);
+                    keptXml = s.GetString2();
+                    break;
+                }
                 default:
                 {
                     s.SkipRecord();
@@ -4708,6 +4715,7 @@ function BinaryPPTYLoader()
         }
 
         s.Seek2(end);
+        _transition.keepXml(keptXml);
         return _transition;
     };
 
