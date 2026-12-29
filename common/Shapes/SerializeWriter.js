@@ -6046,6 +6046,7 @@ function CBinaryFileWriter()
             _writer.WriteRecord2(3, image.style, _writer.WriteShapeStyle);
             image.writeMacro(_writer);
             delete image.spPr.WriteXfrm;
+            _writer.WriteKeptObject(image);
 
             _writer.EndRecord();
         };

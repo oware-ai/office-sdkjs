@@ -11671,7 +11671,7 @@ function BinaryPPTYLoader()
                     }
                     default:
                     {
-                        s.SkipRecord();
+                        this.Reader.ReadKeptObject(pic, _at);
                         break;
                     }
                 }

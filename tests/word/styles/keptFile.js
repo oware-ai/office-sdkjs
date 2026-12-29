@@ -48,6 +48,9 @@ $(function ()
 	}
 	function Open(data)
 	{
+		// Lists would be added to those of the last file, twice as many each time
+		logicDocument.Numbering.AbstractNum = {};
+		logicDocument.Numbering.Num = {};
 		WithZLib(function() {new AscCommonWord.BinaryFileReader(logicDocument, {}).Read(data);});
 	}
 	function Reopen()
@@ -380,6 +383,25 @@ $(function ()
 		assert.strictEqual(getKept(result, 0).Get(hideMark), 1, "hideMark");
 		assert.strictEqual(getKept(result, 0).Get(fitText), 0, "tcFitText");
 		assert.strictEqual(getKept(result, 1), undefined, "The other cell has none");
+	});
+
+	QUnit.test("Ink that is shown as a picture", function (assert)
+	{
+		const drawing = AscTest.CreateImage(50, 50);
+		drawing.GraphicObj.blipFill.RasterImageId = "image1.png";
+		drawing.GraphicObj.keptRecords = [{type : 200, data : new Uint8Array([1, 2])}];
+		drawing.GraphicObj.keptImage = "image1.png";
+		const run = new AscWord.CRun();
+		run.AddToContent(0, drawing);
+		logicDocument.GetElement(0).AddToContent(0, run);
+
+		for (let trip = 1; trip < 3; ++trip)
+		{
+			Reopen();
+			const data = logicDocument.GetAllDrawingObjects().map(function(drawing) {return drawing.GraphicObj.keptRecords;}).filter(Boolean)
+				.map(function(records) {return Array.from(records[0].data);});
+			assert.deepEqual(data, [[1, 2]], "The ink is there after trip " + trip);
+		}
 	});
 
 	QUnit.test("Extensions of a drawing", function (assert)
