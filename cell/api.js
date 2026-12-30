@@ -8167,8 +8167,8 @@ var editor;
     History.StartTransaction();
     return true;
   };
-  spreadsheet_api.prototype.asc_endPaste = function (checkLockLastAction) {
-    History.EndTransaction(checkLockLastAction);
+  spreadsheet_api.prototype.asc_endPaste = function (checkLockLastAction, callback) {
+    History.EndTransaction(checkLockLastAction, callback);
   };
   spreadsheet_api.prototype.asc_Recalculate = function () {
       History.EndTransaction();
@@ -8189,10 +8189,15 @@ var editor;
 	spreadsheet_api.prototype.canRunBuilderScript = function() {
 		// Macros and plugin commands work on the whole workbook: read it before their transaction starts
 		this._completeBinBackgroundOpen();
+		// What the script before this one changed may still be undone
+		if (this.collaborativeEditing && this.collaborativeEditing.isScriptWaiting)
+			return false;
 		this.executeGroupActionsStart();
 		let res = this.asc_canPaste();
 		if (!res)
 			this.executeGroupActionsEnd();
+		else if (this.collaborativeEditing)
+			this.collaborativeEditing.startScript();
 		
 		return res;
 	};
@@ -8204,16 +8209,21 @@ var editor;
 			}
 			this.wb.customFunctionEngine.needRecalculate = false;
 		}
-		this.asc_endPaste(true);
-		if (needDraw) {
-			const ws = this.wb && this.wb.getWorksheet();
-			ws && ws.draw();
-		}
-		
-		if (callback)
-			callback(true);
-		
-		this.executeGroupActionsEnd();
+		const t = this;
+		const point = this.collaborativeEditing ? this.collaborativeEditing.endScript() : null;
+		this.asc_endPaste(true, function () {
+			AscCommonExcel.checkScriptLocks(t, point, function (result, refusal) {
+				if (needDraw) {
+					const ws = t.wb && t.wb.getWorksheet();
+					ws && ws.draw();
+				}
+
+				if (callback)
+					callback(result, refusal);
+
+				t.executeGroupActionsEnd();
+			});
+		});
 		return true;
 	};
 

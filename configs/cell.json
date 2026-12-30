@@ -28,6 +28,7 @@
 			"cell/view/HandlerList.js",
 			"common/collaborativeHistory.js",
 			"common/CollaborativeEditingBase.js",
+			"common/ScriptLocks.js",
 			"cell/model/CollaborativeEditing.js",
 			"cell/model/CollaborativeUndo.js",
 			"cell/model/DrawingObjects/GlobalCounters.js",
@@ -83,6 +84,7 @@
 
 			"word/Editor/History.js",
 			"cell/model/History.js",
+			"cell/model/ScriptLocks.js",
 
 			"common/Shapes/EditorSettings.js",
 			"common/Shapes/ColorSchemes.js",

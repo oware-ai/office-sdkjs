@@ -844,4 +844,144 @@ $(function () {
 		act(editor, CASES["bold"]);
 		assert.notOk(api.collaborativeEditing.CanRedo());
 	});
+
+	QUnit.module("Scripts while others are in the workbook");
+
+	const Lock = AscCommonExcel.c_oAscLockTypeElem, SubLock = AscCommonExcel.c_oAscLockTypeElemSubType;
+
+	function openFilled() {
+		const editor = openEditor("a");
+		const coEditing = api.collaborativeEditing;
+		act(editor, prepare);
+		// as WorkbookView does it: undone rows and columns are not counted any more
+		editor.wb.handlers.add("undoRedoAddRemoveRowCols", function (sheetId, type, range) {
+			const isRow = AscCH.historyitem_Worksheet_AddRows === type || AscCH.historyitem_Worksheet_RemoveRows === type;
+			if (AscCH.historyitem_Worksheet_AddRows === type)
+				coEditing.removeRowsRange(sheetId, range.clone(true));
+			if (isRow)
+				coEditing.undoRows(sheetId, range.r2 - range.r1 + 1);
+		});
+		coEditing.m_arrNeedUnlock.length = coEditing.m_arrNeedUnlock2.length = 0;
+		coEditing.clearRecalcIndex();
+		coEditing.m_oInsertRows = {};
+		coEditing.m_oInsertColumns = {};
+		return editor;
+	}
+	/** Runs a script as a plugin does */
+	function runScript(editor, script, serverAnswer) {
+		const coEditing = api.collaborativeEditing;
+		const run = {asked: [], pending: null, calls: 0};
+		editor.wb.oApi = api;
+		api.canEdit = api.wb.canEdit = function () { return true; };
+		api.CoAuthoringApi.getParticipantName = function (id) { return "user " + id; };
+		coEditing.handlers.trigger = function (name, elements, callback) {
+			if ("askLock" !== name)
+				return;
+			run.asked = elements.map(function (element) {
+				const info = element.rangeOrObjectId;
+				return [element.type, element.subType, element.sheetId, info && undefined !== info.c1 ? new Asc.Range(info.c1, info.r1, info.c2, info.r2).getName() : info];
+			});
+			run.pending = function (isRefused) {
+				run.pending = null;
+				callback(isRefused ? {"error": "locked"} : {"lock": true});
+			};
+		};
+		if (!api.canRunBuilderScript())
+			return null;
+		script(editor.wb);
+		api._onEndBuilderScript(function (result, refusal) {
+			++run.calls;
+			run.result = result;
+			run.refusal = refusal;
+		});
+		run.waited = !!run.pending;
+		if (run.pending && "wait" !== serverAnswer)
+			run.pending("refuse" === serverAnswer);
+		return run;
+	}
+	/** Another person takes a lock */
+	function holdByOther(type, subType, sheetId, info) {
+		const coEditing = api.collaborativeEditing;
+		if (info instanceof Asc.Range)
+			info = new AscCommonExcel.asc_CCollaborativeRange(info.c1, info.r1, info.c2, info.r2);
+		const lock = new AscCommonExcel.CLock(coEditing.getLockInfo(type, subType, sheetId, info));
+		lock.setType(AscCommon.c_oAscLockTypes.kLockTypeOther);
+		lock.UserId = "b";
+		coEditing.addUnlock(lock);
+	}
+	const sheetId = function (editor, index) { return editor.wb.getWorksheet(index || 0).getId(); };
+
+	QUnit.test("Takes the locks of what it changed", function (assert) {
+		const cases = {
+			"a cell"  : [CASES["number"], function (id) { return [[Lock.Range, null, id, "B3"]]; }],
+			"a block" : [function (wb) {
+				["B2", "C2", "B3", "C3"].forEach(function (name) { put(wb.getWorksheet(0), name, "7"); });
+			}, function (id) { return [[Lock.Range, null, id, "B2:C3"]]; }],
+			"a new row, and a cell below it" : [function (wb) {
+				insertRows(wb.getWorksheet(0), 2, 1);
+				put(wb.getWorksheet(0), "B3", "new");
+				put(wb.getWorksheet(0), "B4", "60");
+			}, function (id) { return [[Lock.Range, SubLock.InsertRows, id, "3:3"], [Lock.Range, null, id, "B3"]]; }],
+			"a sheet's name" : [CASES["rename sheet"], function (id) { return [[Lock.Sheet, null, id, id]]; }],
+			"a new sheet with a value" : [function (wb) {
+				put(wb.createWorksheet(1, "New"), "A1", "1");
+			}, function () { return [[Lock.Sheet, null, AscCommonExcel.c_oAscLockAddSheet, AscCommonExcel.c_oAscLockAddSheet]]; }],
+			"hidden rows" : [CASES["hide row"], function (id) { return [[Lock.Range, SubLock.ChangeProperties, id, "A1"]]; }]
+		};
+		Object.keys(cases).forEach(function (name) {
+			const editor = openFilled();
+			const run = runScript(editor, cases[name][0]);
+			assert.deepEqual(run.asked, cases[name][1](sheetId(editor)), name);
+			assert.deepEqual([run.waited, run.calls, run.result, run.refusal], [true, 1, true, undefined], name + ": answered after the server did");
+		});
+	});
+	QUnit.test("Is undone if another person holds a part of it", function (assert) {
+		const editor = openFilled();
+		const before = dump(editor.wb);
+		holdByOther(Lock.Range, null, sheetId(editor), range("B4"));
+		const run = runScript(editor, function (wb) {
+			put(wb.getWorksheet(0), "C2", "other");
+			insertRows(wb.getWorksheet(0), 1, 2);
+			put(wb.getWorksheet(0), "B6", "lost");
+		});
+		assert.deepEqual(run.refusal, {"error": "locked", "locked": [{"type": "range", "sheet": "Sheet1", "range": "B4", "user": "user b"}]}, "tells what was locked, and by whom");
+		assert.deepEqual([run.result, run.waited, run.calls], [false, false, 1], "without asking the server");
+		assert.deepEqual(dump(editor.wb), before, "nothing is changed");
+		assert.strictEqual(AscCommon.History.Can_Redo(), false, "and it can't be redone");
+		const next = runScript(editor, CASES["number"]);
+		assert.deepEqual(next.asked, [[Lock.Range, null, sheetId(editor), "B3"]], "the undone rows are not counted");
+	});
+	QUnit.test("Is undone if the row it deletes is held", function (assert) {
+		const editor = openFilled();
+		const before = dump(editor.wb);
+		holdByOther(Lock.Range, null, sheetId(editor), range("B3"));
+		assert.strictEqual(runScript(editor, function (wb) { removeRows(wb.getWorksheet(0), 2, 2); }).result, false);
+		assert.deepEqual(dump(editor.wb), before);
+	});
+	QUnit.test("Is undone if the server refuses", function (assert) {
+		const editor = openFilled();
+		const before = dump(editor.wb);
+		const run = runScript(editor, CASES["number"], "refuse");
+		assert.deepEqual([run.result, run.refusal.error, run.calls], [false, "locked", 1]);
+		assert.deepEqual(dump(editor.wb), before);
+	});
+	QUnit.test("Nothing is sent and no other script runs until the server has answered", function (assert) {
+		const editor = openFilled();
+		const run = runScript(editor, CASES["number"], "wait");
+		assert.deepEqual([run.calls, api.isLongAction(), api.canRunBuilderScript()], [0, true, false]);
+		run.pending(false);
+		assert.deepEqual([run.calls, api.isLongAction()], [1, false]);
+	});
+	QUnit.test("Without changes there is nothing to lock", function (assert) {
+		const run = runScript(openFilled(), nothing);
+		assert.deepEqual([run.asked, run.result, run.calls], [[], true, 1]);
+	});
+	QUnit.test("Every kind of change has its locks", function (assert) {
+		Object.keys(CASES).forEach(function (name) {
+			const editor = openFilled();
+			const run = runScript(editor, CASES[name]);
+			// Everybody has cell watches of their own
+			assert.ok(run.result && run.calls === 1 && ("cell watch" === name) !== !!run.asked.length, name + ": " + JSON.stringify(run.asked));
+		});
+	});
 });

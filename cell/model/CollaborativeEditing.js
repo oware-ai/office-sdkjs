@@ -171,6 +171,11 @@
 		};
 		CCollaborativeEditing.prototype.lock = function (arrLocks, callback) {
 			var type;
+			if (this.isScript) {
+				// The locks are taken when the script ends (ScriptLocks.js)
+				AscCommonExcel.applyFunction(callback, true);
+				return true;
+			}
 			callback = this._checkCollaborative(callback);
 
 			this.onStartCheckLock();
@@ -944,6 +949,10 @@
 					callback(false, true);
 				}
 				return false;
+			}
+			if (this.isScript) {
+				asc_applyFunction(callback, true, true);
+				return true;
 			}
 			if (oApi) {
 				oApi.incrementCounterLongAction();

@@ -239,6 +239,7 @@
 
 			LockedEditView: -950,
 			CannotUndoChangedByOthers: -951,
+			ScriptChangedLocked: -952,
 
 			Password : -1000,
 
@@ -440,6 +441,7 @@
 	prot['LargeRangeWarning']                = prot.LargeRangeWarning;
 	prot['LockedEditView']                   = prot.LockedEditView;
 	prot['CannotUndoChangedByOthers']        = prot.CannotUndoChangedByOthers;
+	prot['ScriptChangedLocked']              = prot.ScriptChangedLocked;
 	prot['Password']                         = prot.Password;
 	prot['ComplexFieldEmptyTOC']             = prot.ComplexFieldEmptyTOC;
 	prot['ComplexFieldNoTOC']                = prot.ComplexFieldNoTOC;

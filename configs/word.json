@@ -27,6 +27,7 @@
 			"word/apiDefines.js",
 			"common/collaborativeHistory.js",
 			"common/CollaborativeEditingBase.js",
+			"common/ScriptLocks.js",
 			"word/Editor/CollaborativeEditing.js",
 			"pdf/src/CollaborativeEditing.js",
 			"common/macros.js",

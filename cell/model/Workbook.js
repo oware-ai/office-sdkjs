@@ -8568,8 +8568,8 @@
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertRows("delCell", oActualRange, c_oAscDeleteOptions.DeleteRows);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
 		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
@@ -8672,8 +8672,8 @@
 		var redrawTablesArr = this.autoFilters.insertRows("insCell", oActualRange, c_oAscInsertOptions.InsertColumns);
 		this.autoFilters.moveCalculatedColumnsBase(index, index + count - 1, 0, gc_nMaxCol0, -count);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
 		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
@@ -8755,8 +8755,8 @@
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertColumn(oActualRange, nDif);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
 		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
@@ -8834,8 +8834,8 @@
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertColumn(oActualRange, count);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
 		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
@@ -10247,8 +10247,8 @@
 			AscCommon.History.LocalChange = false;
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this.getRange3(oBBox.r1, oBBox.c1, oBBox.r2, oBBox.c2)._foreachNoEmpty(function(cell){
@@ -10295,8 +10295,8 @@
 			AscCommon.History.LocalChange = false;
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this.getRange3(oBBox.r1, oBBox.c1, oBBox.r2, oBBox.c2)._foreachNoEmpty(function(cell){
@@ -10338,8 +10338,8 @@
 			AscCommon.History.LocalChange = false;
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this._updateFormulasParents(oActualRange.r1, oActualRange.c1, oActualRange.r2, oActualRange.c2, oBBox, offset, renameRes.shiftedShared);
@@ -10400,8 +10400,8 @@
 			this.autoFilters.moveCalculatedColumnsBase(nTop, nBottom, oBBox.c1, oBBox.c2, -dif);
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this._updateFormulasParents(oActualRange.r1, oActualRange.c1, oActualRange.r2, oActualRange.c2, oBBox, offset, renameRes.shiftedShared);
@@ -13620,7 +13620,7 @@
 
 	Worksheet.prototype.shiftDataValidation = function (bInsert, operType, updateRange, addToHistory) {
 		if (this.dataValidations) {
-			this.dataValidations.shift(this, bInsert, operType, updateRange, addToHistory);
+			AscCommon.History.addFollowing(this.dataValidations.shift.bind(this.dataValidations, this, bInsert, operType, updateRange, addToHistory));
 		}
 	};
 
@@ -27298,6 +27298,7 @@
 	window['AscCommonExcel'].Cell = Cell;
 	window['AscCommonExcel'].Range = Range;
 	window['AscCommonExcel'].DefName = DefName;
+	window['AscCommonExcel'].getDefNameId = getDefNameId;
 	window['AscCommonExcel'].DependencyGraph = DependencyGraph;
 	window['AscCommonExcel'].HiddenManager = HiddenManager;
 	window['AscCommonExcel'].CCellWithFormula = CCellWithFormula;

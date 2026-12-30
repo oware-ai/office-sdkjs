@@ -831,11 +831,11 @@
 					{
 						var methodCallback = window.Asc.plugin.onCallCommandCallback;
 						window.Asc.plugin.onCallCommandCallback = null;
-						methodCallback(pluginData.commandReturnData);
+						methodCallback(pluginData.commandReturnData, pluginData.commandError);
 						methodCallback = null;
 					}
 					else if (window.Asc.plugin.onCommandCallback)
-						window.Asc.plugin.onCommandCallback(pluginData.commandReturnData);
+						window.Asc.plugin.onCommandCallback(pluginData.commandReturnData, pluginData.commandError);
 					break;
 				}
 				case "onExternalPluginMessage":

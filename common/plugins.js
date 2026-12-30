@@ -1467,7 +1467,8 @@
 		},
 
 		// commands
-		shiftCommand : function(returnValue)
+		// error tells the plugin why its command changed nothing
+		shiftCommand : function(returnValue, error)
 		{
 			if (0 === this.queueCommands.length)
 			{
@@ -1481,7 +1482,7 @@
 			{
 				let handler = this.internalCallbacks.shift();
 				if (handler)
-					handler(returnValue);
+					handler(returnValue, error);
 				this.internalCommandAsync = false;
 			}
 			else
@@ -1498,6 +1499,8 @@
 					{
 						pluginDataTmp.setAttribute("type", "onCommandCallback");
 						pluginDataTmp.setAttribute("commandReturnData", returnValue);
+						if (error)
+							pluginDataTmp.setAttribute("commandError", error);
 					}
 					else
 					{
@@ -1594,12 +1597,12 @@
 					function onEndScript()
 					{
 						_t.api.evalCommand = false;
-						_t.api.onEndBuilderScript(function(result)
+						_t.api.onEndBuilderScript(function(result, error)
 						{
 							if (!result)
 								commandReturnValue = undefined;
 							
-							_t.shiftCommand(commandReturnValue);
+							_t.shiftCommand(commandReturnValue, error);
 						});
 					}
 					

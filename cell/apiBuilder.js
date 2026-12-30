@@ -15002,12 +15002,18 @@
 	 * @see office-js-api/Examples/{Editor}/ApiComment/Methods/Delete.js
 	 */
 	ApiComment.prototype.Delete = function () {
-		this.WB.Api.asc_removeComment(this.Comment.asc_getId());
+		this.private_GetCommentator().removeComment(this.Comment.asc_getId());
 		return true;
 	};
 
 	ApiComment.prototype.private_OnChange = function () {
-		this.WB.Api.asc_changeComment(this.Comment.asc_getId(), this.Comment);
+		this.private_GetCommentator().changeComment(this.Comment.asc_getId(), this.Comment);
+	};
+	/** The comments of the sheet that this one is on, which does not have to be the active sheet */
+	ApiComment.prototype.private_GetCommentator = function () {
+		if (this.Comment.bDocument)
+			return this.WB.cellCommentator;
+		return (this.WB.getWorksheetById(this.Comment.wsId) || this.WB.getWorksheet()).cellCommentator;
 	};
 
 
@@ -16546,7 +16552,9 @@
 			let bbox = tempRange.range.bbox;
 			let r = bbox.r2 < AscCommon.gc_nMaxRow0 ? bbox.r2 + 1 : bbox.r2;
 			let c = bbox.c2 < AscCommon.gc_nMaxCol0 ? bbox.c2 + 1 : bbox.c2;
-			api.asc_freezePane(null, c, r);
+			let wsView = api.wb.getWorksheetById(this.ws.getId());
+			if (api.canEdit() && wsView)
+				wsView.freezePane(null, c, r);
 		} else {
 			throwException(new Error('Invalid parametr "frozenRange".'));
 		}
@@ -16644,8 +16652,10 @@
 	 * @see office-js-api/Examples/{Editor}/ApiFreezePanes/Methods/Unfreeze.js
 	 */
 	ApiFreezePanes.prototype.Unfreeze = function () {
-		if (!!this.ws.workbook.oApi.wb.getWorksheet().topLeftFrozenCell)
-			this.ws.workbook.oApi.asc_freezePane(undefined);
+		let api = this.ws.workbook.oApi;
+		let wsView = api.wb.getWorksheetById(this.ws.getId());
+		if (wsView && wsView.topLeftFrozenCell && api.canEdit())
+			wsView.freezePane(undefined);
 	};
 
 	/**

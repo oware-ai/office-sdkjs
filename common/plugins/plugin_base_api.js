@@ -524,6 +524,8 @@ window.startPluginApi = function() {
 	 * The *true* value is used to recalculate the document after executing the function in the *func* parameter.
 	 * The *false* value will not recalculate the document (use it only when your edits surely will not require document recalculation).
 	 * @param {Function} callback - The result that the method returns. Only the js standart types are available (any objects will be replaced with *undefined*).
+	 * If the command changed something that another person is editing, everything it did is undone and the callback gets a second parameter:
+	 * *{"error": "locked", "locked": [{"type", "sheet", "range", "id", "user"}]}*, with what was locked and by whom, as far as known.
 	 * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Methods/callCommand.js
 	 */
 	Plugin.callCommand = function(func, isClose, isCalc, callback)

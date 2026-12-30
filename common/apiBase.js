@@ -3827,15 +3827,19 @@
 		{
 			_t._executeBuilderEndActions();
 			
-			let result = _t._onEndBuilderScript(callback);
-
-			if (_t.SaveAfterMacros)
+			return _t._onEndBuilderScript(function(result, refusal)
 			{
-				_t.asc_Save();
-				_t.SaveAfterMacros = false;
-			}
+				if (callback)
+					callback(result, refusal);
+				else if (refusal)
+					_t.sendEvent("asc_onError", Asc.c_oAscError.ID.ScriptChangedLocked, Asc.c_oAscError.Level.NoCritical);
 
-			return result;
+				if (_t.SaveAfterMacros)
+				{
+					_t.SaveAfterMacros = false;
+					_t.asc_Save();
+				}
+			});
 		});
 		
 		return true;

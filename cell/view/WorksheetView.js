@@ -17872,6 +17872,10 @@ function isAllowPasteLink(pastedWb) {
         var newCallback = callback;
         var t = this;
 
+        // The rows and columns that a script adds or deletes are counted when it ends
+        if (this.collaborativeEditing.isScript)
+            return this.collaborativeEditing.lock([], callback);
+
         this.collaborativeEditing.onStartCheckLock();
         var isArrayRange = Array.isArray(range);
         var nLength = isArrayRange ? range.length : 1;

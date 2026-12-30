@@ -27,6 +27,7 @@
 			"slide/apiDefines.js",
 			"common/collaborativeHistory.js",
 			"common/CollaborativeEditingBase.js",
+			"common/ScriptLocks.js",
 			"slide/Editor/CollaborativeEditing.js",
 			"common/macros.js",
 			"common/macro-recorder.js",

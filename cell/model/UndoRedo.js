@@ -6353,12 +6353,13 @@ function (window, undefined) {
 				case AscCH.historyitem_Protected_SetSqref: {
 					var toAscRanges = function (_ranges) {
 						var ascRanges = [];
+						var isTheirs = oModel.workbook.bCollaborativeChanges;
 
 						for (var i = 0; i < _ranges.length; i++) {
-							var r1 = collaborativeEditing.getLockOtherRow2(nSheetId, _ranges[i].r1);
-							var c1 = collaborativeEditing.getLockOtherColumn2(nSheetId, _ranges[i].c1);
-							var r2 = collaborativeEditing.getLockOtherRow2(nSheetId, _ranges[i].r2);
-							var c2 = collaborativeEditing.getLockOtherColumn2(nSheetId, _ranges[i].c2);
+							var r1 = isTheirs ? collaborativeEditing.getLockOtherRow2(nSheetId, _ranges[i].r1) : _ranges[i].r1;
+							var c1 = isTheirs ? collaborativeEditing.getLockOtherColumn2(nSheetId, _ranges[i].c1) : _ranges[i].c1;
+							var r2 = isTheirs ? collaborativeEditing.getLockOtherRow2(nSheetId, _ranges[i].r2) : _ranges[i].r2;
+							var c2 = isTheirs ? collaborativeEditing.getLockOtherColumn2(nSheetId, _ranges[i].c2) : _ranges[i].c2;
 
 							ascRanges.push(new Asc.Range(c1, r1, c2, r2));
 						}
