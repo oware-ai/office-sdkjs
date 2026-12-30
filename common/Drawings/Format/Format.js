@@ -14854,8 +14854,9 @@
 			// just in case
 			// s._WriteString2(4, this.AppVersion);
 
+			s._WriteInt2(5, this.TotalTime); // the time spent on the document before it was opened here
+
 			//we don't count these stats
-			// s._WriteInt2(5, this.TotalTime);
 			// s._WriteInt2(6, this.Words);
 			// s._WriteInt2(7, this.Paragraphs);
 			// s._WriteInt2(8, this.Slides);
