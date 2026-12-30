@@ -1718,6 +1718,60 @@ $(function ()
 		assert.strictEqual(kept.TableCellPr.TableCellBorders.Left, undefined, "A border that the file doesn't mention");
 	});
 
+	QUnit.test("Columns of a table with merged cells", function (assert)
+	{
+		// Rows 1 and 2: the columns 1 and 2 are one cell
+		function MergedTable()
+		{
+			const slide = AddSlide();
+			logicDocument.Add_FlowTable(3, 4);
+			const frame = slide.cSld.spTree.find(function (drawing) {return drawing.isTable && drawing.isTable();});
+			const table = frame.graphicObject;
+			Recalculate(frame);
+			table.SelectRange(1, 1, 2, 2);
+			table.MergeTableCells();
+			Recalculate(frame);
+			table.RemoveSelection();
+			return {frame : frame, table : table};
+		}
+		function Recalculate(frame)
+		{
+			frame.recalcInfo.recalculateTable = true;
+			frame.recalculate();
+		}
+		function Spans(table)
+		{
+			return table.Content.map(function (row) {return row.Content.map(function (cell) {return cell.GetGridSpan();});});
+		}
+		function Grid(table)
+		{
+			return table.TableGridCalc.map(function (width) {return Math.round(width);});
+		}
+		const merged = [[1, 1, 1], [1, 2], [1, 2], [1, 1, 1]];
+
+		let {frame, table} = MergedTable();
+		assert.deepEqual(Spans(table), merged, "The cells are merged");
+		table.CurCell = table.GetRow(0).GetCell(0);
+		table.SetColumnWidth(30);
+		Recalculate(frame);
+		table.CurCell = table.GetRow(1).GetCell(1);
+		table.SetColumnWidth(90);
+		Recalculate(frame);
+		assert.deepEqual(Spans(table), merged, "They stay merged with new widths");
+		assert.deepEqual(Grid(table), [30, 45, 45], "The merged cell shares its width among its columns");
+
+		table.DistributeTableCells(true);
+		Recalculate(frame);
+		assert.deepEqual(Spans(table), merged, "They stay merged when the columns are distributed");
+		assert.deepEqual(Grid(table), [40, 40, 40], "All columns have the same width");
+
+		table.CurCell = table.GetRow(0).GetCell(1);
+		table.RemoveTableColumn();
+		Recalculate(frame);
+		assert.deepEqual(Spans(table), [[1, 1], [1, 1], [1, 1], [1, 1]], "The merged cell gets narrower when one of its columns is deleted");
+		assert.deepEqual(Grid(table), [40, 40]);
+	});
+
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
 		const master = logicDocument.slideMasters[0];

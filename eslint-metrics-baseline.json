@@ -1761,7 +1761,7 @@
 		"word/Editor/Table.js | CTable.prototype.Refresh_RecalcData = function(Data)": 29,
 		"word/Editor/Table.js | CTable.prototype.RejectRevisionChanges = function(nType, bAll)": 47,
 		"word/Editor/Table.js | CTable.prototype.RemoveTableCells = function()": 26,
-		"word/Editor/Table.js | CTable.prototype.RemoveTableColumn = function()": 33,
+		"word/Editor/Table.js | CTable.prototype.RemoveTableColumn = function()": 32,
 		"word/Editor/Table.js | CTable.prototype.RemoveTableRow = function(Ind)": 26,
 		"word/Editor/Table.js | CTable.prototype.Resize = function(nWidth, nHeight)": 79,
 		"word/Editor/Table.js | CTable.prototype.SelectTable = function(Type)": 23,

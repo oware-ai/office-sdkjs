@@ -202,6 +202,39 @@ $(function ()
 		}
 	});
 
+	QUnit.module("Width of a column with merged cells");
+
+	function spans(table)
+	{
+		return table.Content.map(row => row.Content.map(cell => cell.GetGridSpan()));
+	}
+	// Merges the cells and puts the cursor into another one
+	function merge(table, c0, c1, r0, r1, row, cell)
+	{
+		table.SelectRange(c0, r0, c1, r1);
+		table.Document_SetThisElementCurrent(false);
+		table.SelectRange(c0, r0, c1, r1);
+		logicDocument.MergeTableCells();
+		AscTest.Recalculate();
+		table.RemoveSelection();
+		table.CurCell = table.GetRow(row).GetCell(cell);
+	}
+
+	QUnit.test("The cells that are merged stay merged", function (assert)
+	{
+		let table = setup(false);
+		merge(table, 0, 1, 1, 2, 0, 0);
+		assert.deepEqual(spans(table), [[1, 1, 1], [2, 1], [2, 1], [1, 1, 1]], "the cells are merged");
+		table.SetColumnWidth(30);
+		AscTest.Recalculate();
+		assert.deepEqual(spans(table), [[1, 1, 1], [2, 1], [2, 1], [1, 1, 1]], "and stay merged");
+		assert.deepEqual(tableState(table).grid, [30, 40, 40], "only the column gets the width");
+		table.CurCell = table.GetRow(1).GetCell(0);
+		table.SetColumnWidth(140);
+		AscTest.Recalculate();
+		assert.deepEqual(tableState(table).grid, [60, 80, 40], "a merged cell shares its width among its columns");
+	});
+
 	QUnit.test("Table without parent can't become the current element", function (assert)
 	{
 		let table = AscTest.CreateTable(2, 2);

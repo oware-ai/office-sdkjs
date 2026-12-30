@@ -10402,6 +10402,26 @@ CTable.prototype.Row_Remove2 = function()
 	return true;
 };
 /**
+ * The width that a cell has after the columns are deleted
+ * @param cellStart {number}
+ * @param cellEnd {number} the last grid column of the cell
+ * @param start {number}
+ * @param end {number} the last grid column to delete
+ * @returns {number} -1 if the cell is deleted
+ */
+CTable.prototype.private_GetWidthWithoutColumns = function(cellStart, cellEnd, start, end)
+{
+	let width = this.TableSumGrid[cellEnd] - this.TableSumGrid[cellStart - 1];
+	if (cellStart > end || cellEnd < start)
+		return width;
+
+	// On a slide a merged cell that reaches outside of the columns only gets narrower
+	if (!this.bPresentation || (cellStart >= start && cellEnd <= end))
+		return -1;
+
+	return width - (this.TableSumGrid[Math.min(cellEnd, end)] - this.TableSumGrid[Math.max(cellStart, start) - 1]);
+};
+/**
  * Deleting a column either by the Selection, or by the current cell
  *
  * IMPORTANT:
@@ -10472,15 +10492,11 @@ CTable.prototype.RemoveTableColumn = function()
 			var Cur_Grid_start = Row.Get_CellInfo(CurCell).StartGridCol;
 			var Cur_Grid_end   = Cur_Grid_start + Cell.Get_GridSpan() - 1;
 
-			if (Cur_Grid_start <= Grid_end && Cur_Grid_end >= Grid_start)
-			{
+			var W = this.private_GetWidthWithoutColumns(Cur_Grid_start, Cur_Grid_end, Grid_start, Grid_end);
+			if (W < 0)
 				Delete_info[CurRow].push(CurCell);
-			}
 			else
-			{
-				var W = this.TableSumGrid[Cur_Grid_end] - this.TableSumGrid[Cur_Grid_start - 1];
 				Rows_info[CurRow].push({W : W, Type : 0, GridSpan : 1});
-			}
 		}
 	}
 
@@ -14399,7 +14415,7 @@ CTable.prototype.Update_TableMarkupFromRuler = function(NewMarkup, bCol, Index)
 CTable.prototype.DistributeTableCells = function(isHorizontally)
 {
 	if (isHorizontally)
-		return this.DistributeColumns();
+		return this.bPresentation ? this.private_DistributeGridColumns() : this.DistributeColumns();
 	else
 		return this.DistributeRows();
 };
@@ -19189,30 +19205,102 @@ CTable.prototype.SetColumnWidth = function(nWidth)
 	if (nWidth > 558.8)
 		nWidth = 558.8;
 
-	var arrSelectedCells = this.GetSelectionArray();
+	this.private_SetGridColumnsWidth(this.GetSelectionArray(), nWidth);
+};
+/**
+ * @param cell {{Row : number, Cell : number}}
+ * @returns {{start : number, end : number}} the grid columns of the cell, without the end
+ */
+CTable.prototype.private_GetGridRange = function(cell)
+{
+	let row   = this.GetRow(cell.Row);
+	let start = row.GetBefore().Grid;
+	for (let curCell = 0; curCell < cell.Cell; ++curCell)
+		start += row.GetCell(curCell).GetGridSpan();
+	return {start : start, end : start + row.GetCell(cell.Cell).GetGridSpan()};
+};
+CTable.prototype.private_GetGridCopy = function()
+{
+	return (this.TableGridCalc.length ? this.TableGridCalc : this.TableGrid).slice();
+};
+/**
+ * Set the width of the grid columns of the cells. A cell that covers more columns gets the sum of their widths
+ * @param cells {{Row : number, Cell : number}[]}
+ * @param width {number}
+ */
+CTable.prototype.private_SetGridColumnsWidth = function(cells, width)
+{
+	let grid    = this.private_GetGridCopy();
+	let changed = {};
+	let ranges  = cells.map(cell => this.private_GetGridRange(cell));
 
-	var oCells = {};
-	for (var nIndex = 0, nCount = arrSelectedCells.length; nIndex < nCount; ++nIndex)
-	{
-		var nCurCell = arrSelectedCells[nIndex].Cell;
-		if (!oCells[nCurCell])
-			oCells[nCurCell] = 1;
-	}
+	ranges.filter(range => range.end - range.start === 1).forEach(range => {
+		grid[range.start]    = width;
+		changed[range.start] = true;
+	});
 
-	var arrRowsInfo = this.private_GetRowsInfo();
-	for (var nCurRow = 0, nCount = arrRowsInfo.length; nCurRow < nCount; ++nCurRow)
-	{
-		var nAdd = -1 === arrRowsInfo[nCurRow][0].Type ? 1 : 0;
-
-		for (var nCurCell in oCells)
+	// A merged cell shares its new width among its columns, unless some of them got their own
+	ranges.filter(range => range.end - range.start > 1).forEach(({start, end}) => {
+		let sum = 0, own = false;
+		for (let col = start; col < end; ++col)
 		{
-			var _nCurCell = nCurCell | 0;
-			if (arrRowsInfo[nCurRow][_nCurCell + nAdd])
-				arrRowsInfo[nCurRow][_nCurCell + nAdd].W = nWidth;
+			sum += grid[col];
+			own = own || changed[col];
+		}
+		for (let col = start; col < end && !own && sum > 0; ++col)
+		{
+			grid[col] *= width / sum;
+			changed[col] = true;
+		}
+	});
+
+	this.private_ApplyGridWidths(grid);
+};
+/**
+ * Give all the grid columns of the selected cells the same width, or all columns if no cells are selected
+ * @returns {boolean}
+ */
+CTable.prototype.private_DistributeGridColumns = function()
+{
+	let isApplyToAll = this.ApplyToAll;
+	if (!this.Selection.Use || table_Selection_Text === this.Selection.Type)
+		this.ApplyToAll = true;
+	let cells = this.GetSelectionArray();
+	this.ApplyToAll = isApplyToAll;
+
+	let grid   = this.private_GetGridCopy();
+	let ranges = cells.map(cell => this.private_GetGridRange(cell));
+	let start  = Math.min(...ranges.map(range => range.start));
+	let end    = Math.max(...ranges.map(range => range.end));
+	if (end - start <= 1)
+		return false;
+
+	let width = grid.slice(start, end).reduce((sum, value) => sum + value, 0) / (end - start);
+	this.private_ApplyGridWidths(grid.fill(width, start, end));
+	return true;
+};
+/**
+ * Give every cell the width of the grid columns that it covers
+ * @param grid {number[]}
+ */
+CTable.prototype.private_ApplyGridWidths = function(grid)
+{
+	let width    = (start, end) => grid.slice(start, end).reduce((sum, value) => sum + value, 0);
+	let rowsInfo = this.private_GetRowsInfo();
+	for (let curRow = 0; curRow < rowsInfo.length; ++curRow)
+	{
+		let row = this.GetRow(curRow);
+		let add = -1 === rowsInfo[curRow][0].Type ? 1 : 0;
+		if (add)
+			rowsInfo[curRow][0].W = width(0, row.GetBefore().Grid);
+
+		for (let curCell = 0; curCell < row.GetCellsCount(); ++curCell)
+		{
+			let range = this.private_GetGridRange({Row : curRow, Cell : curCell});
+			rowsInfo[curRow][curCell + add].W = width(range.start, range.end);
 		}
 	}
-
-	this.private_CreateNewGrid(arrRowsInfo);
+	this.private_CreateNewGrid(rowsInfo);
 };
 /**
  * Set the height of the current row
