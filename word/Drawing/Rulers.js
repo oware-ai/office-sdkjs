@@ -52,6 +52,11 @@ function CTab(pos, type, leader)
 	this.type   = type;
 	this.leader = leader;
 }
+// The ruler applies all its tabs when one of them is moved, so it has to know every kind that text can have
+function getRulerTabType(type)
+{
+	return -1 !== [tab_Center, tab_Right, tab_Decimal, tab_Bar].indexOf(type) ? type : tab_Left;
+}
 
 var g_array_objects_length = 1;
 
@@ -2310,8 +2315,7 @@ function CHorRuler()
 		var _c   = _src.length;
 		for (var i = 0; i < _c; i++)
 		{
-			if (_src[i].type == tab_Left || _src[i].type == tab_Right || _src[i].type == tab_Center)
-				_arr.Add(new CParaTab(_src[i].type, _src[i].pos, _src[i].leader));
+			_arr.Add(new CParaTab(_src[i].type, _src[i].pos, _src[i].leader));
 		}
 
 		if (isTemporary)
@@ -2640,9 +2644,24 @@ function CHorRuler()
 					else
 						blitRightTab(x, y);
 				}
-				else if (tab_Center === tab_Center)
+				else if (tab_Bar === tabType)
+				{
+					context.beginPath();
+					context.moveTo(x, y);
+					context.lineTo(x, y + Math.round(5 * dPR));
+					context.stroke();
+				}
+				else
 				{
 					blitCenterTab(x, y);
+					if (tab_Decimal === tabType)
+					{
+						// a point next to the line
+						context.beginPath();
+						context.moveTo(x + Math.round(2 * dPR), y + Math.round(2 * dPR));
+						context.lineTo(x + Math.round(4 * dPR), y + Math.round(2 * dPR));
+						context.stroke();
+					}
 				}
 				
 				context.lineWidth = lineW;

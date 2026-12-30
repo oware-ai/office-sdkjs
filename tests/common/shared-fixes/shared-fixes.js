@@ -338,4 +338,55 @@ $(function ()
 		assert.strictEqual(Asc.getLanguageName(result.Lang.Val), "en-DK");
 		assert.strictEqual(Asc.getLanguageName(result.Lang.EastAsia), "x-none");
 	});
+
+	function CreateTabs()
+	{
+		const tabs = new CParaTabs();
+		[tab_Left, tab_Center, tab_Decimal, tab_Right].forEach(function (type, index)
+		{
+			tabs.Add(new CParaTab(type, 10 * (index + 1)));
+		});
+		return tabs;
+	}
+	function GetTabTypes(tabs)
+	{
+		return tabs.Tabs.map(function (tab) { return tab.Value; });
+	}
+
+	QUnit.test("Every kind of tab in the text of a shape is saved", function (assert)
+	{
+		const paraPr = new AscWord.CParaPr();
+		paraPr.Tabs = CreateTabs();
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.WriteRecord1(0, {pPr : paraPr}, writer.WriteTextParagraphPr);
+
+		const loader = new AscCommon.BinaryPPTYLoader();
+		loader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+		loader.stream.GetUChar();
+		const result = loader.ReadTextParagraphPr();
+		assert.deepEqual(GetTabTypes(result.Tabs), [tab_Left, tab_Center, tab_Decimal, tab_Right]);
+	});
+
+	QUnit.test("Moving a tab on the ruler leaves the others as they are", function (assert)
+	{
+		const types = [];
+		const ruler = new CHorRuler();
+		ruler.m_oWordControl = {
+			m_oLogicDocument : {
+				Document_Is_SelectionLocked : function () { return false; },
+				StartAction                 : function () {},
+				FinalizeAction              : function () {},
+				UpdateSelection             : function () {},
+				UpdateInterface             : function () {},
+				UpdateRulers                : function () {},
+				SetParagraphTabs            : function (tabs) { types.push(GetTabTypes(tabs)); }
+			}
+		};
+		const tabs = CreateTabs();
+		tabs.Add(new CParaTab(tab_Bar, 50));
+		ruler.m_arrTabs = tabs.Tabs.map(function (tab) { return new CTab(tab.Pos, getRulerTabType(tab.Value)); });
+		ruler.SetTabsProperties();
+		assert.deepEqual(types, [[tab_Left, tab_Center, tab_Decimal, tab_Right, tab_Bar]]);
+		assert.strictEqual(getRulerTabType(tab_Num), tab_Left);
+	});
 });

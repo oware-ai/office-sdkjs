@@ -2454,13 +2454,7 @@ function CDrawingDocument()
 
 		for (var i = 0; i < _len; i++)
 		{
-			if (__tabs[i].Value == tab_Left || __tabs[i].Value == tab_Center || __tabs[i].Value == tab_Right)
-				_ar[i] = new CTab(__tabs[i].Pos, __tabs[i].Value);
-			else
-			{
-				// this should not happen. But it comes in
-				_ar[i] = new CTab(__tabs[i].Pos, tab_Left);
-			}
+			_ar[i] = new CTab(__tabs[i].Pos, getRulerTabType(__tabs[i].Value));
 		}
 
 		hor_ruler.CorrectTabs();

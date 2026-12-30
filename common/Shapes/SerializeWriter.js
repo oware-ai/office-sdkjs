@@ -2652,6 +2652,8 @@ function CBinaryFileWriter()
         var _algn = 2;
         if (tab.Value == tab_Center)
             _algn = 0;
+        else if (tab.Value == tab_Decimal)
+            _algn = 1;
         else if (tab.Value == tab_Right)
             _algn = 3;
 

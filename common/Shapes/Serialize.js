@@ -10330,15 +10330,7 @@ function BinaryPPTYLoader()
                                 {
                                     case 0:
                                     {
-                                        _value = s.GetUChar();
-
-                                        if (_value == 0)
-                                            _value = tab_Center;
-                                        else if (_value == 3)
-                                            _value = tab_Right;
-                                        else
-                                            _value = tab_Left;
-
+                                        _value = [tab_Center, tab_Decimal, tab_Left, tab_Right][s.GetUChar()] || tab_Left;
                                         break;
                                     }
                                     case 1:
