@@ -13,7 +13,7 @@
 		"cell/api.js | this.CoAuthoringApi.onLocksAcquired = function(e) {": 24,
 		"cell/api.js | wsParts.forEach(function (wbSheetXml) {": 24,
 		"cell/apiBuilder.js | ApiFont.prototype.GetUnderline = function () {": 21,
-		"cell/apiBuilder.js | ApiFormatConditions.prototype.Add = function(Type, Operator, Formula1, Formula2) {": 71,
+		"cell/apiBuilder.js | ApiFormatConditions.prototype.Add = function(Type, Operator, Formula1, Formula2) {": 67,
 		"cell/apiBuilder.js | ApiPivotDataField.prototype.SetFunction = function (func) {": 23,
 		"cell/apiBuilder.js | ApiPivotField.prototype.SetSubtotals = function (subtotals) {": 27,
 		"cell/apiBuilder.js | ApiRange.prototype.GetAddress = function (RowAbs, ColAbs, RefStyle, External, RelativeTo) {": 40,

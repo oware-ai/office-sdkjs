@@ -48,6 +48,15 @@
 			return new AscCommonExcel.cString(value + '');
 		}
 	}
+	function setRuleValue(valueObject, value) {
+		AscCommonExcel.executeWithScriptValues(function () {
+			valueObject.asc_setVal(value);
+		});
+	}
+	/** The formula of a rule as text, with the sign in front when it is a formula */
+	function getRuleFormula(formula) {
+		return formula instanceof ApiRange ? "=" + formula.GetAddress(true, true) : formula.toString();
+	}
 	function setScriptValue(range, value, arrayRef) {
 		AscCommonExcel.executeWithScriptValues(function () {
 			range.setValue(value.toString(), null, null, arrayRef);
@@ -20842,8 +20851,11 @@
             const formulaText = getFormulaString(formula);
             if (formulaText !== null) {
                 // check for validation if validation provided else simply pass
-                const res = t.range && t.range.range && t.range.range.worksheet && t.range.range.worksheet.workbook && t.range.range.worksheet.workbook.oApi && t.range.range.worksheet.workbook.oApi.asc_checkDataRange ?
-                    t.range.range.worksheet.workbook.oApi.asc_checkDataRange(Asc.c_oAscSelectionDialogType.DataValidation, formulaText, true, undefined, internalType) : Asc.c_oAscError.ID.No;
+                const model = t.range && t.range.range && t.range.range.worksheet;
+                const api = model && model.workbook && model.workbook.oApi;
+                const res = api && api.asc_checkDataRange ? AscCommonExcel.executeWithScriptValues(function () {
+                    return api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.DataValidation, formulaText, true, undefined, internalType);
+                }) : Asc.c_oAscError.ID.No;
                 if (res !== Asc.c_oAscError.ID.No) {
                     throwException(new Error('Provide correct formula!'));
                     return null;
@@ -20888,7 +20900,9 @@
 			worksheet.dataValidations = new window['AscCommonExcel'].CDataValidations();
 		}
 
-        dataValidation.correctFromInterface(worksheet);
+		AscCommonExcel.executeWithScriptValues(function () {
+			dataValidation.correctFromInterface(worksheet);
+		});
 		dataValidation._init(worksheet);
 
 		worksheet.dataValidations.add(worksheet, dataValidation, true);
@@ -21253,7 +21267,9 @@
 		let worksheet = this.range && this.range.range && this.range.range.worksheet;
 		if (formula1 && worksheet) {
 			formula1 = formula1.clone(true);
-			formula1.correctToInterface(worksheet, validation);
+			AscCommonExcel.executeWithScriptValues(function () {
+				formula1.correctToInterface(worksheet, validation);
+			});
 		}
 		return formula1 ? formula1.asc_getValue() : "";
 	};
@@ -21274,7 +21290,9 @@
 		let worksheet = this.range && this.range.range && this.range.range.worksheet;
 		if (formula2 && worksheet) {
 			formula2 = formula2.clone(true);
-			formula2.correctToInterface(worksheet, validation);
+			AscCommonExcel.executeWithScriptValues(function () {
+				formula2.correctToInterface(worksheet, validation);
+			});
 		}
 		return formula2 ? formula2.asc_getValue() : "";
 	};
@@ -21786,7 +21804,7 @@
 		switch (internalType) {
 			case Asc.ECfType.containsText:
 				if (Formula1 !== undefined) {
-					let formula1String = (Formula1 instanceof ApiRange) ? Formula1.GetAddress() : Formula1.toString();
+					let formula1String = getRuleFormula(Formula1);
 					props.asc_setContainsText(formula1String);
 				}
 				let newType, newOperator;
@@ -21811,19 +21829,19 @@
 
 			case Asc.ECfType.cellIs:
 				if (Formula1 !== undefined) {
-					let formula1String = (Formula1 instanceof ApiRange) ? Formula1.GetAddress() : Formula1.toString();
-					props.asc_setValue1(formula1String);
+					let formula1String = getRuleFormula(Formula1);
+					AscCommonExcel.executeWithScriptValues(function () { props.asc_setValue1(formula1String); });
 				}
 				if (Formula2 !== undefined && (props.operator === AscCommonExcel.ECfOperator.Operator_between || props.operator === AscCommonExcel.ECfOperator.Operator_notBetween)) {
-					let formula2String = (Formula2 instanceof ApiRange) ? Formula2.GetAddress() : Formula2.toString();
-					props.asc_setValue2(formula2String);
+					let formula2String = getRuleFormula(Formula2);
+					AscCommonExcel.executeWithScriptValues(function () { props.asc_setValue2(formula2String); });
 				}
 				break;
 
 			case Asc.ECfType.expression:
 				if (Formula1 !== undefined) {
-					let formula1String = (Formula1 instanceof ApiRange) ? Formula1.GetAddress() : Formula1.toString();
-					props.asc_setValue1(formula1String);
+					let formula1String = getRuleFormula(Formula1);
+					AscCommonExcel.executeWithScriptValues(function () { props.asc_setValue1(formula1String); });
 				}
 				break;
 
@@ -21922,7 +21940,7 @@
 				for (let i = 0; i < iconCount - 1; i++) {
 					let value = new window['AscCommonExcel'].CConditionalFormatValueObject();
 					value.asc_setType(AscCommonExcel.ECfvoType.Percent);
-					value.asc_setVal(i === 0 ? "33" : "67");
+					setRuleValue(value, i === 0 ? "33" : "67");
 					value.asc_setGte(true);
 					values.push(value);
 				}
@@ -22569,7 +22587,7 @@
 		});
 		rule.priority = maxPriority + 1;
 		for (let i = 0; i < arr.length; i++) {
-			worksheet.setCFRule(arr[i]);
+			worksheet.setCFRule(arr[i], true);
 		}
 	};
 
@@ -22642,6 +22660,7 @@
 			return null;
 		}
 
+		const worksheet = this.range && this.range.range && this.range.range.worksheet;
 		let newRule = this.rule.clone();
 		if (Type !== undefined) {
 			let internalType = FromXlFormatConditionTypeTo(Type);
@@ -22664,7 +22683,14 @@
 
 			if (typeof formula === "string") {
 				let formulaCF = new window['AscCommonExcel'].CFormulaCF();
-				formulaCF.Text = formula;
+				if (formula[0] === "=") {
+					formulaCF.Text = formula.slice(1);
+					AscCommonExcel.executeWithScriptValues(function () {
+						formulaCF.recalcFormula(worksheet);
+					});
+				} else {
+					formulaCF.Text = AscCommonExcel.getFileNumber(formula);
+				}
 				return formulaCF;
 			} else if (typeof formula === "number") {
 				let formulaCF = new window['AscCommonExcel'].CFormulaCF();
@@ -22704,8 +22730,7 @@
 			}
 		}
 
-		let worksheet = this.range && this.range.range && this.range.range.worksheet;
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 
 		return this;
 	};
@@ -22741,7 +22766,7 @@
 		}
 
 		newRule.ranges = ranges;
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 
 		this.range = Range;
 	};
@@ -22777,11 +22802,11 @@
 				let oldOtherRule = rule;
 				let newOtherRule = rule.clone();
 				newOtherRule.priority = rule.priority + 1;
-				worksheet.changeCFRule(oldOtherRule, newOtherRule, true);
+				worksheet.changeCFRule(oldOtherRule, newOtherRule, true, true);
 			}
 		});
 
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 	};
 
 	/**
@@ -22823,11 +22848,11 @@
 				let oldOtherRule = rule;
 				let newOtherRule = rule.clone();
 				newOtherRule.priority = rule.priority - 1;
-				worksheet.changeCFRule(oldOtherRule, newOtherRule, true);
+				worksheet.changeCFRule(oldOtherRule, newOtherRule, true, true);
 			}
 		});*/
 
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 	};
 
 	/**
@@ -23358,7 +23383,7 @@
 				break;
 		}
 
-		worksheet.changeCFRule(oldRule, newRule, true);
+		worksheet.changeCFRule(oldRule, newRule, true, true);
 	};
 
 	Object.defineProperty(ApiFormatCondition.prototype, "ScopeType", {
@@ -23697,7 +23722,7 @@
 		}
 		callback(newRule);
 
-		worksheet.changeCFRule(oldRule, newRule, true);
+		worksheet.changeCFRule(oldRule, newRule, true, true);
 		//this.rule = newRule;
 		return true;
 	};
@@ -24626,10 +24651,10 @@
 			let t = this;
 			this.parent.private_changeStyle(function (newRule) {
 				let index = t.GetIndex();
-				newRule.aRuleElements[0].aCFVOs[index].asc_setVal(value);
+				setRuleValue(newRule.aRuleElements[0].aCFVOs[index], value);
 				newRule.aRuleElements[0].aCFVOs[index].formula = null;
 				newRule.aRuleElements[0].aCFVOs[index].formulaParent = null;
-				t.cfvo.asc_setVal(value);
+				setRuleValue(t.cfvo, value);
 			}, true);
 		}
 	};
@@ -25236,7 +25261,7 @@
 		this.private_changeStyle(function(newRule) {
 			if (newRule.aRuleElements && newRule.aRuleElements[0] &&
 				newRule.aRuleElements[0].aCFVOs && newRule.aRuleElements[0].aCFVOs[0]) {
-				newRule.aRuleElements[0].aCFVOs[0].asc_setVal(value);
+				setRuleValue(newRule.aRuleElements[0].aCFVOs[0], value);
 			}
 		}, true);
 	};
@@ -25324,7 +25349,7 @@
 		this.private_changeStyle(function(newRule) {
 			if (newRule.aRuleElements && newRule.aRuleElements[0] &&
 				newRule.aRuleElements[0].aCFVOs && newRule.aRuleElements[0].aCFVOs[1]) {
-				newRule.aRuleElements[0].aCFVOs[1].asc_setVal(value);
+				setRuleValue(newRule.aRuleElements[0].aCFVOs[1], value);
 			}
 		}, true);
 	};
@@ -26129,7 +26154,7 @@
 					if (hasCustomValues && i < currentCFVOs.length && currentCFVOs[i]) {
 						newCFVO.asc_setGte(currentCFVOs[i].asc_getGte());
 						newCFVO.asc_setType(currentCFVOs[i].asc_getType());
-						newCFVO.asc_setVal(currentCFVOs[i].asc_getVal());
+						setRuleValue(newCFVO, currentCFVOs[i].asc_getVal());
 
 						if (currentCFVOs[i].formula) {
 							newCFVO.formula = currentCFVOs[i].formula.clone();
@@ -26147,9 +26172,9 @@
 							let baseValue = parseFloat(lastCFVO.asc_getVal()) || 0;
 							let step = (100 - baseValue) / (newIconCount - currentCFVOs.length + 1);
 							let newValue = Math.round(baseValue + step * (i - currentCFVOs.length + 1));
-							newCFVO.asc_setVal(newValue.toString());
+							setRuleValue(newCFVO, newValue.toString());
 						} else {
-							newCFVO.asc_setVal(lastCFVO.asc_getVal());
+							setRuleValue(newCFVO, lastCFVO.asc_getVal());
 						}
 
 						if (lastCFVO.formula) {
@@ -26162,7 +26187,7 @@
 						newCFVO.asc_setGte(true);
 						newCFVO.asc_setType(window['AscCommonExcel'].ECfvoType.Percent);
 						let percentileValue = Math.round((i * 100) / newIconCount);
-						newCFVO.asc_setVal(percentileValue.toString());
+						setRuleValue(newCFVO, percentileValue.toString());
 					}
 
 					newCFVOs.push(newCFVO);
@@ -26286,7 +26311,7 @@
 							// For 3-icon set: 33%, 67%; for 4-icon set: 25%, 50%, 75%; for 5-icon set: 20%, 40%, 60%, 80%
 							let totalCfvos = iconSetElement.aCFVOs.length;
 							let percentileValue = Math.round((i / (totalCfvos - 1)) * 100);
-							cfvo.asc_setVal(percentileValue.toString());
+							setRuleValue(cfvo, percentileValue.toString());
 						}
 					} else {
 						cfvo.asc_setType(AscCommonExcel.ECfvoType.Number);
@@ -26836,7 +26861,7 @@
 		let t = this;
 		this.parent.private_changeStyle(function (newRule) {
 			let index = t.GetIndex() - 1;
-			newRule.aRuleElements[0].aCFVOs[index].asc_setVal(value);
+			setRuleValue(newRule.aRuleElements[0].aCFVOs[index], value);
 		}, true);
 	};
 

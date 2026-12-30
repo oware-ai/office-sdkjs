@@ -5034,7 +5034,7 @@
 			if (oConditionalFormatting.isValid())
 			{
 				oConditionalFormatting.initRules();
-				oWorksheet.addCFRule(oCFRule, true);
+				oWorksheet.addCFRule(oCFRule, true, true);
 			}
 		}
 	};
@@ -5481,9 +5481,9 @@
 		if (oParsed["sqref"] != null)
 			oDataValidation.setSqRef(oParsed["sqref"]);
 		if (oParsed["formula1"] != null)
-			oDataValidation.formula1 = new Asc.CDataFormula(oParsed["formula1"]);
+			oDataValidation.formula1 = new Asc.CDataFormula(oParsed["formula1"]["formula"]);
 		if (oParsed["formula2"] != null)
-			oDataValidation.formula2 = new Asc.CDataFormula(oParsed["formula2"]);
+			oDataValidation.formula2 = new Asc.CDataFormula(oParsed["formula2"]["formula"]);
 
 		return oDataValidation;
 	};

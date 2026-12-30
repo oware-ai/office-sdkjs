@@ -59,6 +59,24 @@
 		return !isNaN(parseFloat(value)) && isFinite(value);
 	}
 
+	// In a list the text stays as it is typed
+	function getTypedNumber(type, text) {
+		return Asc.EDataValidationType.List === type ? text : AscCommonExcel.getFileNumber(text);
+	}
+	/** The entries of a list, with the separator of the file */
+	function getTypedList(text) {
+		const uiSep = AscCommon.FormulaSeparators.functionArgumentSeparator;
+		const defSep = AscCommon.FormulaSeparators.functionArgumentSeparatorDef;
+		// A script may give a list in the form of the file or of the region
+		const isInFileForm = AscCommonExcel.oFormulaLocaleInfo.IsScript && -1 !== text.indexOf(defSep);
+		if (!uiSep || !defSep || uiSep === defSep || isInFileForm) {
+			return text;
+		}
+		return text.split(uiSep).map(function (entry) {
+			return entry.trim();
+		}).filter(Boolean).join(defSep);
+	}
+
 	function CDataFormula(value) {
 		this.text = value;
 		this._formula = null;
@@ -76,7 +94,7 @@
 				t._formula.parse();
 			});
 		} else {
-			this._formula.parse(locale);
+			AscCommonExcel.parseDialogFormula(this._formula);
 		}
 
 		if (!doNotBuildDependencies) {
@@ -186,10 +204,16 @@
 				if (formatVal && formatVal[0] && formatVal[0].text) {
 					t.asc_setValue(formatVal[0].text);
 				}
+			} else if (!wasQuoted) {
+				t.asc_setValue(AscCommonExcel.getShownNumber(data.val));
 			}
 		}
 
 		const toListPreview = function (data) {
+			if (AscCommonExcel.oFormulaLocaleInfo.IsScript) {
+				t.asc_setValue(data.val);
+				return;
+			}
 			const parts = data.val
 				.split(/[,]/g)
 				.map(function (s) {
@@ -213,6 +237,9 @@
 		} else {
 			if (wasQuoted && oValidation.type === Asc.EDataValidationType.List) {
 				toListPreview(data);
+			} else if (AscCommonExcel.oFormulaLocaleInfo.IsScript) {
+				// The same as what a script sets
+				this.asc_setValue("=" + this.text);
 			} else if (this && this._formula) {
 				// if the formula contains references to ranges, then depending on the active area they need to be shifted
 				var offset = oValidation.calculateOffset(ws);
@@ -220,7 +247,7 @@
 					this._formula.changeOffset(offset);
 				}
 
-				const formulaVal = this._formula.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale);
+				const formulaVal = this._formula.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true);
 				this.asc_setValue("=" + formulaVal);
 			}
 		}
@@ -725,6 +752,7 @@
 		var res = Asc.c_oAscError.ID.No;
 
 		var _getNumber = function (_text) {
+			_text = AscCommonExcel.getFileNumber(_text);
 			var _val = null;
 			if (!isNum(_text)) {
 				var date = AscCommon.g_oFormatParser.parseDate(_text, AscCommon.g_oDefaultCultureInfo);
@@ -826,6 +854,7 @@
 				return formulaError;
 			}
 		} else {
+			_val = getTypedNumber(type, _val);
 			isNumeric = isNum(_val);
 			if (!isNumeric) {
 				// let's check, maybe it is a date or time
@@ -1189,6 +1218,7 @@
 		};
 
 		var doCorrect = function (_formula) {
+			_formula.text = getTypedNumber(t.type, _formula.text);
 			var _val = _formula.text;
 			var isNumeric = isNum(_val);
 			if (isNumeric) {
@@ -1200,7 +1230,7 @@
 				var isFormula;
 				if (!isNumeric) {
 					if (_val[0] === "=") {
-						_val = _val.slice(1);
+						_val = AscCommonExcel.getFileNumber(_val.slice(1));
 						_formula.text = _val;
 
 						if (isNum(_val)) {
@@ -1224,18 +1254,7 @@
 				}
 
 				if (t.type === Asc.EDataValidationType.List && typeof _formula.text === "string" && _formula.text[0] !== "=") {
-					const uiSep = AscCommon.FormulaSeparators.functionArgumentSeparator;
-					const defSep = AscCommon.FormulaSeparators.functionArgumentSeparatorDef;
-
-					if (uiSep && defSep && uiSep !== defSep) {
-						_formula.text = _formula.text
-							.split(uiSep)
-							.map(function(s) {
-								return s.trim();
-							})
-							.filter(Boolean)
-							.join(defSep);
-					}
+					_formula.text = getTypedList(_formula.text);
 				}
 
 				if (!isFormula) {

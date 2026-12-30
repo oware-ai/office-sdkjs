@@ -203,6 +203,14 @@ $(function () {
 		assert.deepEqual(get(ws), ["L3:L11: $H$1:$H$9", "M3:M5 M8:M11: M1>$H$7", "M6:M7: M3>$H$7"], "They only send the row");
 	});
 
+	QUnit.test("In JSON", function (assert) {
+		const ws = open();
+		add.apply(null, [ws].concat(BETWEEN));
+		const text = JSON.stringify(new AscJsonConverter.WriterToJSON().SerDataValidations(ws.dataValidations));
+		ws.dataValidations = new AscJsonConverter.ReaderFromJSON().DataValidationsFromJSON(JSON.parse(text));
+		assert.deepEqual(get(ws), ["N3:N10: $H$2; SUM($H$1:$H$8)"]);
+	});
+
 	QUnit.test("The cell for which the formulas are written", function (assert) {
 		const ws = open();
 		const validation = add(ws, "M5:M8 L2:L3", "Custom", "H9>1");

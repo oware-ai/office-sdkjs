@@ -2195,10 +2195,7 @@
 		}
 	};
 	CFormulaCF.prototype.recalcFormula = function (ws, toInterface) {
-		var f = new AscCommonExcel.parserFormula(this.Text, null, ws);
-		if (f.parse(!toInterface)) {
-			this.Text = toInterface ? f.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true) : f.assemble();
-		}
+		this.Text = convertFormula(this.Text, ws, toInterface);
 	};
 	CFormulaCF.prototype.getFormula = function (ws, opt_parent) {
 		this.init(ws, opt_parent);
@@ -2503,6 +2500,11 @@
 		// formula and formulaParent are made when they are needed: they belong to one rule on one sheet
 		return res;
 	};
+	CConditionalFormatValueObject.prototype.recalcFormula = function (ws, toInterface) {
+		if (this.Val) {
+			this.Val = convertFormula(this.Val, ws, toInterface);
+		}
+	};
 	CConditionalFormatValueObject.prototype.merge = function (obj) {
 		// compare by default values
 		if (this.Gte === true) {
@@ -2559,7 +2561,7 @@
 		return this.Type;
 	};
 	CConditionalFormatValueObject.prototype.asc_getVal = function () {
-		return !isNumeric(this.Val) ? "=" + this.Val : this.Val;
+		return !isNumeric(AscCommonExcel.getFileNumber(this.Val)) ? "=" + this.Val : this.Val;
 	};
 	CConditionalFormatValueObject.prototype.asc_setGte = function (val) {
 		this.Gte = val;
@@ -2689,7 +2691,31 @@
 		return new AscCommonExcel.RgbColor((this.r2 << 16) + (this.g2 << 8) + this.b2);
 	};
 
+	function recalcValueObjects(ws, toInterface) {
+		this.aCFVOs.forEach(function (value) {
+			value.recalcFormula(ws, toInterface);
+		});
+	}
+	CColorScale.prototype.recalcFormula = recalcValueObjects;
+	CDataBar.prototype.recalcFormula = recalcValueObjects;
+	CIconSet.prototype.recalcFormula = recalcValueObjects;
+
+	/** The formula or number of a rule, from the form of a dialog or a script to the form of the file or back */
+	function convertFormula(text, ws, toInterface) {
+		if (isNumeric(text)) {
+			return toInterface ? AscCommonExcel.getShownNumber(text) : text;
+		}
+		const formula = new AscCommonExcel.parserFormula(text, null, ws);
+		if (!(toInterface ? formula.parse() : AscCommonExcel.parseDialogFormula(formula))) {
+			return text;
+		}
+		return toInterface ? formula.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true) : formula.assemble();
+	}
+
 	function isValidDataRefCf(type, props) {
+		props = props.map(function (item) {
+			return [AscCommonExcel.getFileNumber(item[0])].concat(item.slice(1));
+		});
 		var i;
 		var ws;
 
@@ -2925,6 +2951,7 @@
 	}
 
 	function correctFromInterface(val) {
+		val = AscCommonExcel.getFileNumber(val);
 		let _isNumeric = isNumeric(val);
 		if (!_isNumeric) {
 			let isDate;
@@ -2950,6 +2977,9 @@
 				if (oWB) {
 					let ws = oWB.getActiveWs();
 					if (ws) {
+						if (AscCommonExcel.oFormulaLocaleInfo.IsScript) {
+							return convertFormula(val, ws);
+						}
 						let _f = new AscCommonExcel.parserFormula(val, null, ws);
 						_f.parse(true, true);
 						val = _f.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true);

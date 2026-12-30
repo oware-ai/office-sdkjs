@@ -141,6 +141,28 @@
 		const error = Object.keys(AscCommon.cErrorOrigin).find(function (key) { return AscCommon.cErrorOrigin[key] === text; });
 		return error ? AscCommon.cErrorLocal[error] : val;
 	}
+	/**
+	 * A number that a person typed or a script gave, in the form that it has in the file. Anything else stays as it is
+	 * @param {string} val
+	 */
+	function getFileNumber(val) {
+		const separator = AscCommon.FormulaSeparators.digitSeparator;
+		if (typeof val !== "string" || separator === AscCommon.FormulaSeparators.digitSeparatorDef) {
+			return val;
+		}
+		const text = val.replace(separator, AscCommon.FormulaSeparators.digitSeparatorDef);
+		return /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) ? text.trim() : val;
+	}
+	/**
+	 * A number of the file in the form that a person reads. Scripts get the form of the file
+	 * @param {string | number} val
+	 */
+	function getShownNumber(val) {
+		if (oFormulaLocaleInfo.IsScript || "" === val || isNaN(val)) {
+			return val;
+		}
+		return (val + "").replace(AscCommon.FormulaSeparators.digitSeparatorDef, AscCommon.FormulaSeparators.digitSeparator);
+	}
 	const aRefTypes = [cElementType.cell, cElementType.cell3D, cElementType.cellsRange, cElementType.cellsRange3D];
 	function keepSavedValueOnOpenRecalc() {
 		return this.value;
@@ -16107,16 +16129,21 @@
 		// }
 	};
 
-	function parseTypedFormula(text, cell, ws, isCopyPaste) {
-		const parse = function (isInvariant) {
-			const formula = new parserFormula(text, cell, ws), result = new AscCommonExcel.ParseResult();
-			const isParsed = formula.parse(!isInvariant && oFormulaLocaleInfo.Parse, !isInvariant && oFormulaLocaleInfo.DigitSep, result);
-			return {formula: formula, result: result, isParsed: isParsed};
-		};
-		// Scripts written for one region may have its form: only there a semicolon stands between arguments
-		const isRegional = AscCommon.FormulaSeparators.functionArgumentSeparator === ";"
+	// Scripts written for one region may have its form: only there a semicolon stands between arguments
+	function isRegionalFormula(text) {
+		return AscCommon.FormulaSeparators.functionArgumentSeparator === ";"
 			&& text.replace(/"[^"]*"|'[^']*'|\{[^}]*\}/g, "").indexOf(";") !== -1;
-		return parse(isCopyPaste || (oFormulaLocaleInfo.IsScript && !isRegional));
+	}
+	function parseTypedFormula(text, cell, ws, isCopyPaste) {
+		const formula = new parserFormula(text, cell, ws), result = new AscCommonExcel.ParseResult();
+		const isInvariant = isCopyPaste || (oFormulaLocaleInfo.IsScript && !isRegionalFormula(text));
+		const isParsed = formula.parse(!isInvariant && oFormulaLocaleInfo.Parse, !isInvariant && oFormulaLocaleInfo.DigitSep, result);
+		return {formula: formula, result: result, isParsed: isParsed};
+	}
+	/** Parses a formula of a dialog, or one that a script gave. Returns whether that was possible */
+	function parseDialogFormula(formula) {
+		const isRegional = !oFormulaLocaleInfo.IsScript || isRegionalFormula(formula.Formula);
+		return formula.parse(isRegional, isRegional);
 	}
 	Cell.prototype.setValueGetParsed=function(val,callback, isCopyPaste, byRef, dynamicRangeProps) {
 		var ws = this.ws;
@@ -27350,6 +27377,9 @@
 	window['AscCommonExcel'].aStandartNumFormatsId = aStandartNumFormatsId;
 	window['AscCommonExcel'].oFormulaLocaleInfo = oFormulaLocaleInfo;
 	window['AscCommonExcel'].executeWithScriptValues = executeWithScriptValues;
+	window['AscCommonExcel'].getFileNumber = getFileNumber;
+	window['AscCommonExcel'].getShownNumber = getShownNumber;
+	window['AscCommonExcel'].parseDialogFormula = parseDialogFormula;
 	window['AscCommonExcel'].getDefNameIndex = getDefNameIndex;
 	window['AscCommonExcel'].getCellIndex = getCellIndex;
 	window['AscCommonExcel'].getFromCellIndex = getFromCellIndex;
