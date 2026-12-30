@@ -1559,6 +1559,106 @@ $(function ()
 	});
 
 
+	QUnit.test("Settings of tables are saved again", function (assert)
+	{
+		const effects = "AwAAAAECAw=="; // 3 bytes with their length
+		const border = function (setLine)
+		{
+			const line = new AscFormat.CLn();
+			line.setW(36000);
+			line.setFill(AscFormat.CreateSolidFillRGB(255, 0, 0));
+			setLine(line);
+			const result = new CDocumentBorder();
+			line.fillDocumentBorder(result);
+			return result;
+		};
+		const dashed = border(function (line) {line.setPrstDash(0); line.setCap(1);});
+		const double = border(function (line) {line.setCmpd(0);});
+		const custom = border(function (line) {line.setCustDash([500000, 200000]);});
+		const plain  = border(function () {});
+		assert.strictEqual(plain.Line, undefined, "Nothing to keep for a plain line");
+		assert.deepEqual([plain.GetDash(), plain.GetLines()], [null, null], "A plain line");
+		assert.strictEqual(dashed.GetDash().length, 2, "Dashes are drawn");
+		assert.strictEqual(double.GetLines().length, 3, "Two lines and the gap between them are drawn");
+		assert.notOk(dashed.IsEqual(plain), "Another kind of line");
+
+		const inHistory = function (value, empty)
+		{
+			const writer = new AscCommon.CMemory();
+			value.WriteToBinary(writer);
+			empty.ReadFromBinary(new AscCommon.FT_Stream2(writer.data, writer.pos));
+			return empty;
+		};
+		assert.ok(inHistory(dashed, new CDocumentBorder()).IsEqual(dashed), "Dashes in the history");
+		assert.ok(inHistory(custom, new CDocumentBorder()).IsEqual(custom), "Own dashes in the history");
+
+		const cell = {Pr : new CTableCellPr(), Row : {Table : {Pr : {}}}, Content : {Content : []}};
+		cell.Pr.TableCellBorders.Left  = dashed;
+		cell.Pr.TableCellBorders.Top   = double;
+		cell.Pr.TableCellBorders.TL2BR = custom;
+		cell.Pr.TableCellBorders.TR2BL = plain;
+		cell.Pr.TextDirection = Asc.c_oAscCellTextDirection.BTLR;
+		cell.Pr.VAlign = AscFormat.getCellVAlign(3);
+		cell.Pr.Kept = CreateKept({"a4" : 1, "a7" : 0, "vert" : 5, "anchor" : 3, "r7" : effects});
+		const readCell = function ()
+		{
+			return ReadBack(cell, function (writer, value) {writer.WriteTableCell(value);}, function (reader)
+			{
+				const pr = new CTableCellPr();
+				reader.stream.Skip2(5); // the length of the record around it, and the type of the properties
+				reader.ReadCellProps(pr);
+				return pr;
+			});
+		};
+		let result = readCell();
+		assert.ok(result.TableCellBorders.Left.IsEqual(dashed), "Dashed border");
+		assert.ok(result.TableCellBorders.Top.IsEqual(double), "Double border");
+		assert.ok(result.TableCellBorders.TL2BR.IsEqual(custom), "Diagonal border with own dashes");
+		assert.ok(result.TableCellBorders.TR2BL.IsEqual(plain), "The other diagonal border");
+		assert.ok(result.Kept.IsEqual(cell.Pr.Kept), "Settings that the editor doesn't use");
+
+		cell.Pr.TextDirection = Asc.c_oAscCellTextDirection.LRTB;
+		cell.Pr.VAlign = AscFormat.getCellVAlign(4);
+		result = readCell();
+		assert.deepEqual([result.Kept.Get("vert"), result.Kept.Get("anchor")], [1, 4], "Changed by the user");
+
+		const tablePr = new CTablePr();
+		tablePr.BidiVisual = true;
+		tablePr.Kept = CreateKept({"effects" : effects});
+		assert.ok(inHistory(tablePr, new CTablePr()).Is_Equal(tablePr), "Table in the history");
+		assert.ok(tablePr.Copy().Is_Equal(tablePr), "Copied table");
+		const props = ReadBack({props : tablePr, look : new AscCommon.CTableLook(true)}, function (writer, value) {writer.WriteTableProps(value);},
+			function (reader) {return reader.ReadTablePr();}).props;
+		assert.deepEqual([props.BidiVisual, props.Kept.Get("effects")], [true, effects], "Right-to-left table with effects");
+	});
+	QUnit.test("Table styles are saved again", function (assert)
+	{
+		const record = "AwAAAAECAw==";
+		const part = new CTableStylePr();
+		part.TextPr.Bold = true;
+		part.TextPr.Italic = false;
+		part.TableCellPr.Kept = CreateKept({"r7" : record});
+		part.TablePr.TableBorders.InsideV = new CDocumentBorder();
+		part.TablePr.TableBorders.InsideV.Value = AscWord.BorderType.single;
+		part.TablePr.TableBorders.InsideV.Unifill = AscFormat.CreateSolidFillRGB(1, 2, 3);
+		part.TableCellPr.TableCellBorders.TL2BR = part.TablePr.TableBorders.InsideV.Copy();
+		const read = function (reader) {return reader.ReadTableStylePart();};
+		const result = ReadBack(part, function (writer, value) {writer.WriteTableStylePart(value);}, read);
+		assert.deepEqual([result.TextPr.Bold, result.TextPr.Italic], [true, false], "Bold without a font or a color");
+		assert.ok(result.TablePr.TableBorders.InsideV, "Inner borders of a part");
+		assert.ok(result.TableCellPr.TableCellBorders.TL2BR, "Diagonal border");
+		assert.strictEqual(result.TableCellPr.Kept.Get("r7"), record, "3D look");
+
+		const whole = ReadBack(part, function (writer, value) {writer.WriteTableStylePartWH(value, new CTablePr());}, read);
+		assert.strictEqual(whole.TextPr.Bold, true, "Bold text of the whole table");
+		assert.ok(whole.TableCellPr.TableCellBorders.Left, "No line in a style of the editor");
+
+		const ofFile = new CTablePr();
+		ofFile.Kept = CreateKept({"file" : 1});
+		const kept = ReadBack(part, function (writer, value) {writer.WriteTableStylePartWH(value, ofFile);}, read);
+		assert.strictEqual(kept.TableCellPr.TableCellBorders.Left, undefined, "A border that the file doesn't mention");
+	});
+
 	QUnit.test("Placeholders on a new slide follow the layout", function (assert)
 	{
 		const master = logicDocument.slideMasters[0];

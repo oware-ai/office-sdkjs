@@ -53,6 +53,37 @@
 		}
 	}
 
+	// Table cells have more kinds of text directions and alignments in a file than in the editor
+	function getCellTextDirection(vert)
+	{
+		const direction = Asc.c_oAscCellTextDirection;
+		switch (vert)
+		{
+			case 0: // eaVert
+			case 2: // mongolianVert
+			case 3: // vert
+			case 6: // wordArtVertRtl
+				return direction.TBRL;
+			case 4: // vert270
+			case 5: // wordArtVert
+				return direction.BTLR;
+		}
+		return direction.LRTB;
+	}
+	function getCellVAlign(anchor)
+	{
+		switch (anchor)
+		{
+			case 0: return vertalignjc_Bottom;
+			case 1: // ctr
+			case 2: // dist
+			case 3: // just
+				return vertalignjc_Center;
+			case 4: return vertalignjc_Top;
+		}
+		return undefined;
+	}
+
 	function createChange(base, type)
 	{
 		function Change(owner, oldPart, newPart, color)
@@ -121,4 +152,6 @@
 	}
 
 	AscFormat.setKeptRecords = setKeptRecords;
+	AscFormat.getCellTextDirection = getCellTextDirection;
+	AscFormat.getCellVAlign = getCellVAlign;
 })(window);

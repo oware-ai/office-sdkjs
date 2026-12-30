@@ -10521,6 +10521,9 @@ AscWord.BorderType = {
 // In the binary of a border
 const BORDER_FRAME_FLAG  = 0x1000;
 const BORDER_SHADOW_FLAG = 0x2000;
+const BORDER_LINE_FLAG   = 0x4000;
+// Lines and gaps by CLn.cmpd: double, thick and thin, thin and thick, triple
+const COMPOUND_LINES     = {0 : [1 / 3, 1 / 3, 1 / 3], 2 : [3 / 5, 1 / 5, 1 / 5], 3 : [1 / 5, 1 / 5, 3 / 5], 4 : [1 / 6, 1 / 6, 1 / 3, 1 / 6, 1 / 6]};
 
 // For compatibility
 var border_None   = AscWord.BorderType.none;
@@ -10540,6 +10543,7 @@ function CDocumentBorder()
 	this.Type   = undefined;
 	this.Frame  = undefined;
 	this.Shadow = undefined;
+	this.Line   = undefined; // Of tables in presentations: the line without its fill and width, see CLn.fillDocumentBorder
 }
 CDocumentBorder.FromObject = function(obj)
 {
@@ -10654,6 +10658,7 @@ CDocumentBorder.prototype =
         {
             var pen = Theme.getLnStyle(this.LineRef.idx, this.LineRef.Color);
 
+            pen.fillDocumentBorder(this);
             this.Unifill = pen.Fill;
             this.LineRef = undefined;
             this.Size = AscFormat.isRealNumber(pen.w) ? pen.w / 36000 : 12700 /36000;
@@ -10708,6 +10713,10 @@ CDocumentBorder.prototype =
         if (this.Shadow)
             value |= BORDER_SHADOW_FLAG;
 
+        const line = value > 0 ? this.Line : undefined;
+        if (line)
+            value |= BORDER_LINE_FLAG;
+
         Writer.WriteDouble( this.Size );
         Writer.WriteLong( this.Space );
         Writer.WriteLong( value );
@@ -10730,7 +10739,8 @@ CDocumentBorder.prototype =
         {
             Writer.WriteBool(false);
         }
-
+        if (line)
+            line.Write_ToBinary(Writer);
     },
 
     Read_FromBinary : function(Reader)
@@ -10744,11 +10754,12 @@ CDocumentBorder.prototype =
         this.Space = Reader.GetLong();
 
         let value = Reader.GetLong();
+        const isLine = value > 0 && !!(value & BORDER_LINE_FLAG);
         if (value > 0)
         {
             this.Frame  = !!(value & BORDER_FRAME_FLAG) || undefined;
             this.Shadow = !!(value & BORDER_SHADOW_FLAG) || undefined;
-            value &= ~(BORDER_FRAME_FLAG | BORDER_SHADOW_FLAG);
+            value &= ~(BORDER_FRAME_FLAG | BORDER_SHADOW_FLAG | BORDER_LINE_FLAG);
         }
         this.setValue(value);
         this.Color.Read_FromBinary( Reader );
@@ -10761,6 +10772,11 @@ CDocumentBorder.prototype =
         {
             this.LineRef = new AscFormat.StyleRef();
             this.LineRef.Read_FromBinary(Reader);
+        }
+        if (isLine)
+        {
+            this.Line = new AscFormat.CLn();
+            this.Line.Read_FromBinary(Reader);
         }
     }
 };
@@ -10818,13 +10834,15 @@ CDocumentBorder.prototype.CopyType = function(border)
 	this.Type   = border.Type;
 	this.Frame  = border.Frame;
 	this.Shadow = border.Shadow;
+	this.Line   = border.Line; // never changes
 };
 CDocumentBorder.prototype.IsEqualType = function(border)
 {
 	if (this.IsNone() && (border_None === border.Value || AscWord.BorderType.nil === border.Value))
 		return true;
 
-	return (this.Type === border.Type && this.Frame === border.Frame && this.Shadow === border.Shadow);
+	return (this.Type === border.Type && this.Frame === border.Frame && this.Shadow === border.Shadow
+		&& (this.Line === border.Line || !!(this.Line && border.Line && this.Line.IsIdentical(border.Line))));
 };
 /**
  * Get the calculated line thickness depending on the type.
@@ -10852,6 +10870,11 @@ CDocumentBorder.prototype.GetLineWidth = function()
  */
 CDocumentBorder.prototype.GetLines = function()
 {
+	if (this.Line)
+	{
+		const parts = COMPOUND_LINES[this.Line.cmpd];
+		return parts ? parts.map(part => part * this.Size) : null;
+	}
 	if (undefined === this.Type)
 		return null;
 
@@ -10882,6 +10905,12 @@ CDocumentBorder.prototype.GetLines = function()
  */
 CDocumentBorder.prototype.GetDash = function()
 {
+	if (this.Line)
+	{
+		const pattern = this.Line.getDashPattern();
+		return pattern ? pattern.map(length => length * this.Size) : null;
+	}
+
 	const type = AscWord.BorderType;
 	let dash = null;
 	switch (this.Type)
@@ -10927,16 +10956,24 @@ CDocumentBorder.prototype.DrawVerLine = function(graphics, align, x, y0, y1, opt
 		graphics.drawVerLine(isSingle ? align : c_oAscLineDrawingRule.Left, pos, y0 + start, y1 - end, width);
 	});
 };
-CDocumentBorder.prototype.private_DrawLines = function(graphics, align, pos, options, drawLine)
+/**
+ * @param {boolean} isPixels are the lines drawn in pixels?
+ * @returns {boolean} false for a solid border. Otherwise the dash has to be reset after the border is drawn
+ */
+CDocumentBorder.prototype.SetDash = function(graphics, isPixels)
 {
 	const dash = graphics.p_dash ? this.GetDash() : null;
-	if (dash)
-	{
-		// Such lines are drawn in pixels on the screen
-		const isPixels = graphics.m_oContext && graphics.m_dDpiX && AscCommon.global_MatrixTransformer.IsIdentity2(graphics.m_oTransform);
-		const coeff = isPixels ? graphics.m_dDpiX / g_dKoef_in_to_mm : 1;
-		graphics.p_dash(dash.map(function(length) {return isPixels ? Math.max(1, Math.round(length * coeff)) : length;}));
-	}
+	if (!dash)
+		return false;
+
+	const coeff = isPixels && graphics.m_dDpiX ? graphics.m_dDpiX / g_dKoef_in_to_mm : 0;
+	graphics.p_dash(dash.map(function(length) {return coeff ? Math.max(1, Math.round(length * coeff)) : length;}));
+	return true;
+};
+CDocumentBorder.prototype.private_DrawLines = function(graphics, align, pos, options, drawLine)
+{
+	// Such lines are drawn in pixels on the screen
+	const dash = this.SetDash(graphics, graphics.m_oContext && AscCommon.global_MatrixTransformer.IsIdentity2(graphics.m_oTransform));
 
 	const lines = this.GetLines();
 	if (!lines)
@@ -10952,8 +10989,8 @@ CDocumentBorder.prototype.private_DrawLines = function(graphics, align, pos, opt
 			pos -= total;
 
 		const isReverse = !!(options && options.isReverse);
-		const isStart   = !!(options && options.start && this.Type === options.start.Type && this.Size === options.start.Size);
-		const isEnd     = !!(options && options.end && this.Type === options.end.Type && this.Size === options.end.Size);
+		const isStart   = !!(options && options.start && this.IsEqualType(options.start) && this.Size === options.start.Size);
+		const isEnd     = !!(options && options.end && this.IsEqualType(options.end) && this.Size === options.end.Size);
 		let outside = 0;
 		for (let index = 0; index < lines.length; ++index)
 		{
@@ -11158,6 +11195,7 @@ function CTablePr()
     this.TableDescription      = undefined;
     this.TableCaption          = undefined;
     this.BidiVisual            = undefined;
+    this.Kept                  = undefined; // What the editor doesn't use, see AscWord.KeptValues
     this.PrChange              = undefined;
     this.ReviewInfo            = undefined;
 }
@@ -11216,6 +11254,7 @@ CTablePr.prototype.Copy = function(bCopyPrChange)
 	TablePr.TableDescription = this.TableDescription;
 	TablePr.TableCaption     = this.TableCaption;
 	TablePr.BidiVisual       = this.BidiVisual;
+	TablePr.Kept             = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -11290,6 +11329,7 @@ CTablePr.prototype.Merge = function(TablePr)
 		this.TableCaption = TablePr.TableCaption;
 	if (undefined !== TablePr.BidiVisual)
 		this.BidiVisual = TablePr.BidiVisual;
+	this.Kept = AscWord.KeptValues.Merge(this.Kept, TablePr.Kept);
 };
 CTablePr.prototype.Is_Equal = function(TablePr)
 {
@@ -11310,7 +11350,8 @@ CTablePr.prototype.Is_Equal = function(TablePr)
 		|| this.TableInd !== TablePr.TableInd
 		|| true !== IsEqualStyleObjects(this.TableW, TablePr.TableW)
 		|| this.TableLayout !== TablePr.TableLayout
-		|| this.BidiVisual !== TablePr.BidiVisual)
+		|| this.BidiVisual !== TablePr.BidiVisual
+		|| !AscWord.KeptValues.IsEqual(this.Kept, TablePr.Kept))
 		return false;
 
 	return true;
@@ -11460,6 +11501,7 @@ CTablePr.prototype.Set_FromObject = function(TablePr)
 	this.TableDescription = TablePr.TableDescription;
 	this.TableCaption     = TablePr.TableCaption;
 	this.BidiVisual       = TablePr.BidiVisual;
+	this.Kept             = TablePr.Kept instanceof AscWord.KeptValues ? TablePr.Kept : undefined;
 };
 CTablePr.prototype.Check_PresentationPr = function(Theme)
 {
@@ -11633,11 +11675,7 @@ CTablePr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 1048576;
 	}
 
-	if (undefined !== this.BidiVisual)
-	{
-		Writer.WriteBool(this.BidiVisual);
-		Flags |= 2097152;
-	}
+	Flags |= this.private_WriteBidiAndKept(Writer);
 
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
@@ -11757,8 +11795,30 @@ CTablePr.prototype.Read_FromBinary = function(Reader)
 		this.PrChange.ReadFromBinary(Reader);
 		this.ReviewInfo.ReadFromBinary(Reader);
 	}
+	this.private_ReadBidiAndKept(Reader, Flags);
+};
+CTablePr.prototype.private_WriteBidiAndKept = function(Writer)
+{
+	var Flags = 0;
+	if (undefined !== this.BidiVisual)
+	{
+		Writer.WriteBool(this.BidiVisual);
+		Flags |= 2097152;
+	}
+	if (this.Kept)
+	{
+		this.Kept.Write_ToBinary(Writer);
+		Flags |= 4194304;
+	}
+	return Flags;
+};
+CTablePr.prototype.private_ReadBidiAndKept = function(Reader, Flags)
+{
 	if (2097152 & Flags)
 		this.BidiVisual = Reader.GetBool();
+
+	if (4194304 & Flags)
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CTablePr.prototype.WriteToBinary = function(oWriter)
 {

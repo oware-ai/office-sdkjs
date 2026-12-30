@@ -8230,14 +8230,24 @@
 			oBorder.Size = (this.w === null) ? 12700 : ((this.w) >> 0);
 			oBorder.Size /= 36000;
 			oBorder.Value = AscCommonWord.border_Single;
+
+			// Dashes, double lines and so on
+			const oLine = this.createDuplicate();
+			oLine.Fill = null;
+			oLine.w = null;
+			if (oLine.Join && oLine.Join.type === AscFormat.LineJoinType.Empty)
+				oLine.Join = null;
+			oBorder.Line = oLine.IsIdentical(new CLn()) ? undefined : oLine;
 		};
 		CLn.prototype.fromDocumentBorder = function(oBorder) {
+			this.cmpd = 1;
+			if (oBorder.Line)
+				this.merge(oBorder.Line);
 			this.Fill = oBorder.Unifill;
 			this.w = null;
 			if(AscFormat.isRealNumber(oBorder.Size)) {
 				this.w = oBorder.Size * 36000 >> 0;
 			}
-			this.cmpd = 1;
 		};
 		CLn.prototype.getWidthMM = function () {
 			const nEmu = AscFormat.isRealNumber(this.w) ? this.w : 12700;

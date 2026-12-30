@@ -8654,7 +8654,7 @@ CTable.prototype.Get_CompiledPr = function(bCopy)
 };
 CTable.prototype.IsBidiVisual = function()
 {
-	return !this.bPresentation && true === this.Get_CompiledPr(false).TablePr.BidiVisual;
+	return true === this.Get_CompiledPr(false).TablePr.BidiVisual;
 };
 // The grid and cell indices stay in document order. This mapping works in both directions.
 CTable.prototype.MapTableX = function(x, pageX = 0)
@@ -16184,7 +16184,7 @@ CTable.prototype.Internal_CompareBorders2 = function(Border1, Border2)
 	else
 		ResultBorder.Value = Border1.Value;
 
-	if (Border1.Type === Border2.Type)
+	if (Border1.IsEqualType(Border2))
 		ResultBorder.CopyType(Border1);
 
 	if (Border1.Size != Border2.Size)
@@ -16201,7 +16201,7 @@ CTable.prototype.Internal_CompareBorders2 = function(Border1, Border2)
 };
 CTable.prototype.Internal_CompareBorders3 = function(Border1, Border2)
 {
-	if (Border1.Value != Border2.Value || Border1.Type !== Border2.Type)
+	if (Border1.Value != Border2.Value || !Border2.IsEqualType(Border1))
 		return false;
 
 	if (Border1.Size != Border2.Size)

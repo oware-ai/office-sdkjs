@@ -99,6 +99,7 @@ CTable.prototype.Draw = function(CurPage, pGraphics, isDrawContent)
 			// 3. Draw the borders of all table cells
 			//-------------------------------------------------------------------------------------
 			this.private_DrawCellsBorders(pGraphics, CurPage, Row_start, Row_last);
+			this.private_DrawCellsDiagonals(pGraphics, CurPage, Row_start, Row_last);
 			//-------------------------------------------------------------------------------------
 			// 4. Draw the cell content
 			//-------------------------------------------------------------------------------------
@@ -656,6 +657,7 @@ CTable.prototype.private_DrawCellsDiagonals = function(pGraphics, PNum, Row_star
 			var RGBA = oBorder.Get_Color2(Theme, ColorMap);
 			pGraphics.p_color(RGBA.r, RGBA.g, RGBA.b, 255);
 			pGraphics.p_width(oBorder.Size * 1000);
+			var isDash = oBorder.SetDash(pGraphics, pGraphics.m_bIntegerGrid);
 			if (pGraphics._s)
 				pGraphics._s();
 
@@ -670,6 +672,8 @@ CTable.prototype.private_DrawCellsDiagonals = function(pGraphics, PNum, Row_star
 				pGraphics._l(X1, Y1);
 			}
 			pGraphics.ds();
+			if (isDash)
+				pGraphics.p_dash(null);
 		}
 	}
 

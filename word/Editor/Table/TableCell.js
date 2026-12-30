@@ -2796,6 +2796,7 @@ CTableCell.prototype.SetDiagonalBorder = function(oBorder, isUp)
 		var oDef = oOld ? oOld : new CDocumentBorder();
 		oNew = new CDocumentBorder();
 
+		oNew.CopyType(null != oBorder.Value ? oBorder : oDef);
 		oNew.Value   = border_Single;
 		oNew.Size    = null != oBorder.Size ? oBorder.Size : oDef.Size;
 		oNew.Space   = 0;

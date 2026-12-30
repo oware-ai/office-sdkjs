@@ -1296,62 +1296,7 @@ function BinaryPPTYLoader()
             {
                 case 0:
                 {
-                    var _end_rec2 = s.cur + s.GetLong() + 4;
-
-                    while (s.cur < _end_rec2)
-                    {
-                        var _at2 = s.GetUChar();
-                        switch (_at2)
-                        {
-                            case 0:
-                            {
-                                var _end_rec3 = s.cur + s.GetLong() + 4;
-                                while (s.cur < _end_rec3)
-                                {
-                                    var _at3 = s.GetUChar();
-                                    switch (_at3)
-                                    {
-                                        case 0:
-                                        {
-                                            var _unifill = this.ReadUniFill();
-                                            if (_unifill && _unifill.fill !== undefined && _unifill.fill != null)
-                                            {
-                                                if (undefined === _style.TablePr.Shd || null == _style.TablePr.Shd)
-                                                {
-                                                    _style.TablePr.Shd = new CDocumentShd();
-                                                    _style.TablePr.Shd.Value = c_oAscShdClear;
-                                                }
-                                                _style.TablePr.Shd.Unifill = _unifill;
-                                            }
-                                        }
-                                        default:
-                                        {
-                                            s.SkipRecord();
-                                            break;
-                                        }
-                                    }
-                                }
-                                break;
-                            }
-                            case 1:
-                            {
-                                if (undefined === _style.TablePr.Shd || null == _style.TablePr.Shd)
-                                {
-                                    _style.TablePr.Shd = new CDocumentShd();
-                                    _style.TablePr.Shd.Value = c_oAscShdClear;
-                                }
-                                _style.TablePr.Shd.FillRef = this.ReadStyleRef();
-                                break;
-                            }
-                            default:
-                            {
-                                s.SkipRecord();
-                                break;
-                            }
-                        }
-                    }
-
-                    s.Seek2(_end_rec2);
+                    this.ReadTableStyleBackground(_style.TablePr);
                     break;
                 }
                 case 1:
@@ -1429,6 +1374,8 @@ function BinaryPPTYLoader()
 
         s.Seek2(_end_rec);
         _style.wholeToTablePr();
+        _style.TablePr.Kept = _style.TablePr.Kept || new AscWord.KeptValues();
+        _style.TablePr.Kept.Add("file", 1);
 		if(bNotAddStyle)
 		{
 			return _style;
@@ -1438,6 +1385,157 @@ function BinaryPPTYLoader()
 			if(this.presentation && this.presentation.globalTableStyles)
 				this.presentation.globalTableStyles.Add(_style);
 		}
+    };
+
+    this.ReadTableStyleBackground = function(tablePr)
+    {
+        var s = this.stream;
+        var _end_rec2 = s.cur + s.GetLong() + 4;
+
+        while (s.cur < _end_rec2)
+        {
+            var _at2 = s.GetUChar();
+            switch (_at2)
+            {
+                case 0:
+                {
+                    var _end_rec3 = s.cur + s.GetLong() + 4;
+                    while (s.cur < _end_rec3)
+                    {
+                        var _at3 = s.GetUChar();
+                        switch (_at3)
+                        {
+                            case 0:
+                            {
+                                var _unifill = this.ReadUniFill();
+                                if (_unifill && _unifill.fill !== undefined && _unifill.fill != null)
+                                {
+                                    if (undefined === tablePr.Shd || null == tablePr.Shd)
+                                    {
+                                        tablePr.Shd = new CDocumentShd();
+                                        tablePr.Shd.Value = c_oAscShdClear;
+                                    }
+                                    tablePr.Shd.Unifill = _unifill;
+                                }
+                                break;
+                            }
+                            default:
+                            {
+                                s.SkipRecord();
+                                break;
+                            }
+                        }
+                    }
+                    break;
+                }
+                case 1:
+                {
+                    if (undefined === tablePr.Shd || null == tablePr.Shd)
+                    {
+                        tablePr.Shd = new CDocumentShd();
+                        tablePr.Shd.Value = c_oAscShdClear;
+                    }
+                    tablePr.Shd.FillRef = this.ReadStyleRef();
+                    break;
+                }
+                case 2: // effect
+                case 3: // effectRef
+                {
+                    this.KeepValue(tablePr, "bg" + _at2);
+                    break;
+                }
+                default:
+                {
+                    s.SkipRecord();
+                    break;
+                }
+            }
+        }
+
+        s.Seek2(_end_rec2);
+    };
+    this.ReadTableStyleText = function(textPr)
+    {
+        var s = this.stream;
+        var _end_rec2 = s.cur + s.GetLong() + 4;
+
+        s.Skip2(1); // start attributes
+
+        var _i, _b;
+        while (true)
+        {
+            var _at2 = s.GetUChar();
+            if (_at2 == g_nodeAttributeEnd)
+                break;
+
+            switch (_at2)
+            {
+                case 0:
+                {
+                    _i = s.GetUChar();
+                    break;
+                }
+                case 1:
+                {
+                    _b = s.GetUChar();
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+
+        if(_i === 0)
+        {
+            textPr.Italic = true;
+        }
+        else if(_i === 1)
+        {
+            textPr.Italic = false;
+        }
+
+        if(_b === 0)
+        {
+            textPr.Bold = true;
+        }
+        else if(_b === 1)
+        {
+            textPr.Bold = false;
+        }
+
+        while (s.cur < _end_rec2)
+        {
+            var _at3 = s.GetUChar();
+            switch (_at3)
+            {
+                case 0:
+                {
+                    textPr.FontRef = this.ReadFontRef();
+                    break;
+                }
+                case 1:
+                {
+                    var _Unicolor = this.ReadUniColor();
+                    if(_Unicolor && _Unicolor.color)
+                    {
+                        textPr.Unifill =  AscFormat.CreateUniFillByUniColor(_Unicolor);
+                    }
+                    break;
+                }
+                case 2:
+                {
+                    this.ReadTableStyleFont(textPr);
+                    break;
+                }
+                default:
+                {
+                    s.SkipRecord();
+                    break;
+                }
+            }
+        }
+
+        s.Seek2(_end_rec2);
     };
 
     this.ReadTableStylePart = function()
@@ -1456,80 +1554,7 @@ function BinaryPPTYLoader()
             {
                 case 0:
                 {
-                    var _end_rec2 = s.cur + s.GetLong() + 4;
-
-                    s.Skip2(1); // start attributes
-
-                    var _i, _b;
-                    while (true)
-                    {
-                        var _at2 = s.GetUChar();
-                        if (_at2 == g_nodeAttributeEnd)
-                            break;
-
-                        switch (_at2)
-                        {
-                            case 0:
-                            {
-                                _i = s.GetUChar();
-                                break;
-                            }
-                            case 1:
-                            {
-                                _b = s.GetUChar();
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-
-                    if(_i === 0)
-                    {
-                        _part.TextPr.Italic = true;
-                    }
-                    else if(_i === 1)
-                    {
-                        _part.TextPr.Italic = false;
-                    }
-
-                    if(_b === 0)
-                    {
-                        _part.TextPr.Bold = true;
-                    }
-                    else if(_b === 1)
-                    {
-                        _part.TextPr.Bold = false;
-                    }
-
-                    while (s.cur < _end_rec2)
-                    {
-                        var _at3 = s.GetUChar();
-                        switch (_at3)
-                        {
-                            case 0:
-                            {
-                                _part.TextPr.FontRef = this.ReadFontRef();
-                                break;
-                            }
-                            case 1:
-                            {
-                                var _Unicolor = this.ReadUniColor();
-                                if(_Unicolor && _Unicolor.color)
-                                {
-                                    _part.TextPr.Unifill =  AscFormat.CreateUniFillByUniColor(_Unicolor);
-                                }
-                                break;
-                            }
-                            default:
-                            {
-                                s.SkipRecord();
-                                break;
-                            }
-                        }
-                    }
-
-                    s.Seek2(_end_rec2);
+                    this.ReadTableStyleText(_part.TextPr);
                     break;
                 }
                 case 1:
@@ -1589,7 +1614,7 @@ function BinaryPPTYLoader()
                             }
                             case 3:
                             {
-                                s.SkipRecord();
+                                this.KeepValue(_part.TableCellPr, "r7");
                                 break;
                             }
                             default:
@@ -1613,6 +1638,24 @@ function BinaryPPTYLoader()
 
         s.Seek2(_end_rec);
         return _part;
+    };
+    this.ReadTableStyleFont = function(textPr)
+    {
+        const start = this.stream.cur;
+        this.KeepValue(textPr, "tableFont");
+        this.stream.Seek2(start);
+
+        const setFont = function(typeface, names)
+        {
+            if (typeface)
+                names.forEach(function(name) { textPr.RFonts[name] = {Name : typeface, Index : -1}; });
+        };
+        this.ReadFontCollection({
+            setLatin : function(typeface) { setFont(typeface, ["Ascii", "HAnsi"]); },
+            setEA    : function(typeface) { setFont(typeface, ["EastAsia"]); },
+            setCS    : function(typeface) { setFont(typeface, ["CS"]); },
+            setKept  : function() {}
+        });
     };
 
     this.ReadTcBdr = function(_part)
@@ -1664,9 +1707,16 @@ function BinaryPPTYLoader()
                     break;
                 }
                 case 6:
+                {
+                    _part.TableCellPr.TableCellBorders.TL2BR = new CDocumentBorder();
+                    this.ReadTableBorderLineStyle(_part.TableCellPr.TableCellBorders.TL2BR);
+                    break;
+                }
                 case 7:
                 {
-                    s.SkipRecord();
+                    _part.TableCellPr.TableCellBorders.TR2BL = new CDocumentBorder();
+                    this.ReadTableBorderLineStyle(_part.TableCellPr.TableCellBorders.TR2BL);
+                    break;
                 }
                 default:
                 {
@@ -8706,6 +8756,7 @@ function BinaryPPTYLoader()
     this.ReadCellProps = function(props)
     {
         var s = this.stream;
+        const kept = new AscWord.KeptValues();
 
         var _rec_start = s.cur;
         var _end_rec = _rec_start + s.GetULong() + 4;
@@ -8762,56 +8813,26 @@ function BinaryPPTYLoader()
                 }
                 case 4:
                 {
-                    s.Skip2(1);
+                    kept.Add("a4", s.GetUChar());
                     break;
                 }
                 case 5:
                 {
-                    var nVert = s.GetUChar();
-                    switch (nVert)
-                    {
-                        case 0: props.TextDirection = Asc.c_oAscCellTextDirection.TBRL; break;
-                        case 1: props.TextDirection = Asc.c_oAscCellTextDirection.LRTB;/*_T("horz"); */break;
-                        case 2: props.TextDirection = Asc.c_oAscCellTextDirection.TBRL; break;
-                        case 3: props.TextDirection = Asc.c_oAscCellTextDirection.TBRL; break;
-                        case 4: props.TextDirection = Asc.c_oAscCellTextDirection.BTLR; break;
-                        case 5: props.TextDirection = Asc.c_oAscCellTextDirection.BTLR; break;
-                        case 6: props.TextDirection = Asc.c_oAscCellTextDirection.TBRL; break;
-                        default:
-                            props.TextDirection = Asc.c_oAscCellTextDirection.LRTB;
-                            break;
-                    }
+                    const vert = s.GetUChar();
+                    props.TextDirection = AscFormat.getCellTextDirection(vert);
+                    kept.Add("vert", vert);
                     break;
                 }
                 case 6:
                 {
-                    var nVertAlign = s.GetUChar();
-                    switch (nVertAlign)
-                    {
-                        case 0://bottom
-                        {
-                            props.VAlign = vertalignjc_Bottom;
-                            break;
-                        }
-                        case 1://ctr
-                        case 2://dist
-                        case 3: //just
-                        {
-                            props.VAlign = vertalignjc_Center;
-                            break;
-                        }
-                        case 4://top
-                        {
-                            props.VAlign = vertalignjc_Top;
-                            break;
-                        }
-                    }
-                    //s.Skip2(1);
+                    const anchor = s.GetUChar();
+                    props.VAlign = AscFormat.getCellVAlign(anchor);
+                    kept.Add("anchor", anchor);
                     break;
                 }
                 case 7:
                 {
-                    s.Skip2(1);
+                    kept.Add("a7", s.GetUChar());
                     break;
                 }
                 default:
@@ -8863,12 +8884,12 @@ function BinaryPPTYLoader()
                 }
                 case 4:
                 {
-                    s.SkipRecord();
+                    props.TableCellBorders.TL2BR = this.ReadTableBorderLn();
                     break;
                 }
                 case 5:
                 {
-                    s.SkipRecord();
+                    props.TableCellBorders.TR2BL = this.ReadTableBorderLn();
                     break;
                 }
                 case 6:
@@ -8885,7 +8906,7 @@ function BinaryPPTYLoader()
                 }
                 case 7:
                 {
-                    s.SkipRecord();
+                    kept.Add("r7", this.ReadKeptRecord());
                     break;
                 }
                 default:
@@ -8897,6 +8918,7 @@ function BinaryPPTYLoader()
         }
 
         s.Seek2(_end_rec);
+        props.Kept = kept.GetFilled();
     };
 
     this.ReadTableBorderLn = function()
@@ -8940,7 +8962,7 @@ function BinaryPPTYLoader()
                 }
                 case 1:
                 {
-                    s.Skip2(1);// rtl
+                    obj.props.BidiVisual = s.GetBool();
                     break;
                 }
                 case 2:
@@ -8992,6 +9014,11 @@ function BinaryPPTYLoader()
                         obj.props.Shd.Value = c_oAscShdClear;
                         obj.props.Shd.Unifill = _unifill;
                     }
+                    break;
+                }
+                case 1:
+                {
+                    this.KeepValue(obj.props, "effects");
                     break;
                 }
                 default:
@@ -9402,6 +9429,14 @@ function BinaryPPTYLoader()
      * Read a record that the editor doesn't use, together with its length
      * @returns {string}
      */
+    /**
+     * Keep the current record in the field Kept of an object
+     */
+    this.KeepValue = function(owner, key)
+    {
+        owner.Kept = owner.Kept || new AscWord.KeptValues();
+        owner.Kept.Add(key, this.ReadKeptRecord());
+    };
     this.ReadKeptRecord = function()
     {
         const s = this.stream;

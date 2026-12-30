@@ -4460,6 +4460,32 @@ function CBinaryFileWriter()
         oThis.EndRecord();
     };
 
+    // The value of the file, as long as it still means the same
+    this.GetCellVert = function(direction, keptVert)
+    {
+        if (undefined !== keptVert && AscFormat.getCellTextDirection(keptVert) === direction)
+            return keptVert;
+
+        switch (direction)
+        {
+            case Asc.c_oAscCellTextDirection.TBRL: return 0; // eaVert
+            case Asc.c_oAscCellTextDirection.BTLR: return 4; // vert270
+        }
+        return 1; // horz
+    };
+    this.GetCellAnchor = function(vAlign, keptAnchor)
+    {
+        if (undefined !== keptAnchor && AscFormat.getCellVAlign(keptAnchor) === vAlign)
+            return keptAnchor;
+
+        switch (vAlign)
+        {
+            case vertalignjc_Bottom: return 0;
+            case vertalignjc_Center: return 1;
+            case vertalignjc_Top:    return 4;
+        }
+        return undefined;
+    };
     this.WriteTableCell = function(cell)
     {
         oThis.StartRecord(0);
@@ -4506,57 +4532,15 @@ function CBinaryFileWriter()
         }
 
 
-        if(AscFormat.isRealNumber(cell.Pr.TextDirection))
-        {
-            switch (cell.Pr.TextDirection)
-            {
-                case Asc.c_oAscCellTextDirection.LRTB:
-                {
-
-                    oThis._WriteUChar1(5, 1);
-                    break;
-                }
-                case Asc.c_oAscCellTextDirection.TBRL:
-                {
-
-                    oThis._WriteUChar1(5, 0);
-                    break;
-                }
-                case Asc.c_oAscCellTextDirection.BTLR:
-                {
-
-                    oThis._WriteUChar1(5, 4);
-                    break;
-                }
-                default:
-                {
-                    oThis._WriteUChar1(5, 1);
-                    break;
-                }
-            }
-        }
-        if(AscFormat.isRealNumber(cell.Pr.VAlign))
-        {
-            switch(cell.Pr.VAlign)
-            {
-                case vertalignjc_Bottom:
-                {
-                    oThis._WriteUChar1(6, 0);
-                    break;
-                }
-                case vertalignjc_Center:
-                {
-                    oThis._WriteUChar1(6, 1);
-                    break;
-                }
-                case vertalignjc_Top:
-                {
-                    oThis._WriteUChar1(6, 4);
-                    break;
-                }
-            }
-        }
-
+        const kept = cell.Pr.Kept;
+        const getKept = function(key) { return AscWord.KeptValues.GetFrom(kept, key); };
+        oThis._WriteUChar2(4, getKept("a4"));
+        if (AscFormat.isRealNumber(cell.Pr.TextDirection))
+            oThis._WriteUChar1(5, oThis.GetCellVert(cell.Pr.TextDirection, getKept("vert")));
+        const anchor = oThis.GetCellAnchor(cell.Pr.VAlign, getKept("anchor"));
+        if (undefined !== anchor)
+            oThis._WriteUChar1(6, anchor);
+        oThis._WriteUChar2(7, getKept("a7"));
 
         oThis.WriteUChar(g_nodeAttributeEnd);
 
@@ -4564,12 +4548,15 @@ function CBinaryFileWriter()
         oThis.WriteRecord3(1, cell.Pr.TableCellBorders.Top, oThis.WriteTableCellBorder);
         oThis.WriteRecord3(2, cell.Pr.TableCellBorders.Right, oThis.WriteTableCellBorder);
         oThis.WriteRecord3(3, cell.Pr.TableCellBorders.Bottom, oThis.WriteTableCellBorder);
+        oThis.WriteRecord3(4, cell.Pr.TableCellBorders.TL2BR, oThis.WriteTableCellBorder);
+        oThis.WriteRecord3(5, cell.Pr.TableCellBorders.TR2BL, oThis.WriteTableCellBorder);
 
         var shd = cell.Pr.Shd;
         if (shd !== undefined && shd != null)
         {
             oThis.WriteRecord2(6, shd.Unifill, oThis.WriteUniFill);
         }
+        oThis.WriteKeptRecord(7, getKept("r7"));
 
         oThis.EndRecord();
 
@@ -4586,6 +4573,7 @@ function CBinaryFileWriter()
         {
             oThis._WriteString1(0, oThis.tableStylesGuides[obj.style]);
         }
+        oThis._WriteBool2(1, obj.props.BidiVisual);
         oThis._WriteBool1(2, obj.look.IsFirstRow());
         oThis._WriteBool1(3, obj.look.IsFirstCol());
         oThis._WriteBool1(4, obj.look.IsLastRow());
@@ -4606,6 +4594,7 @@ function CBinaryFileWriter()
                 }
             }
         }
+        oThis.WriteKeptRecord(1, AscWord.KeptValues.GetFrom(obj.props.Kept, "effects"));
     };
 
     this.WriteGroupShape = function(group, type)
@@ -5433,30 +5422,25 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeStart);
         oThis._WriteString1(0, oThis.tableStylesGuides[num]);
 
-        var __name = tableStyle.Name;
-        __name = __name.replace(/&/g, "_");
-        __name = __name.replace(/>/g, "_");
-        __name = __name.replace(/</g, "_");
-        __name = __name.replace(/"/g, "_");
-        __name = __name.replace(/'/g, "_");
-        oThis._WriteString2(1, __name);
+        oThis._WriteString2(1, tableStyle.Name);
         oThis.WriteUChar(g_nodeAttributeEnd);
 
-        if (undefined !== tableStyle.TablePr.Shd && null != tableStyle.TablePr.Shd)
+        const shd = tableStyle.TablePr.Shd;
+        const effect = AscWord.KeptValues.GetFrom(tableStyle.TablePr.Kept, "bg2");
+        const effectRef = AscWord.KeptValues.GetFrom(tableStyle.TablePr.Kept, "bg3");
+        if (shd || effect || effectRef)
         {
             oThis.StartRecord(0);
-
-            if (tableStyle.TablePr.Shd.Unifill != null && tableStyle.TablePr.Shd.Unifill !== undefined)
+            if (shd && shd.Unifill)
             {
                 oThis.StartRecord(0);
-                oThis.WriteRecord2(0, tableStyle.TablePr.Shd.Unifill, oThis.WriteUniFill);
+                oThis.WriteRecord2(0, shd.Unifill, oThis.WriteUniFill);
                 oThis.EndRecord();
             }
-            if (tableStyle.TablePr.Shd.FillRef != null && tableStyle.TablePr.Shd.FillRef !== undefined)
-            {
-                oThis.WriteRecord2(1, tableStyle.TablePr.Shd.FillRef, oThis.WriteStyleRef);
-            }
-
+            if (shd)
+                oThis.WriteRecord2(1, shd.FillRef, oThis.WriteStyleRef);
+            oThis.WriteKeptRecord(2, effect);
+            oThis.WriteKeptRecord(3, effectRef);
             oThis.EndRecord();
         }
 
@@ -5487,230 +5471,124 @@ function CBinaryFileWriter()
         oThis.EndRecord();
     };
 
-    this.WriteTableStylePart = function(_part)
+    this.WriteTableStyleText = function(textPr)
     {
-        var bIsFontRef = false;
-        if (_part.TextPr.FontRef !== undefined && _part.TextPr.FontRef != null)
-            bIsFontRef = true;
-
-        var bIsFill = false;
-        if (_part.TextPr.Unifill !== undefined && _part.TextPr.Unifill != null)
-            bIsFill = true;
-
-        if (bIsFontRef || bIsFill)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            if(AscFormat.isRealBool(_part.TextPr.Italic))
-            {
-                oThis._WriteLimit1(0, _part.TextPr.Italic === true ? 0 : 1);
-            }
-            if(AscFormat.isRealBool(_part.TextPr.Bold))
-            {
-                oThis._WriteLimit1(1, _part.TextPr.Bold === true ? 0 : 1);
-            }
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            oThis.WriteRecord2(0, _part.TextPr.FontRef, oThis.WriteFontRef);
-
-            if (bIsFill && _part.TextPr.Unifill.fill !== undefined && _part.TextPr.Unifill.fill != null && _part.TextPr.Unifill.fill.type == c_oAscFill.FILL_TYPE_SOLID)
-                oThis.WriteRecord2(1, _part.TextPr.Unifill.fill.color, oThis.WriteUniColor);
-
-            oThis.EndRecord();
-        }
-
-        oThis.StartRecord(1);
+        const font    = AscWord.KeptValues.GetFrom(textPr.Kept, "tableFont");
+        const fill    = textPr.Unifill && textPr.Unifill.fill;
+        const isColor = !!fill && fill.type == c_oAscFill.FILL_TYPE_SOLID;
+        const isItalic = AscFormat.isRealBool(textPr.Italic);
+        const isBold   = AscFormat.isRealBool(textPr.Bold);
+        if (!textPr.FontRef && !font && !isColor && !isItalic && !isBold)
+            return;
 
         oThis.StartRecord(0);
+        oThis.WriteUChar(g_nodeAttributeStart);
+        if (isItalic)
+            oThis._WriteLimit1(0, textPr.Italic ? 0 : 1);
+        if (isBold)
+            oThis._WriteLimit1(1, textPr.Bold ? 0 : 1);
+        oThis.WriteUChar(g_nodeAttributeEnd);
 
-        /*
-        oThis.WriteTableCellBorderLineStyle2(0, _part.TableCellPr.TableCellBorders.Left);
-        oThis.WriteTableCellBorderLineStyle2(1, _part.TableCellPr.TableCellBorders.Right);
-        oThis.WriteTableCellBorderLineStyle2(2, _part.TableCellPr.TableCellBorders.Top);
-        oThis.WriteTableCellBorderLineStyle2(3, _part.TableCellPr.TableCellBorders.Bottom);
-
-        oThis.WriteTableCellBorderLineStyle2(4, _part.TableCellPr.TableCellBorders.InsideH);
-        oThis.WriteTableCellBorderLineStyle2(5, _part.TableCellPr.TableCellBorders.InsideV);
-        */
-
-        oThis.WriteRecord3(0, _part.TableCellPr.TableCellBorders.Left, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(1, _part.TableCellPr.TableCellBorders.Right, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(2, _part.TableCellPr.TableCellBorders.Top, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(3, _part.TableCellPr.TableCellBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-
-        oThis.WriteRecord3(4, _part.TableCellPr.TableCellBorders.InsideH, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(5, _part.TableCellPr.TableCellBorders.InsideV, oThis.WriteTableCellBorderLineStyle);
-
-
+        oThis.WriteRecord2(0, textPr.FontRef, oThis.WriteFontRef);
+        if (isColor)
+            oThis.WriteRecord2(1, fill.color, oThis.WriteUniColor);
+        oThis.WriteKeptRecord(2, font);
         oThis.EndRecord();
-
-        var _Shd = _part.TableCellPr.Shd;
-        if (undefined !== _Shd && null != _Shd)
+    };
+    this.WriteTableStyleCell = function(cellPr)
+    {
+        const shd = cellPr.Shd;
+        if (shd)
         {
-            oThis.WriteRecord2(1, _Shd.FillRef, oThis.WriteStyleRef);
-            if (_Shd.Unifill !== undefined && _Shd.Unifill != null)
+            oThis.WriteRecord2(1, shd.FillRef, oThis.WriteStyleRef);
+            if (shd.Unifill)
             {
                 oThis.StartRecord(2);
-                oThis.WriteRecord2(0, _Shd.Unifill, oThis.WriteUniFill);
+                oThis.WriteRecord2(0, shd.Unifill, oThis.WriteUniFill);
                 oThis.EndRecord();
             }
         }
+        oThis.WriteKeptRecord(3, AscWord.KeptValues.GetFrom(cellPr.Kept, "r7"));
+    };
+    this.WriteTableStyleDiagonals = function(borders)
+    {
+        oThis.WriteRecord3(6, borders.TL2BR, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(7, borders.TR2BL, oThis.WriteTableCellBorderLineStyle);
+    };
 
+    this.WriteTableStylePart = function(_part)
+    {
+        oThis.WriteTableStyleText(_part.TextPr);
+
+        oThis.StartRecord(1);
+
+        const borders = _part.TableCellPr.TableCellBorders;
+        const inside  = _part.TablePr.TableBorders; // see ReadTcBdr
+        oThis.StartRecord(0);
+        oThis.WriteRecord3(0, borders.Left, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(1, borders.Right, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(2, borders.Top, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(3, borders.Bottom, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(4, borders.InsideH || inside.InsideH, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(5, borders.InsideV || inside.InsideV, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteTableStyleDiagonals(borders);
+        oThis.EndRecord();
+
+        oThis.WriteTableStyleCell(_part.TableCellPr);
         oThis.EndRecord();
     };
 
     this.WriteTableStylePartWH = function(_part, tablePr)
     {
-        var bIsFontRef = false;
-        if (_part.TextPr.FontRef !== undefined && _part.TextPr.FontRef != null)
-            bIsFontRef = true;
-
-        var bIsFill = false;
-        if (_part.TextPr.Unifill !== undefined && _part.TextPr.Unifill != null)
-            bIsFill = true;
-
-        if (bIsFontRef || bIsFill)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            oThis.WriteRecord2(0, _part.TextPr.FontRef, oThis.WriteFontRef);
-
-            if (bIsFill && _part.TextPr.Unifill.fill !== undefined && _part.TextPr.Unifill.fill != null && _part.TextPr.Unifill.fill.type == c_oAscFill.FILL_TYPE_SOLID)
-                oThis.WriteRecord2(1, _part.TextPr.Unifill.fill.color, oThis.WriteUniColor);
-
-            oThis.EndRecord();
-        }
+        oThis.WriteTableStyleText(_part.TextPr);
 
         oThis.StartRecord(1);
 
+        const borders = tablePr.TableBorders; // see CStyle.wholeToTablePr
         oThis.StartRecord(0);
-
-        var bIsRet = false;
-
-        /*
-        bIsRet = oThis.WriteRecord3(0, _part.TableCellPr.TableCellBorders.Left, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(0, tablePr.TableBorders.Left, oThis.WriteTableCellBorderLineStyle);
-
-        bIsRet = oThis.WriteRecord3(1, _part.TableCellPr.TableCellBorders.Right, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(1, tablePr.TableBorders.Right, oThis.WriteTableCellBorderLineStyle);
-
-        bIsRet = oThis.WriteRecord3(2, _part.TableCellPr.TableCellBorders.Top, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(2, tablePr.TableBorders.Top, oThis.WriteTableCellBorderLineStyle);
-
-        bIsRet = oThis.WriteRecord3(3, _part.TableCellPr.TableCellBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(3, tablePr.TableBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-        */
-
-        bIsRet = oThis.WriteRecord3(0, tablePr.TableBorders.Left, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(0, tablePr.TableBorders.Left);
-
-        bIsRet = oThis.WriteRecord3(1, tablePr.TableBorders.Right, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(1, tablePr.TableBorders.Right);
-
-        bIsRet = oThis.WriteRecord3(2, tablePr.TableBorders.Top, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(2, tablePr.TableBorders.Top);
-
-        bIsRet = oThis.WriteRecord3(3, tablePr.TableBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(3, tablePr.TableBorders.Bottom);
-
-        /*
-        oThis.WriteRecord3(4, _part.TablePr.TableBorders.InsideH, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(5, _part.TablePr.TableBorders.InsideV, oThis.WriteTableCellBorderLineStyle);
-        */
-        if(tablePr.TableBorders.InsideH)
+        const isFromFile = !!AscWord.KeptValues.GetFrom(tablePr.Kept, "file");
+        [borders.Left, borders.Right, borders.Top, borders.Bottom].forEach(function(border, index)
         {
-            oThis.WriteTableCellBorderLineStyle2(4, tablePr.TableBorders.InsideH);
-        }
-        if(tablePr.TableBorders.InsideV)
-        {
-            oThis.WriteTableCellBorderLineStyle2(5, tablePr.TableBorders.InsideV);
-        }
-
+            // A border that a file doesn't mention is something else than one without a line
+            if (border || !isFromFile)
+                oThis.WriteTableCellBorderLineStyle2(index, border);
+        });
+        oThis.WriteRecord3(4, borders.InsideH, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(5, borders.InsideV, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteTableStyleDiagonals(_part.TableCellPr.TableCellBorders);
         oThis.EndRecord();
 
-        var _Shd = _part.TableCellPr.Shd;
-        if (undefined !== _Shd && null != _Shd)
-        {
-            oThis.WriteRecord2(1, _Shd.FillRef, oThis.WriteStyleRef);
-            if (_Shd.Unifill !== undefined && _Shd.Unifill != null)
-            {
-                oThis.StartRecord(2);
-                oThis.WriteRecord2(0, _Shd.Unifill, oThis.WriteUniFill);
-                oThis.EndRecord();
-            }
-        }
-
+        oThis.WriteTableStyleCell(_part.TableCellPr);
         oThis.EndRecord();
-
     };
 
-    this.WriteTableCellBorder = function(_border)
+    /**
+     * @param isPart {boolean} true: also a border that has only a fill or only a width
+     * @returns {?AscFormat.CLn}
+     */
+    this.GetTableBorderLn = function(_border, isPart)
     {
+        const line = _border.Line ? _border.Line.createDuplicate() : new AscFormat.CLn();
         if (_border.Value == border_None)
         {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            var _unifill = new AscFormat.CUniFill();
-            _unifill.fill = new AscFormat.CNoFill();
-            oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-            return;
+            line.Fill = new AscFormat.CUniFill();
+            line.Fill.fill = new AscFormat.CNoFill();
+            return line;
         }
 
-        var bIsFill = false;
-        var bIsSize = false;
-        if ((_border.Unifill !== undefined && _border.Unifill != null))
-        {
-            bIsFill = true;
-        }
-        if (_border.Size !== undefined && _border.Size != null)
-        {
-            bIsSize = true;
-        }
+        const isSize = undefined !== _border.Size && null != _border.Size;
+        const isFill = undefined !== _border.Unifill && null != _border.Unifill;
+        if (!_border.Line && !(isPart ? isFill || isSize : isFill && isSize))
+            return null;
 
-        if (bIsFill || bIsSize)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            if (bIsSize)
-            {
-                oThis._WriteInt2(3, Math.round(_border.Size * 36000));
-            }
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            // TODO: later rework it properly
-            //if (!_border.Unifill && _border.Color instanceof CDocumentColor)
-            //{
-            //    var _unifill = new AscFormat.CUniFill();
-            //    _unifill.fill = new AscFormat.CSolidFill();
-            //    _unifill.fill.color.color = new CRGBColor();
-//
-            //    _unifill.fill.color.color.RGBA.R = _border.Color.r;
-            //    _unifill.fill.color.color.RGBA.G = _border.Color.g;
-            //    _unifill.fill.color.color.RGBA.B = _border.Color.b;
-//
-            //    oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-            //}
-
-            oThis.WriteRecord2(0, _border.Unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-        }
+        line.Fill = _border.Unifill;
+        line.w = isSize ? Math.round(_border.Size * 36000) : null;
+        return line;
     };
-
+    this.WriteTableCellBorder = function(_border)
+    {
+        oThis.WriteLn(oThis.GetTableBorderLn(_border, true));
+    };
     this.WriteTableCellBorderLineStyle2 = function(rec_type, _border)
     {
         if (!_border)
@@ -5738,62 +5616,9 @@ function CBinaryFileWriter()
 
     this.WriteTableCellBorderLineStyle = function(_border)
     {
-        if (_border.Value == border_None)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            var _unifill = new AscFormat.CUniFill();
-            _unifill.fill = new AscFormat.CNoFill();
-            oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-            return;
-        }
-
-        var bIsFill = false;
-        var bIsSize = false;
-        var bIsLnRef = false;
-        if ((_border.Unifill !== undefined && _border.Unifill != null))
-        {
-            bIsFill = true;
-        }
-        if (_border.Size !== undefined && _border.Size != null)
-        {
-            bIsSize = true;
-        }
-
-        if (bIsFill && bIsSize)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            if (bIsSize)
-            {
-                oThis._WriteInt2(3, Math.round(_border.Size * 36000));
-            }
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            // TODO: later rework it properly
-            //if (!_border.Unifill && _border.Color instanceof CDocumentColor)
-            //{
-            //    var _unifill = new AscFormat.CUniFill();
-            //    _unifill.fill = new AscFormat.CSolidFill();
-            //    _unifill.fill.color.color = new CRGBColor();
-//
-            //    _unifill.fill.color.color.RGBA.R = _border.Color.r;
-            //    _unifill.fill.color.color.RGBA.G = _border.Color.g;
-            //    _unifill.fill.color.color.RGBA.B = _border.Color.b;
-//
-            //    oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-            //}
-
-            oThis.WriteRecord2(0, _border.Unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-        }
-
-        oThis.WriteRecord2(1, _border.LineRef, oThis.WriteStyleRef);
+        oThis.WriteRecord2(0, oThis.GetTableBorderLn(_border, false), oThis.WriteLn);
+        if (_border.Value != border_None)
+            oThis.WriteRecord2(1, _border.LineRef, oThis.WriteStyleRef);
     };
     // --------------------------------------------------------------------------
 }
