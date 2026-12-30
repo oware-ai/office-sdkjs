@@ -3147,11 +3147,9 @@ Paragraph.prototype.private_DrawBarTabs = function(CurPage, CurLine, pGraphics, 
 	if (!Pr || !Pr.ParaPr || !Pr.ParaPr.Tabs)
 		return;
 
-	var oRun = this.Content[0];
-	if (!oRun)
-		return;
-
-	var oTextPr = oRun.Get_CompiledPr(false);
+	// An equation, a bookmark or a content control in front of the text has no text properties of its own
+	var oRun    = this.Content.find(function(item) {return para_Run === item.Type;});
+	var oTextPr = oRun ? oRun.Get_CompiledPr(false) : Pr.TextPr;
 	if (!oTextPr || !oTextPr.Color)
 		return;
 

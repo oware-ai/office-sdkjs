@@ -194,6 +194,7 @@ function loadDrawBarTabs() {
 	const ctx = vm.createContext({
 		g_dKoef_pt_to_mm: 25.4 / 72,
 		tab_Bar: 0,
+		para_Run: 39,
 		c_oAscLineDrawingRule: {Left: 0}
 	});
 	vm.runInContext('function Paragraph() {}\n' + slice(paragraph, 'Paragraph.prototype.private_DrawBarTabs = function', '\n};\n'), ctx);
@@ -204,7 +205,7 @@ test('bar tabs draw a vertical line at the stop', () => {
 	const ctx = loadDrawBarTabs();
 	const calls = [];
 	const para = Object.create(ctx.Paragraph.prototype);
-	para.Content = [{Get_CompiledPr: () => ({Color: {r: 17, g: 34, b: 51}})}];
+	para.Content = [{Type: 39, Get_CompiledPr: () => ({Color: {r: 17, g: 34, b: 51}})}];
 	para.Pages = [{Y: 10, X: 20, XLimit: 120}];
 	para.Lines = [{Top: 2, Bottom: 7, Y: 5, Metrics: {Ascent: 3, Descent: 2}}];
 	para.isRtlDirection = () => false;
@@ -220,7 +221,7 @@ test('bar tabs use line bounds and RTL tab positions', () => {
 	const ctx = loadDrawBarTabs();
 	const calls = [];
 	const para = Object.create(ctx.Paragraph.prototype);
-	para.Content = [{Get_CompiledPr: () => ({Color: {r: 17, g: 34, b: 51}})}];
+	para.Content = [{Type: 39, Get_CompiledPr: () => ({Color: {r: 17, g: 34, b: 51}})}];
 	para.Pages = [{Y: 10, X: 20, XLimit: 120}];
 	para.Lines = [{Top: 4, Bottom: 9, Y: 5, Metrics: {Ascent: 3, Descent: 2}}];
 	para.isRtlDirection = () => true;
@@ -231,4 +232,24 @@ test('bar tabs use line bounds and RTL tab positions', () => {
 	assert.equal(calls[0][1], 90);
 	assert.equal(calls[0][2], 14);
 	assert.equal(calls[0][3], 19);
+});
+
+test('bar tabs are drawn when the paragraph starts with an equation', () => {
+	const ctx = loadDrawBarTabs();
+	const draw = (content) => {
+		const colors = [];
+		const para = Object.create(ctx.Paragraph.prototype);
+		para.Content = content;
+		para.Pages = [{Y: 10, X: 20, XLimit: 120}];
+		para.Lines = [{Top: 2, Bottom: 7}];
+		para.isRtlDirection = () => false;
+		para.private_DrawBarTabs(0, 0, {p_color: (...args) => colors.push(args[0]), drawVerLine: () => {}}, {
+			getParagraphCompiledPr: () => ({TextPr: {Color: {r: 1, g: 2, b: 3}},
+				ParaPr: {Tabs: {GetCount: () => 1, Get: () => ({Value: ctx.tab_Bar, Pos: 30})}}})
+		});
+		return colors;
+	};
+	const equation = {Type: 40};
+	assert.deepEqual(draw([equation, {Type: 39, Get_CompiledPr: () => ({Color: {r: 17, g: 34, b: 51}})}]), [17]);
+	assert.deepEqual(draw([equation]), [1]);
 });
