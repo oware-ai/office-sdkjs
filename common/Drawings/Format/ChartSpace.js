@@ -4493,6 +4493,7 @@ function(window, undefined) {
 									unifill2 = AscFormat.CorrectUniFill(unifill, pt.compiledMarker.brush, this.getEditorType());
 									unifill2.convertToPPTXMods();
 									oDataPoint.marker.spPr.setFill(unifill2);
+									checkInvertedPoint(pt, oDataPoint);
 								}
 							} else {
 								if (!oDataPoint.spPr) {
@@ -7990,9 +7991,10 @@ function(window, undefined) {
 							if(ser.compiledSeriesMarker) {
 								var pts = ser.getNumPts();
 								union_marker.marker = AscFormat.CreateMarkerGeometryByType(ser.compiledSeriesMarker.symbol);
-								if(pts[0] && pts[0].compiledMarker) {
-									union_marker.marker.brush = pts[0].compiledMarker.brush;
-									union_marker.marker.pen = pts[0].compiledMarker.pen;
+								const colored = AscFormat.CBubbles.getLegendMarker(ser, pts);
+								if(colored) {
+									union_marker.marker.brush = colored.brush;
+									union_marker.marker.pen = colored.pen;
 
 								}
 							}
@@ -9068,7 +9070,7 @@ function(window, undefined) {
 								if (pt.compiledMarker) {
 									var oMarker = pt.compiledMarker.createDuplicate();
 									oDataPoint.setMarker(oMarker);
-									fSaveChartObjectSourceFormatting(pt.compiledMarker, oMarker, oTheme, oColorMap);
+									fSaveChartObjectSourceFormatting(AscFormat.CBubbles.getFlatMarker(pt.compiledMarker), oMarker, oTheme, oColorMap);
 								}
 							}
 						}
@@ -10218,12 +10220,24 @@ function(window, undefined) {
 
 		}
 	};
-	CChartSpace.prototype.invertNegativePoints = function () {
+	/**
+	 * @returns {function(CUniFill|CLn)} - calculates the colors of a fill or a line
+	 */
+	CChartSpace.prototype.getColorCalculation = function () {
 		const parents = this.getParentObjects();
 		const clrMapOvr = this.clrMapOvr;
-		const calculate = function (item) {
+		return function (item) {
 			item.calculate(parents.theme, parents.slide, parents.layout, parents.master, {R: 0, G: 0, B: 0, A: 255}, clrMapOvr);
 		};
+	};
+	CChartSpace.prototype.calculateBubbleColors = function (chart) {
+		const bubbles = AscFormat.CBubbles.get(chart);
+		if (bubbles) {
+			AscFormat.ExecuteNoHistory(bubbles.calculateColors, bubbles, [this.getColorCalculation()]);
+		}
+	};
+	CChartSpace.prototype.invertNegativePoints = function () {
+		const calculate = this.getColorCalculation();
 		this.getAllSeries().forEach(function (series) {
 			if (series.getObjectType() === AscDFH.historyitem_type_BarSeries) {
 				series.invertNegativePoints(calculate);
@@ -10443,6 +10457,7 @@ function(window, undefined) {
 						if (oCurChart.scatterStyle === AscFormat.SCATTER_STYLE_MARKER || oCurChart.scatterStyle === AscFormat.SCATTER_STYLE_LINE_MARKER || oCurChart.scatterStyle === AscFormat.SCATTER_STYLE_SMOOTH_MARKER) {
 							recalculateMarkers2();
 						}
+						this.calculateBubbleColors(oCurChart);
 						break;
 					}
 					default: {

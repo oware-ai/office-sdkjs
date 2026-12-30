@@ -1716,6 +1716,7 @@ CChartsDrawer.prototype =
 			var minMaxAxis = getMinMaxCurCharts(axisCharts, axObj);
 			axObj.min = minMaxAxis.min;
 			axObj.max = minMaxAxis.max;
+			axObj.bubblePadding = AscFormat.CBubbles.getAxisPadding(axisCharts[0]);
 		}
 
 		let boundaries = {};
@@ -2260,7 +2261,7 @@ CChartsDrawer.prototype =
 		var bIsManualStep = false;
 		let t = this;
 		let calcAxisMinMax = function (isDefaultMinMax) {
-			let trueMinMax = t._getTrueMinMax((manualMin !== null && manualMin < yMin) ? manualMin : yMin, (manualMax !== null && manualMax > yMax) ? manualMax : yMax, isDefaultMinMax, isScatter, manualMax);
+			let trueMinMax = t._getPaddedMinMax(axis.bubblePadding, (manualMin !== null && manualMin < yMin) ? manualMin : yMin, (manualMax !== null && manualMax > yMax) ? manualMax : yMax, isDefaultMinMax, isScatter, manualMax);
 			let _axisMin, _axisMax, _step, firstDegree;
 			// TODO temporary check for incorrect minimum and maximum values
 			if (manualMax && manualMin && manualMax < manualMin) {
@@ -2744,8 +2745,25 @@ CChartsDrawer.prototype =
 		return step;
 	},
 
-	_getTrueMinMax: function (yMin, yMax, isStackedType, isScatter, isMaxSet) {
+	/**
+	 * The range of an axis of a bubble chart, see CBubbles.getAxisPadding
+	 */
+	_getBubbleMinMax: function (min, max, padding) {
+		if (max <= 0 && min < 0) {
+			const mirrored = this._getBubbleMinMax(-max, -min, padding);
+			return {min: -mirrored.max, max: -mirrored.min};
+		}
+		const fromZero = min >= 0 && (max === min || (max - min) / max > 1 / 6);
+		const room = ((fromZero ? max : max - min) || 1) * padding;
+		return {min: fromZero ? Math.min(0, min - room) : min - room, max: max + room};
+	},
 
+	_getPaddedMinMax: function (bubblePadding, yMin, yMax, isStackedType, isScatter, isMaxSet) {
+		return AscFormat.isRealNumber(bubblePadding) ? this._getBubbleMinMax(yMin, yMax, bubblePadding)
+			: this._getTrueMinMax(yMin, yMax, isStackedType, isScatter, isMaxSet);
+	},
+
+	_getTrueMinMax: function (yMin, yMax, isStackedType, isScatter, isMaxSet) {
 		var axisMax, axisMin, diffMaxMin;
 		var cDiff = 1/6;
 		// added a fix to the first branch: if the minimum value turns out to be 0, then the maximum is calculated
@@ -6292,6 +6310,40 @@ CChartsDrawer.prototype =
 		return isCone && (verge === 0 || verge === 5);
 	},
 
+	/**
+	 * The side of a cone or cylinder is darker towards its edges
+	 * @param {CUniFill} brush
+	 * @param {number} shape
+	 * @param {number} verge
+	 * @param {number} angle - of the gradient, in 1/60000 of a degree
+	 * @returns {CUniFill}
+	 */
+	getRoundBrush: function (brush, shape, verge, angle) {
+		const isRound = shape === AscFormat.BAR_SHAPE_CYLINDER || this.checkingPenForDrawing(shape, 0);
+		const color = brush && brush.fill instanceof AscFormat.CSolidFill && brush.fill.color;
+		if (!isRound || !color || (verge !== c_oChartBar3dFaces.front && verge !== c_oChartBar3dFaces.back)) {
+			return brush;
+		}
+
+		const fill = new AscFormat.CGradFill();
+		[[0, 60000], [40000, null], [100000, 50000]].forEach(function (stop) {
+			const gs = new AscFormat.CGs();
+			gs.setPos(stop[0]);
+			gs.setColor(color.createDuplicate());
+			if (stop[1]) {
+				gs.color.addColorMod(new AscFormat.CColorMod("shade", stop[1]));
+			}
+			fill.addColor(gs);
+		});
+		fill.setLin(new AscFormat.GradLin());
+		fill.lin.setAngle(angle);
+		const res = brush.createDuplicate();
+		res.setFill(fill);
+		const parents = this.cChartSpace.getParentObjects();
+		res.calculate(parents.theme, parents.slide, parents.layout, parents.master, new AscFormat.CUniColor().RGBA, this.cChartSpace.clrMapOvr);
+		return res;
+	},
+
 	getAutoSum: function (startM, endM, startN, endN, calcFunc) {
 		var res = 0;
 		for (var i = startM; i <= endM; i++) {
@@ -7230,16 +7282,14 @@ drawBarChart.prototype = {
 	_DrawBars3D: function () {
 		var t = this;
 
-		var drawVerges = function (i, j, paths, onlyLessNull, k, isNotPen, isNotBrush) {
+		var drawVerges = function (i, j, paths, onlyLessNull, k, shapeType) {
 			var brush = null, pen = null, options;
 			options = t._getOptionsForDrawing(i, j, onlyLessNull);
 			if (paths !== null && options !== null) {
-				if (!isNotPen) {
+				if (!t.cChartDrawer.checkingPenForDrawing(shapeType, k)) {
 					pen = options.pen;
 				}
-				if (!isNotBrush) {
-					brush = options.brush;
-				}
+				brush = t.cChartDrawer.getRoundBrush(options.brush, shapeType, k, 0);
 
 				if (pen && pen.Join) {
 					pen = pen.createDuplicate();
@@ -7251,22 +7301,20 @@ drawBarChart.prototype = {
 			}
 		};
 
-		var index, faces, face, isNotPen;
+		var index, faces, face;
 		if (this.subType !== "standard") {
 			for (var i = 0; i < this.sortParallelepipeds.length; i++) {
 				index = this.sortParallelepipeds[i].nextIndex;
 				faces = this.temp[index].faces;
 				for (var j = 0; j < faces.length; j++) {
 					face = faces[j];
-					isNotPen = this.cChartDrawer.checkingPenForDrawing(face.shapeType, face.verge);
-					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, isNotPen);
+					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, face.shapeType);
 				}
 			}
 		} else {
 			for (var i = 0; i < this.sortZIndexPaths.length; i++) {
-				isNotPen = this.cChartDrawer.checkingPenForDrawing(this.sortZIndexPaths[i].shapeType, this.sortZIndexPaths[i].verge);
 				drawVerges(this.sortZIndexPaths[i].seria, this.sortZIndexPaths[i].point,
-					this.sortZIndexPaths[i].paths, null, this.sortZIndexPaths[i].verge, isNotPen);
+					this.sortZIndexPaths[i].paths, null, this.sortZIndexPaths[i].verge, this.sortZIndexPaths[i].shapeType);
 			}
 		}
 
@@ -11988,33 +12036,31 @@ drawHBarChart.prototype = {
 	_DrawBars3D: function () {
 		var t = this;
 
-		var drawVerges = function (i, j, paths, onlyLessNull, k, isNotPen, isNotBrush) {
+		var drawVerges = function (i, j, paths, onlyLessNull, k, shapeType, isNotBrush) {
 			var brush, pen, options;
 			options = t._getOptionsForDrawing(i, j, onlyLessNull);
 			if (paths !== null && options !== null) {
-				if (!isNotPen) {
+				if (!t.cChartDrawer.checkingPenForDrawing(shapeType, k)) {
 					pen = options.pen;
 				}
 				if (!isNotBrush) {
-					brush = options.brush;
+					brush = t.cChartDrawer.getRoundBrush(options.brush, shapeType, k, 5400000);
 				}
 
 				t._drawBar3D(paths, pen, brush, k);
 			}
 		};
 
-		var index, faces, face, isNotPen;
+		var index, faces, face;
 		if (this.cChartDrawer.processor3D.view3D.getRAngAx()) {
 			for (var i = 0; i < this.sortZIndexPaths.length; i++) {
-				isNotPen = this.cChartDrawer.checkingPenForDrawing(this.sortZIndexPaths[i].shapeType, this.sortZIndexPaths[i].verge);
 				drawVerges(this.sortZIndexPaths[i].seria, this.sortZIndexPaths[i].point,
-					this.sortZIndexPaths[i].darkPaths, null, this.sortZIndexPaths[i].verge, isNotPen, true);
+					this.sortZIndexPaths[i].darkPaths, null, this.sortZIndexPaths[i].verge, this.sortZIndexPaths[i].shapeType, true);
 			}
 
 			for (var i = 0; i < this.sortZIndexPaths.length; i++) {
-				isNotPen = this.cChartDrawer.checkingPenForDrawing(this.sortZIndexPaths[i].shapeType, this.sortZIndexPaths[i].verge);
 				drawVerges(this.sortZIndexPaths[i].seria, this.sortZIndexPaths[i].point,
-					this.sortZIndexPaths[i].frontPaths, null, this.sortZIndexPaths[i].verge, isNotPen);
+					this.sortZIndexPaths[i].frontPaths, null, this.sortZIndexPaths[i].verge, this.sortZIndexPaths[i].shapeType);
 			}
 		} else if (this.sortParallelepipeds)  {
 			for (var i = 0; i < this.sortParallelepipeds.length; i++) {
@@ -12022,8 +12068,7 @@ drawHBarChart.prototype = {
 				faces = this.temp[index].faces;
 				for (var j = 0; j < faces.length; j++) {
 					face = faces[j];
-					isNotPen = this.cChartDrawer.checkingPenForDrawing(face.shapeType, face.verge);
-					drawVerges(face.seria, face.point, face.darkPaths, null, face.verge, isNotPen, true);
+					drawVerges(face.seria, face.point, face.darkPaths, null, face.verge, face.shapeType, true);
 				}
 			}
 
@@ -12032,8 +12077,7 @@ drawHBarChart.prototype = {
 				faces = this.temp[index].faces;
 				for (var j = 0; j < faces.length; j++) {
 					face = faces[j];
-					isNotPen = this.cChartDrawer.checkingPenForDrawing(face.shapeType, face.verge);
-					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, isNotPen);
+					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, face.shapeType);
 				}
 			}
 		}
@@ -14923,6 +14967,7 @@ drawScatterChart.prototype = {
 		const catMax = this.catAx && this.catAx.scaling ? this.catAx.scaling.max : null;
 		const valMin = this.valAx && this.valAx.scaling ? this.valAx.scaling.min : null;
 		const valMax = this.valAx && this.valAx.scaling ? this.valAx.scaling.max : null;
+		const bubbles = AscFormat.CBubbles.get(this.chart);
 
 		let t = this;
 		let _initObjs = function (_index) {
@@ -14991,7 +15036,7 @@ drawScatterChart.prototype = {
 						let x = this.cChartDrawer.getYPosition(xVal, this.catAx, true);
 						let y = this.cChartDrawer.getYPosition(yVal, this.valAx, true);
 						if (isPassedCatMax && isPassedCatMin && isPassedValMax && isPassedValMin) {
-							this.paths.points[i].push(this.cChartDrawer.calculatePoint(x, y, compiledMarkerSize, compiledMarkerSymbol));
+							this.paths.points[i].push(this._calculateMarker(bubbles, seria, idx, x, y, compiledMarkerSize, compiledMarkerSymbol));
 						}
 						let errBars = this.chart.series[i].errBars[0];
 						if (errBars) {
@@ -15063,6 +15108,16 @@ drawScatterChart.prototype = {
 		}
 
 		this._calculateAllLines(points);
+	},
+
+	_calculateMarker: function (bubbles, seria, idx, x, y, size, symbol) {
+		if (!bubbles) {
+			return this.cChartDrawer.calculatePoint(x, y, size, symbol);
+		}
+		const pxToMM = this.chartProp.pxToMM;
+		const diameter = bubbles.getDiameter(seria, idx, this.chartProp.trueWidth / pxToMM, this.chartProp.trueHeight / pxToMM);
+		// calculatePoint gives a circle with the diameter size / 2.69
+		return diameter > 0 ? this.cChartDrawer.calculatePoint(x, y, diameter * 2.69, AscFormat.SYMBOL_CIRCLE) : null;
 	},
 
 	_recalculateScatter2: function () {

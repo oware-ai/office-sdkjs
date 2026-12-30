@@ -5682,6 +5682,14 @@ function getChartOfFile(chart) {
             bubbles.bubble3D = file.bubble3D;
             bubbles.invertIfNegative = file.invertIfNegative;
         }
+        bubbles.dPt = (ser.dPt || []).map(function (dPt) {
+            if (!dPt.marker || !dPt.marker.spPr)
+                return dPt;
+            const bubble = Object.create(dPt);
+            bubble.spPr = dPt.marker.spPr;
+            bubble.marker = null;
+            return bubble;
+        });
         return bubbles;
     });
     return result;

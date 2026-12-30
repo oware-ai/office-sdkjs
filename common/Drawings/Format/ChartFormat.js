@@ -4755,6 +4755,9 @@
 		if (this.getObjectType() === AscDFH.historyitem_type_BarSeries) {
 			// a point doesn't look at what the series says
 			dPt.setInvertIfNegative(isInvertIfNegative(this));
+		} else if (this.fileSeries) {
+			dPt.setInvertIfNegative(isInvertIfNegative(this.fileSeries));
+			dPt.setBubble3D(!!this.fileSeries.bubble3D);
 		}
 		this.addDPt(dPt);
 		return dPt;
@@ -9933,11 +9936,19 @@
 		}
 	};
 	CBarSeries.prototype.invertPoint = function (point, dPt, calculate) {
+		const ownLine = dPt && dPt.spPr && dPt.spPr.ln && dPt.spPr.ln.Fill ? dPt.spPr.ln : this.spPr && this.spPr.ln;
+		invertChartPoint(point, ownLine, this.getInvertedSolidFill(), calculate);
+	};
+	/**
+	 * @param {{brush: CUniFill, pen: CLn}} point - gets the inverted colors
+	 * @param {?CLn} ownLine - the line the file gives
+	 * @param {?CUniFill} ownFill - the inverted color the file gives
+	 * @param {function(CUniFill|CLn)} calculate
+	 */
+	function invertChartPoint(point, ownLine, ownFill, calculate) {
 		const fill = point.brush.fill;
 		if (fill instanceof AscFormat.CSolidFill) {
-			const ownFill = this.getInvertedSolidFill();
 			point.brush = ownFill || AscFormat.CreateSolidFillRGB(255, 255, 255);
-			const ownLine = dPt && dPt.spPr && dPt.spPr.ln && dPt.spPr.ln.Fill ? dPt.spPr.ln : this.spPr && this.spPr.ln;
 			const lineFill = ownLine && ownLine.Fill && ownLine.Fill.fill;
 			if (!ownFill && (!lineFill || lineFill instanceof AscFormat.CNoFill)) {
 				// a white column without a line would not be seen
@@ -9959,7 +9970,7 @@
 			return;
 		}
 		calculate(point.brush);
-	};
+	}
     CBarSeries.prototype.setInvertIfNegative = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsBool(this, AscDFH.historyitem_BarSeries_SetInvertIfNegative, this.invertIfNegative, pr));
         this.invertIfNegative = pr;
@@ -10627,6 +10638,9 @@
     }
 
     InitClass(CDPt, CBaseChartObject, AscDFH.historyitem_type_DPt);
+	CDPt.prototype.handleUpdateFill = CDPt.prototype.handleUpdateLn = function() {
+		this.onChartInternalUpdate();
+	};
     CDPt.prototype.getChildren = function() {
         var aRet = [];
         aRet.push(this.marker);
@@ -12111,6 +12125,9 @@
     }
 
     InitClass(CMarker, CBaseChartObject, AscDFH.historyitem_type_Marker);
+	CMarker.prototype.handleUpdateFill = CMarker.prototype.handleUpdateLn = function() {
+		this.onChartInternalUpdate();
+	};
     CMarker.prototype.getChildren = function() {
         return [this.spPr];
     };
@@ -20561,6 +20578,8 @@
     window['AscFormat'].CValAx = CValAx;
     window['AscFormat'].CBandFmt = CBandFmt;
     window['AscFormat'].CBarSeries = CBarSeries;
+	window['AscFormat'].isInvertIfNegative = isInvertIfNegative;
+	window['AscFormat'].invertChartPoint = invertChartPoint;
     window['AscFormat'].CBubbleChart = CBubbleChart;
     window['AscFormat'].CBubbleSeries = CBubbleSeries;
     window['AscFormat'].CCat = CCat;

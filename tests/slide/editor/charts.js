@@ -767,6 +767,14 @@ $(function ()
 		series.handleOnChangeSheetName("Sheet1", "Data");
 		assert.strictEqual(series.fileSeries.bubbleSize.numRef.f, "Data!$D$2:$D$4", "The sizes follow the name of the sheet");
 
+		const dPt = series.createDPt(1);
+		dPt.setMarker(new AscFormat.CMarker());
+		dPt.marker.setSpPr(new AscFormat.CSpPr());
+		dPt.marker.spPr.setFill(AscFormat.CreateSolidFillRGB(7, 2, 3));
+		const savedPoint = Reopen(result).chart.plotArea.charts[0].series[0].getDptByIdx(1);
+		assert.strictEqual(savedPoint.spPr.Fill.fill.color.color.RGBA.R, 7, "The color of one bubble is saved");
+		assert.deepEqual([savedPoint.marker, savedPoint.bubble3D, savedPoint.invertIfNegative], [null, true, false], "Like the series");
+
 		series.spPr.setFill(AscFormat.CreateSolidFillRGB(9, 2, 3));
 		assert.strictEqual(Reopen(result).chart.plotArea.charts[0].series[0].fileSeries.spPr.Fill.fill.color.color.RGBA.R, 9, "A new colour is saved");
 
@@ -775,6 +783,90 @@ $(function ()
 		assert.strictEqual(GetSavedTypes(result), "Scatter", "The selected type is saved");
 		AscCommon.History.Undo();
 		assert.strictEqual(GetSavedTypes(result), "Bubble", "Undo");
+	});
+
+	QUnit.test("Bubbles have the sizes and colors of the file", function (assert)
+	{
+		function SetNumbers(source, values)
+		{
+			const cache = new AscFormat.CNumLit();
+			cache.setPtCount(values.length);
+			values.forEach(function (value, idx)
+			{
+				const point = new AscFormat.CNumericPoint();
+				point.setIdx(idx);
+				point.setVal(value);
+				cache.addPt(point);
+			});
+			source.numRef.setNumCache(cache);
+		}
+		const chartSpace = AddApiChart("scatter", 2).Chart;
+		const file = ReplaceChart(chartSpace, new AscFormat.CBubbleChart());
+		file.setShowNegBubbles(true);
+		file.series.forEach(function (series, idx)
+		{
+			series.setSpPr(new AscFormat.CSpPr());
+			series.spPr.setFill(AscFormat.CreateSolidFillRGB(1 + idx, 2, 3));
+			series.setInvertIfNegative(true);
+			series.setBubbleSize(GetSizes("Sheet1!$D$2:$D$4"));
+			SetNumbers(series.bubbleSize, idx ? [0, 1, 2] : [-4, 16, 4]);
+		});
+		const opened = Reopen(chartSpace);
+		const chart = opened.chart.plotArea.charts[0];
+		const series = chart.series[0];
+		function GetDiameters()
+		{
+			const bubbles = AscFormat.CBubbles.get(chart);
+			return [0, 1, 2].map(function (idx) {return bubbles.getDiameter(series, idx, 200, 100);});
+		}
+		assert.deepEqual(GetDiameters(), [12.5, 25, 12.5], "The area shows the size");
+		chart.fileChart.setSizeRepresents(AscFormat.SIZE_REPRESENTS_W);
+		assert.deepEqual(GetDiameters(), [6.25, 25, 6.25], "The width shows the size");
+		chart.fileChart.setBubbleScale(200);
+		assert.deepEqual(GetDiameters(), [12.5, 50, 12.5], "Scale");
+		chart.fileChart.setShowNegBubbles(false);
+		assert.deepEqual(GetDiameters(), [0, 50, 12.5], "Without negative bubbles");
+		assert.strictEqual(AscFormat.CBubbles.get(chart).getDiameter(chart.series[1], 0, 200, 100), 0, "Size 0");
+
+		opened.recalculateMarkers();
+		const colors = series.getNumPts().map(function (point) {return point.compiledMarker.brush.fill.color.RGBA.R;});
+		assert.deepEqual(colors, [255, 1, 1], "A negative size is white");
+		assert.strictEqual(series.getNumPts()[0].compiledMarker.pen.Fill.fill.color.RGBA.R, 0, "It has a black line");
+		opened.SetMarkerFill(AscFormat.CreateSolidFillRGB(7, 2, 3), 0, 0);
+		opened.recalculateMarkers();
+		assert.strictEqual(series.compiledSeriesMarker.brush.fill.color.RGBA.R, 1, "The legend has the color of the series");
+	});
+
+	QUnit.test("A new color of one point or marker is shown at once", function (assert)
+	{
+		const chart = AddApiChart("scatter", 2);
+		const chartSpace = chart.Chart;
+		const fill = AscFormat.CreateSolidFillRGB(7, 2, 3);
+		chartSpace.recalculateMarkers();
+		function Check(change, message)
+		{
+			chartSpace.recalcInfo.recalculateMarkers = false;
+			chartSpace.recalcInfo.recalculateSeriesColors = false;
+			assert.ok(change(), message);
+			assert.deepEqual([chartSpace.recalcInfo.recalculateMarkers, chartSpace.recalcInfo.recalculateSeriesColors], [true, true], message + ": update");
+		}
+		Check(function () {return chartSpace.SetMarkerFill(fill, 0, 1);}, "Marker");
+		Check(function () {return chartSpace.SetDataPointFill(fill, 0, 1);}, "Point");
+	});
+
+	QUnit.test("The axes of a bubble chart leave room for the bubbles", function (assert)
+	{
+		const drawer = AscFormat.CChartsDrawer.prototype;
+		function Check(min, max, expected)
+		{
+			const res = drawer._getPaddedMinMax(1 / 6, min, max, false, true, null);
+			assert.deepEqual([res.min, res.max].map(function (value) {return Math.round(value * 100) / 100;}), expected, min + " to " + max);
+		}
+		Check(80, 100, [0, 116.67]);
+		Check(80, 90, [78.33, 91.67]);
+		Check(-13, 16, [-17.83, 20.83]);
+		Check(-100, -80, [-116.67, 0]);
+		Check(5, 5, [0, 5.83]);
 	});
 
 	QUnit.test("A pie of pie stays one", function (assert)

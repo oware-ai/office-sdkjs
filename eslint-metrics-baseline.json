@@ -748,7 +748,7 @@
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateAxes = function () {": 74,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateAxesSet = function(aAxesSet, oRect, oBaseRect, nIndex, fForceContentWidth) {": 107,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateDLbls = function () {": 23,
-		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateLegend = function () {": 217,
+		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateLegend = function () {": 216,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculatePenBrush = function () {": 60,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculatePivotReferences = function () {": 46,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculatePlotAreaChartBrush = function () {": 22,
