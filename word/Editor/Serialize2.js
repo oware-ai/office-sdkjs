@@ -4278,10 +4278,10 @@ function Binary_oMathWriter(memory, oMathPara, saveParams)
 	this.WriteMcPr = function(props)
 	{
 		var oThis = this;
-		if (null != props.mcJc)
-			this.bs.WriteItem(c_oSer_OMathBottomNodesType.McJc, function(){oThis.WriteMcJc(props.mcJc);});
 		if (null != props.count)
 			this.bs.WriteItem(c_oSer_OMathBottomNodesType.Count, function(){oThis.WriteCount(props.count);});
+		if (null != props.mcJc)
+			this.bs.WriteItem(c_oSer_OMathBottomNodesType.McJc, function(){oThis.WriteMcJc(props.mcJc);});
 	}
     this.WriteMcJc = function(MJc)
     {
