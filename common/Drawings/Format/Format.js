@@ -5996,6 +5996,7 @@
 			this.path = null;
 
 			this.rotateWithShape = null;
+			this.kept = undefined; // how the gradient is repeated, see KeptValues
 		}
 
 		InitClass(CGradFill, CBaseFill, 0);
@@ -6011,6 +6012,7 @@
 			for (var i = 0; i < this.colors.length; ++i) {
 				_ret.colors.push(this.colors[i].saveSourceFormatting());
 			}
+			_ret.kept = this.kept;
 			return _ret;
 		};
 		CGradFill.prototype.check = function (theme, colorMap) {
@@ -6071,6 +6073,7 @@
 				this.path.Write_ToBinary(w);
 			}
 			writeBool(w, this.rotateWithShape);
+			AscWord.KeptValues.WriteOptional(this.kept, w);
 		};
 		CGradFill.prototype.Read_FromBinary = function (r) {
 			var len = r.GetLong();
@@ -6091,6 +6094,7 @@
 				this.path = null;
 			}
 			this.rotateWithShape = readBool(r);
+			this.kept = AscWord.KeptValues.ReadOptional(r);
 		};
 		CGradFill.prototype.IsIdentical = function (fill) {
 			if (fill == null) {
@@ -6118,7 +6122,7 @@
 				return false;
 			}
 
-			return true;
+			return AscWord.KeptValues.IsEqual(this.kept, fill.kept);
 		};
 		CGradFill.prototype.createDuplicate = function () {
 			var duplicate = new CGradFill();
@@ -6135,6 +6139,7 @@
 			if (this.rotateWithShape != null)
 				duplicate.rotateWithShape = this.rotateWithShape;
 
+			duplicate.kept = this.kept;
 			return duplicate;
 		};
 		CGradFill.prototype.compare = function (fill) {
@@ -6167,6 +6172,7 @@
 			if(this.rotateWithShape === fill.rotateWithShape) {
 				_ret.rotateWithShape = this.rotateWithShape;
 			}
+			_ret.kept = AscWord.KeptValues.GetCommon(this.kept, fill.kept);
 			return _ret;
 		};
 		CGradFill.prototype.getColorsCount = function() {
@@ -7727,6 +7733,7 @@
 			CBaseNoIdObject.call(this);
 			this.Fill = null;//new CUniFill();
 			this.prstDash = null;
+			this.custDash = null; // dash, space, dash, space, ... in 1/1000 percent of the width, instead of a preset
 
 			this.Join = null;
 			this.headEnd = null;
@@ -7751,6 +7758,9 @@
 				_ret.prstDash = this.prstDash;
 			} else {
 				_ret.prstDash = undefined;
+			}
+			if (this.isEqualCustDash(line)) {
+				_ret.custDash = this.custDash;
 			}
 			if (this.Join === line.Join) {
 				_ret.Join = this.Join;
@@ -7786,6 +7796,9 @@
 
 			if (ln.prstDash != null) {
 				this.setPrstDash(ln.prstDash);
+			}
+			else if (ln.custDash) {
+				this.setCustDash(ln.custDash);
 			}
 
 			if (ln.Join != null) {
@@ -7837,6 +7850,7 @@
 			}
 
 			duplicate.prstDash = this.prstDash;
+			duplicate.custDash = this.custDash;
 			duplicate.Join = this.Join;
 			if (this.headEnd != null) {
 				duplicate.headEnd = this.headEnd.createDuplicate();
@@ -7856,7 +7870,7 @@
 			return ln && (this.Fill == null ? ln.Fill == null : this.Fill.IsIdentical(ln.Fill)) && (this.Join == null ? ln.Join == null : this.Join.IsIdentical(ln.Join))
 				&& (this.headEnd == null ? ln.headEnd == null : this.headEnd.IsIdentical(ln.headEnd))
 				&& (this.tailEnd == null ? ln.tailEnd == null : this.tailEnd.IsIdentical(ln.tailEnd)) &&
-				this.algn == ln.algn && this.cap == ln.cap && this.cmpd == ln.cmpd && this.w == ln.w && this.prstDash === ln.prstDash;
+				this.algn == ln.algn && this.cap == ln.cap && this.cmpd == ln.cmpd && this.w == ln.w && this.prstDash === ln.prstDash && this.isEqualCustDash(ln);
 		};
 		CLn.prototype.isEqual = function (ln) {
 			return this.IsIdentical(ln);
@@ -7866,6 +7880,31 @@
 		};
 		CLn.prototype.setPrstDash = function (prstDash) {
 			this.prstDash = prstDash;
+			this.custDash = null;
+		};
+		CLn.prototype.setCustDash = function (custDash) {
+			this.custDash = custDash && custDash.length > 1 ? custDash : null;
+			if (this.custDash)
+				this.prstDash = null;
+		};
+		CLn.prototype.isWithoutDash = function () {
+			return this.prstDash === null && !this.custDash;
+		};
+		CLn.prototype.isEqualCustDash = function (ln) {
+			return (this.custDash || []).join() === (ln.custDash || []).join();
+		};
+		/**
+		 * Lengths of dashes and spaces as parts of the width of the line
+		 * @returns {?number[]}
+		 */
+		CLn.prototype.getDashPattern = function () {
+			if (this.custDash) {
+				// Without any length, or with one nobody can see, it is a solid line
+				const pattern = this.custDash.map(function (length) { return length / 100000; });
+				return pattern.reduce(function (sum, length) { return sum + length; }, 0) < 0.1 ? null : pattern;
+			}
+			const preset = null != this.prstDash && AscCommon.DashPatternPresets[this.prstDash];
+			return preset ? preset.slice() : null;
 		};
 		CLn.prototype.setJoin = function (join) {
 			this.Join = join;
@@ -7915,6 +7954,9 @@
 			writeLong(w, this.cap);
 			writeLong(w, this.cmpd);
 			writeLong(w, this.w);
+			const custDash = this.custDash || [];
+			w.WriteLong(custDash.length);
+			custDash.forEach(function (length) { w.WriteLong(length); });
 		};
 		CLn.prototype.Read_FromBinary = function (r) {
 			if (r.GetBool()) {
@@ -7942,6 +7984,10 @@
 			this.cap = readLong(r);
 			this.cmpd = readLong(r);
 			this.w = readLong(r);
+			const custDash = [];
+			for (let count = r.GetLong(); count > 0; --count)
+				custDash.push(r.GetLong());
+			this.custDash = custDash.length ? custDash : null;
 		};
 		CLn.prototype.isNoFillLine = function () {
 			if (this.Fill) {
@@ -8280,7 +8326,7 @@
 			}
 			// Without the creationId: it is for one shape only
 			AscFormat.setKeptRecords(duplicate, this.keptRecords && this.keptRecords.filter(function(record) {
-				return AscCommon.c_nKeptPartRecord === record.type;
+				return 2 !== record.type;
 			}));
 			return duplicate;
 		};
@@ -11693,6 +11739,7 @@
 			this.wrap = null;
 			this.textFit = null;
 			this.prstTxWarp = null;
+			this.kept = undefined; // the text in space, see KeptValues
 			this.parent = null;
 		}
 
@@ -11943,6 +11990,7 @@
 			if (this.textFit) {
 				this.textFit.Write_ToBinary(w);
 			}
+			AscWord.KeptValues.WriteOptional(this.kept, w);
 		};
 		CBodyPr.prototype.Read_FromBinary2 = function (r) {
 			var flag = r.GetBool();
@@ -12066,6 +12114,7 @@
 				this.textFit = new CTextFit();
 				this.textFit.Read_FromBinary(r);
 			}
+			this.kept = AscWord.KeptValues.ReadOptional(r);
 		};
 		CBodyPr.prototype.setDefaultInsets = function() {
 			this.bIns = 45720 / 36000;
@@ -12133,6 +12182,7 @@
 			if (this.textFit) {
 				duplicate.textFit = this.textFit.CreateDublicate();
 			}
+			duplicate.kept = this.kept;
 			return duplicate;
 		};
 		CBodyPr.prototype.createDuplicateForSmartArt = function (oPr) {
@@ -12243,6 +12293,7 @@
 			if (bodyPr.numCol != null) {
 				this.numCol = bodyPr.numCol;
 			}
+			this.kept = AscWord.KeptValues.Merge(this.kept, bodyPr.kept);
 			return this;
 		};
 		CBodyPr.prototype.Write_ToBinary = function (w) {
@@ -12372,6 +12423,7 @@
 			if (this.textFit) {
 				this.textFit.Write_ToBinary(w);
 			}
+			AscWord.KeptValues.WriteOptional(this.kept, w);
 		};
 		CBodyPr.prototype.Read_FromBinary = function (r) {
 			var flag = r.GetBool();
@@ -12495,6 +12547,7 @@
 				this.textFit = new CTextFit();
 				this.textFit.Read_FromBinary(r)
 			}
+			this.kept = AscWord.KeptValues.ReadOptional(r);
 		};
 
 
@@ -17019,7 +17072,7 @@
 			}
 			if (AscFormat.isRealNumber(ln.prstDash)) {
 				ret.prstDash = ln.prstDash;
-			} else if (ln.prstDash === null) {
+			} else if (ln.isWithoutDash()) {
 				ret.prstDash = Asc.c_oDashType.solid;
 			}
 			if (true === _canChangeArrows)
@@ -17114,7 +17167,7 @@
 				ret.tailEnd.len = 2 - (_end_size % 3);
 			}
 			if (AscFormat.isRealNumber(asc_stroke.prstDash)) {
-				ret.prstDash = asc_stroke.prstDash;
+				ret.setPrstDash(asc_stroke.prstDash);
 			}
 			return ret;
 		}

@@ -84,6 +84,17 @@
 	{
 		return reader.GetBool() ? KeptValues.FromBinary(reader) : undefined;
 	};
+	KeptValues.GetFrom = function(kept, key)
+	{
+		return kept ? kept.Get(key) : undefined;
+	};
+	/**
+	 * @returns {KeptValues | undefined} undefined if there are no values
+	 */
+	KeptValues.prototype.GetFilled = function()
+	{
+		return this.GetKeys().length ? this : undefined;
+	};
 	KeptValues.IsEqual = function(kept1, kept2)
 	{
 		if (kept1 === kept2)

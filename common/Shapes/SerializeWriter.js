@@ -2514,7 +2514,7 @@ function CBinaryFileWriter()
 
         if (kept)
         {
-            [2, 6, 8, 9, 10, 11].forEach(function(id)
+            [2, 6, 8, 9, 10, 11, 13, 14].forEach(function(id)
             {
                 oThis.WriteKeptRecord(id, kept.Get("r" + id));
             });
@@ -2522,7 +2522,14 @@ function CBinaryFileWriter()
 
         if (hlinkObj != null && hlinkObj !== undefined)
         {
-            oThis.WriteRecord1(7, hlinkObj, oThis.WriteHyperlink);
+            oThis.WriteRecord1(7, hlinkObj, function(link)
+            {
+                oThis.WriteHyperlink(link, kept);
+            });
+        }
+        else
+        {
+            oThis.WriteKeptRecord(7, AscWord.KeptValues.GetFrom(kept, "r7"));
         }
 
         if (rPr.HighlightColor) {
@@ -2562,7 +2569,7 @@ function CBinaryFileWriter()
         oThis.WriteRecord1(0, HighlightColor, oThis.WriteUniColor);
     };
 
-    this.WriteHyperlink = function(hlink)
+    this.WriteHyperlink = function(hlink, kept)
     {
         oThis.WriteUChar(g_nodeAttributeStart);
 
@@ -2609,9 +2616,16 @@ function CBinaryFileWriter()
 
         oThis._WriteString1(0, url);
         oThis._WriteString2(2, action);
+        const getKept = AscWord.KeptValues.GetFrom.bind(null, kept);
+        oThis._WriteString2(3, getKept("link-tgtFrame"));
         oThis._WriteString2(4, hlink.tooltip);
+        oThis._WriteBool2(5, getKept("link-history"));
+        oThis._WriteBool2(6, getKept("link-highlightClick"));
+        oThis._WriteBool2(7, getKept("link-endSnd"));
 
         oThis.WriteUChar(g_nodeAttributeEnd);
+
+        oThis.WriteKeptRecord(0, getKept("link-snd"));
     };
 
     this.WriteTextFontTypeface = function(typeface, description)
@@ -2705,6 +2719,8 @@ function CBinaryFileWriter()
         {
             oThis.WriteRecord1(1, bodyPr.textFit, oThis.WriteTextFit);
         }
+        oThis.WriteKeptRecord(2, AscWord.KeptValues.GetFrom(bodyPr.kept, "r2"));
+        oThis.WriteKeptRecord(3, AscWord.KeptValues.GetFrom(bodyPr.kept, "r3"));
     };
 
 
@@ -3358,6 +3374,7 @@ function CBinaryFileWriter()
 
                 oThis.WriteUChar(g_nodeAttributeStart);
 
+                oThis._WriteUChar2(0, AscWord.KeptValues.GetFrom(fill.kept, "flip"));
                 if (null != fill.rotateWithShape)
                 {
                     oThis._WriteBool1(1, fill.rotateWithShape);
@@ -3405,6 +3422,7 @@ function CBinaryFileWriter()
                     oThis.WriteRecord2(0, fill.path.rect, oThis.WriteUniFillRect);
                     oThis.EndRecord();
                 }
+                oThis.WriteKeptRecord(3, AscWord.KeptValues.GetFrom(fill.kept, "tileRect"));
 
                 oThis.EndRecord();
                 break;
@@ -3548,6 +3566,11 @@ function CBinaryFileWriter()
         oThis.WriteRecord1(2, ln.Join, oThis.WriteLineJoin);
         oThis.WriteRecord2(3, ln.headEnd, oThis.WriteLineEnd);
         oThis.WriteRecord2(4, ln.tailEnd, oThis.WriteLineEnd);
+        oThis.WriteRecord2(200, ln.custDash, function(custDash)
+        {
+            oThis.WriteULong(custDash.length);
+            custDash.forEach(function(length) { oThis.WriteULong(length); });
+        });
     };
 
     this.WriteLineJoin = function(join)
@@ -4977,7 +5000,10 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeEnd);
         oThis.WriteRecord2(0, cNvPr.hlinkClick, oThis.Write_Hyperlink2);
         oThis.WriteRecord2(1, cNvPr.hlinkHover, oThis.Write_Hyperlink2);
-        oThis.WriteKeptRecords(cNvPr);
+        // A link made in the editor replaces the action of the file
+        oThis.WriteKeptRecords({keptRecords : (cNvPr.keptRecords || []).filter(function(record) {
+            return !(0 === record.type && cNvPr.hlinkClick || 1 === record.type && cNvPr.hlinkHover);
+        })});
     };
 
     this.Write_Hyperlink2 = function(hyper)
@@ -5038,6 +5064,7 @@ function CBinaryFileWriter()
         oThis._WriteBool2(6, hyper.highlightClick);
         oThis._WriteBool2(7, hyper.endSnd);
         oThis.WriteUChar(g_nodeAttributeEnd);
+        oThis.WriteKeptRecord(0, hyper.snd || undefined);
     };
 
     this.Write_nvPr = function(nvPr)

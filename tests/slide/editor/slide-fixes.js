@@ -1303,6 +1303,107 @@ $(function ()
 		assert.notOk("" in fontMap, "No font without a name to load");
 	});
 
+	// A record without attributes, but with one record in it
+	const RECORD = AscCommon.Base64.encode(new Uint8Array([7, 0, 0, 0, 250, 251, 9, 0, 0, 0, 0]), 0, 11);
+
+	QUnit.test("Actions, sounds and settings of links are saved again", function (assert)
+	{
+		const getLink = function (action)
+		{
+			const link = new AscFormat.CT_Hyperlink();
+			link.id = "";
+			link.action = action;
+			link.snd = RECORD;
+			link.highlightClick = true;
+			return link;
+		};
+		const readDrawing = function (loader) {
+			const cNvPr = new AscFormat.CNvPr();
+			loader.ReadCNvPr(cNvPr);
+			return cNvPr;
+		};
+		// The converter writes the action, the editor can't do anything with it
+		const file = {id : 5, name : "End", hlinkClick : getLink("ppaction://hlinkshowjump?jump=endshow"), hlinkHover : getLink("ppaction://hlinkshowjump?jump=nextslide")};
+		AscFormat.ExecuteNoHistory(function ()
+		{
+			const write   = function (writer, value) {writer.Write_cNvPr(value);};
+			const drawing = ReadBack(file, write, readDrawing);
+			assert.strictEqual(drawing.hlinkClick, null, "Nothing to click in the editor");
+			assert.strictEqual(drawing.hlinkHover.snd, RECORD, "Sound of an action the editor knows");
+			assert.deepEqual(drawing.keptRecords.map(function (record) {return record.type;}), [0], "The action is there");
+
+			const again = ReadBack(drawing.createDuplicate(), write, readDrawing);
+			assert.deepEqual(again.keptRecords, drawing.keptRecords, "Copied and saved again");
+			assert.strictEqual(again.hlinkHover.highlightClick, true);
+
+			drawing.setHlinkClick(getLink("ppaction://hlinkshowjump?jump=firstslide"));
+			const replaced = ReadBack(drawing, write, readDrawing);
+			assert.strictEqual(replaced.keptRecords, undefined, "A new link replaces it");
+			assert.strictEqual(replaced.hlinkClick.id, "ppaction://hlinkshowjump?jump=firstslide");
+
+			const writeRun = function (writer, link)
+			{
+				writer.WriteUChar(AscCommon.g_nodeAttributeStart);
+				writer.WriteUChar(AscCommon.g_nodeAttributeEnd);
+				writer.WriteRecord1(7, link, writer.Write_Hyperlink2);
+			};
+			const readRun = function (loader) {return loader.ReadRunProperties();};
+			const textPr  = ReadBack(file.hlinkClick, writeRun, readRun);
+			assert.strictEqual(textPr.hlink, undefined, "Text without a link in the editor");
+			assert.ok(textPr.Kept.Get("r7"));
+			assert.strictEqual(ReadBackTextPr(textPr).Kept.Get("r7"), textPr.Kept.Get("r7"), "Action of text");
+
+			const known = ReadBack(file.hlinkHover, writeRun, readRun);
+			const link  = {Value : known.hlink.id, tooltip : "tip"};
+			const saved = ReadBack(known, function (writer, pr) {writer.WriteRunProperties(pr, link);}, readRun);
+			assert.deepEqual([saved.hlink.snd, saved.hlink.highlightClick, saved.hlink.tooltip], [RECORD, true, "tip"], "Settings of the link of text");
+			assert.strictEqual(ReadBackTextPr(known).hlink, undefined, "Not after the link was removed");
+		}, this, []);
+	});
+
+	QUnit.test("Text in space and repeated gradients are saved again", function (assert)
+	{
+		const throughHistory = function (source, target)
+		{
+			const memory = new AscCommon.CMemory();
+			source.Write_ToBinary(memory);
+			const size   = memory.GetCurPosition();
+			const stream = new AscCommon.FT_Stream2(memory.GetData(0, size), size);
+			target.Read_FromBinary(stream);
+			assert.strictEqual(stream.cur, size, "All of it is read");
+			return target;
+		};
+		AscFormat.ExecuteNoHistory(function ()
+		{
+			const bodyPr = new AscFormat.CBodyPr();
+			bodyPr.kept = CreateKept({"r2" : RECORD, "r3" : RECORD});
+			const readBody = function (loader) {return loader.ReadBodyPr();};
+			const saved = ReadBack(bodyPr.createDuplicate(), function (writer, value) {writer.WriteBodyPr(value);}, readBody);
+			assert.deepEqual(saved.kept.Values, bodyPr.kept.Values, "Text in space");
+			assert.deepEqual(throughHistory(bodyPr, new AscFormat.CBodyPr()).kept.Values, bodyPr.kept.Values, "History");
+			const merged = new AscFormat.CBodyPr();
+			merged.merge(bodyPr);
+			assert.ok(merged.kept.IsEqual(bodyPr.kept));
+
+			const fill = new AscFormat.CGradFill();
+			[0, 100000].forEach(function (pos)
+			{
+				const stop = new AscFormat.CGs();
+				stop.pos   = pos;
+				stop.color = AscFormat.CreateUniColorRGB(1, 2, 3);
+				fill.addColor(stop);
+			});
+			fill.kept = CreateKept({"flip" : 3, "tileRect" : RECORD});
+			const uniFill = new AscFormat.CUniFill();
+			uniFill.fill = fill.createDuplicate();
+			const result = ReadBack(uniFill, function (writer, value) {writer.WriteUniFill(value);}, function (loader) {return loader.ReadUniFill();});
+			assert.deepEqual(result.fill.kept.Values, fill.kept.Values, "Gradient");
+			assert.ok(throughHistory(fill, new AscFormat.CGradFill()).IsIdentical(fill), "History");
+			result.fill.kept = undefined;
+			assert.notOk(result.fill.IsIdentical(fill));
+		}, this, []);
+	});
+
 	QUnit.test("Settings of the end of a paragraph are saved again", function (assert)
 	{
 		const kept = CreateKept({"p3" : "mark", "f3" : "Arial\n0\n020B0604020202020204\n34"});

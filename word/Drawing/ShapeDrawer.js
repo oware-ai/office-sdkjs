@@ -1262,8 +1262,8 @@ CShapeDrawer.prototype =
             else if (this.Shape.group && this.Shape.group.GetDashPattern)
                 aDash = this.Shape.group.GetDashPattern();
             else if (this.Shape.IsDrawing && this.Shape.IsDrawing()) {
-                if (AscCommon.DashPatternPresets[this.Ln.prstDash]) {
-                    aDash = AscCommon.DashPatternPresets[this.Ln.prstDash].slice();
+                aDash = this.Ln.getDashPattern();
+                if (aDash) {
                     for (var indexD = 0; indexD < aDash.length; indexD++)
                         aDash[indexD] *= 2 * this.StrokeWidth;
                 }
@@ -1275,9 +1275,9 @@ CShapeDrawer.prototype =
                 }));
             }
         }
-        else if (this.Ln.prstDash != null && AscCommon.DashPatternPresets[this.Ln.prstDash])
+        else if (this.Ln.getDashPattern())
         {
-            var _arr = AscCommon.DashPatternPresets[this.Ln.prstDash].slice();
+            var _arr = this.Ln.getDashPattern();
             for (var indexD = 0; indexD < _arr.length; indexD++)
                 _arr[indexD] *= this.StrokeWidth;
             this.Graphics.p_dash(_arr);

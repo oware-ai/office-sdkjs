@@ -115,7 +115,8 @@
 		"autoFilter"      : {"ref" : {}},
 		"sortState"       : {"ref" : {}},
 		"sortCondition"   : {"ref" : {}},
-		"webPublishItem"  : {"sourceRef" : {}}
+		"webPublishItem"  : {"sourceRef" : {}},
+		"cellSmartTags"   : {"r" : {}}
 	};
 
 	// change(range) returns the new range, or null when its cells are gone
@@ -176,6 +177,7 @@
 	}
 	// What can't be there without the elements that were removed. Returns false when the element has to go
 	const AFTER_REMOVAL = {
+		"smartTags" : function(node) { return getElements(node, "cellSmartTags").length > 0; },
 		"ignoredErrors" : function(node) { return getElements(node, "ignoredError").length > 0; },
 		"webPublishItems" : function(node) {
 			setAttribute(node, "count", String(getElements(node, "webPublishItem").length));

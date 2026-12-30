@@ -450,4 +450,96 @@ $(function () {
 		assert.ok(sorted.dxf === condition.dxf, "Format of the sorting");
 		assert.strictEqual(reader.TableCustomStyleElementFromJSON({"type": "wholeTable", "size": 5, "dxfId": 1}).DxfId, 1, "Format of a table style");
 	});
+
+	let assertedPosition;
+	// What the history writes and reads again
+	function throughHistory(source, target, write, read) {
+		const memory = new AscCommon.CMemory();
+		source[write](memory);
+		const size   = memory.GetCurPosition();
+		const stream = new AscCommon.FT_Stream2(memory.GetData(0, size), size);
+		target[read](stream);
+		assertedPosition = [stream.cur, size];
+		return target;
+	}
+
+	QUnit.test("Smart tags follow their cells", function (assert) {
+		const ws = prepare(['<smartTags><cellSmartTags r="B2"><cellSmartTag type="0"/></cellSmartTags><cellSmartTags r="B5"><cellSmartTag type="1"/></cellSmartTags></smartTags>']);
+		ws.insertRowsBefore(3, 2);
+		has(assert, ws, 'r="B2"', "Above");
+		has(assert, ws, 'r="B7"', "Moved");
+		ws.removeRows(1, 1);
+		assert.strictEqual(xml(ws).join("").indexOf('type="0"'), -1, "Gone with its cell");
+		ws.removeRows(5, 5);
+		assert.strictEqual(xml(ws).join("").indexOf("smartTags"), -1, "No empty list");
+	});
+
+	QUnit.test("Filters in the history", function (assert) {
+		const filters = new AscCommonExcel.Filters();
+		filters.Values = {"North": true, "12,5": true};
+		filters.Blank = true;
+		filters.calendarType = "hijri";
+		filters.Dates = [new AscCommonExcel.AutoFilterDateElem(45000.25, 45000.5, 2)];
+		const result = throughHistory(filters, new AscCommonExcel.Filters(), "Write_ToBinary2", "Read_FromBinary2");
+		assert.strictEqual(assertedPosition[0], assertedPosition[1], "All of it is read");
+		assert.deepEqual(Object.keys(result.Values).sort(), ["12,5", "North"], "Texts");
+		assert.deepEqual([result.Blank, result.calendarType, result.clone().calendarType], [true, "hijri", "hijri"]);
+		assert.deepEqual([result.Dates[0].start, result.Dates[0].end, result.Dates[0].dateTimeGrouping], [45000.25, 45000.5, 2], "Dates");
+
+		const top = new Asc.Top10();
+		top.FilterVal = 2.75;
+		assert.strictEqual(throughHistory(top, new Asc.Top10(), "Write_ToBinary2", "Read_FromBinary2").FilterVal, 2.75, "Not rounded");
+	});
+
+	QUnit.test("Filter of a sheet view in the history", function (assert) {
+		prepare([]);
+		const filter = new Asc.CT_NsvFilter();
+		filter.ref = new Asc.Range(1, 2, 3, 9);
+		filter.filterId = "{1}";
+		const column = new Asc.CT_ColumnFilter();
+		column.colId = 1;
+		column.filter = new AscCommonExcel.FilterColumn();
+		column.filter.ColId = 1;
+		column.filter.Filters = new AscCommonExcel.Filters();
+		column.filter.Filters.Values = {"North": true};
+		column.dxf = new AscCommonExcel.CellXfs();
+		column.dxf.font = new AscCommonExcel.Font();
+		column.dxf.font.setBold(true);
+		filter.columnsFilter = [column];
+		filter.sortRules = [new Asc.CT_SortRule()];
+
+		const result = throughHistory(filter.clone(), new Asc.CT_NsvFilter(), "Write_ToBinary2", "Read_FromBinary2");
+		assert.strictEqual(assertedPosition[0], assertedPosition[1], "All of it is read");
+		assert.strictEqual(result.ref && result.ref.getName(), "B3:D10", "Range");
+		assert.strictEqual(result.sortRules.length, 1, "Sorting");
+		assert.deepEqual(Object.keys(result.columnsFilter[0].filter.Filters.Values), ["North"], "Texts");
+		assert.ok(result.columnsFilter[0].dxf && result.columnsFilter[0].dxf.font.getBold(), "Format");
+	});
+
+	QUnit.test("Custom dashes of a line", function (assert) {
+		const line = new AscFormat.CLn();
+		line.setW(12700);
+		line.setCustDash([100000, 200000, 700000, 300000]);
+		assert.deepEqual(line.getDashPattern(), [1, 2, 7, 3], "Drawn");
+
+		const saved = throughHistory(line, new AscFormat.CLn(), "Write_ToBinary", "Read_FromBinary");
+		assert.strictEqual(assertedPosition[0], assertedPosition[1], "All of it is read");
+		assert.ok(saved.IsIdentical(line) && line.createDuplicate().IsIdentical(line), "History and copy");
+
+		const writer = new AscCommon.CBinaryFileWriter();
+		writer.WriteLn(line);
+		const size = writer.GetCurPosition();
+		const reader = new AscCommon.BinaryPPTYLoader();
+		const data = new Uint8Array(size + 4);
+		new DataView(data.buffer).setUint32(0, size, true);
+		data.set(writer.data.slice(0, size), 4);
+		reader.stream = new AscCommon.FileStream(data, data.length);
+		assert.deepEqual(reader.ReadLn().custDash, line.custDash, "File");
+
+		saved.setPrstDash(3);
+		assert.strictEqual(saved.custDash, null, "A preset replaces it");
+		assert.notOk(saved.IsIdentical(line));
+		line.setCustDash([0, 0]);
+		assert.strictEqual(line.getDashPattern(), null, "Nothing to draw");
+	});
 });

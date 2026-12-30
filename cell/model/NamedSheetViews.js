@@ -546,12 +546,12 @@
 
 		writer.WriteString2(this.filterId);
 
-		if (null != this.Ref) {
+		if (null != this.ref) {
 			writer.WriteBool(true);
-			writer.WriteLong(this.Ref.r1);
-			writer.WriteLong(this.Ref.c1);
-			writer.WriteLong(this.Ref.r2);
-			writer.WriteLong(this.Ref.c2);
+			writer.WriteLong(this.ref.r1);
+			writer.WriteLong(this.ref.c1);
+			writer.WriteLong(this.ref.r2);
+			writer.WriteLong(this.ref.c2);
 		} else {
 			writer.WriteBool(false);
 		}
@@ -617,6 +617,7 @@
 			}
 		}
 		if (this.sortRules) {
+			res.sortRules = [];
 			for (i = 0; i < this.sortRules.length; ++i) {
 				res.sortRules[i] = this.sortRules[i].clone();
 			}
@@ -876,7 +877,7 @@
 		res.filter = this.filter ? this.filter.clone() : null;
 		res.colId = this.colId;
 
-		this.dxf = this.dxf ? this.dxf.clone() : null;
+		res.dxf = this.dxf ? this.dxf.clone() : null;
 
 		return res;
 	};

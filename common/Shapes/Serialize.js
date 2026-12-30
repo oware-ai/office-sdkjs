@@ -3476,6 +3476,7 @@ function BinaryPPTYLoader()
                     s.Skip2(1);
 
                     uni_fill.setFill(new AscFormat.CGradFill());
+                    const keptGradient = new AscWord.KeptValues();
 
                     while (true)
                     {
@@ -3486,7 +3487,7 @@ function BinaryPPTYLoader()
                         switch (_at)
                         {
                             case 0:
-                                s.Skip2(1);
+                                keptGradient.Add("flip", s.GetUChar());
                                 break;
                             case 1:
                                 uni_fill.fill.rotateWithShape = s.GetBool();
@@ -3554,7 +3555,7 @@ function BinaryPPTYLoader()
                             }
                             case 3:
                             {
-                                s.SkipRecord();
+                                keptGradient.Add("tileRect", this.ReadKeptRecord());
                                 break;
                             }
                             default:
@@ -3567,6 +3568,7 @@ function BinaryPPTYLoader()
 
 
                     }
+                    uni_fill.fill.kept = keptGradient.GetFilled();
                     if (null != uni_fill.fill.lin && null != uni_fill.fill.path)
                     {
                         // ms office does not open such files.
@@ -3981,6 +3983,16 @@ function BinaryPPTYLoader()
                 case 4:
                 {
                     ln.setTailEnd(this.ReadLineEnd());
+                    break;
+                }
+                case 200: // custDash
+                {
+                    const custEnd = s.cur + s.GetULong() + 4;
+                    const custDash = [];
+                    for (let count = s.GetULong(); count > 0 && s.cur < custEnd; --count)
+                        custDash.push(s.GetLong());
+                    ln.setCustDash(custDash);
+                    s.Seek2(custEnd);
                     break;
                 }
                 default:
@@ -8406,11 +8418,11 @@ function BinaryPPTYLoader()
             var _at = s.GetUChar();
             switch(_at){
                 case 0:{
-                    cNvPr.setHlinkClick(this.ReadHyperlink());
+                    cNvPr.setHlinkClick(this.ReadDrawingHyperlink(cNvPr, _at));
                     break;
                 }
                 case 1:{
-                    cNvPr.setHlinkHover(this.ReadHyperlink());
+                    cNvPr.setHlinkHover(this.ReadDrawingHyperlink(cNvPr, _at));
                     break;
                 }
                 case 2: // creationId
@@ -9287,6 +9299,12 @@ function BinaryPPTYLoader()
         while (s.cur < _end_rec)
         {
             var _at = s.GetUChar();
+            // effectLst, hlinkMouseOver, rtl, uFill, uFillTx, uLn, uLnTx
+            if (-1 !== [2, 8, 9, 10, 11, 13, 14].indexOf(_at))
+            {
+                kept.Add("r" + _at, this.ReadKeptRecord());
+                continue;
+            }
             switch (_at)
             {
                 case 0:
@@ -9300,15 +9318,6 @@ function BinaryPPTYLoader()
                     if(oUniFill && oUniFill.fill){
                         rPr.Unifill = oUniFill;
                     }
-                    break;
-                }
-                case 2: // effectLst
-                case 8: // hlinkMouseOver
-                case 9: // rtl
-                case 10: // uFill
-                case 11: // uFillTx
-                {
-                    kept.Add("r" + _at, this.ReadKeptRecord());
                     break;
                 }
                 case 3:
@@ -9340,9 +9349,7 @@ function BinaryPPTYLoader()
                 }
                 case 7:
                 {
-                    rPr.hlink = this.ReadHyperlink();
-                    if (null == rPr.hlink)
-                        delete rPr.hlink;
+                    this.ReadRunHyperlink(rPr, kept);
                     break;
                 }
                 case 12:
@@ -9561,9 +9568,19 @@ function BinaryPPTYLoader()
             }
         }
 
+        while (s.cur < _end_rec)
+        {
+            if (0 === s.GetUChar())
+                hyper.snd = this.ReadKeptRecord();
+            else
+                s.SkipRecord();
+        }
+
         s.Seek2(_end_rec);
 
+        const isAction = !!hyper.action && "ppaction://hlinksldjump" !== hyper.action;
 		this.CorrectHyperlink(hyper);
+        this.isUnknownAction = isAction && null === hyper.id;
 
         if (hyper.id == null)
             return null;
@@ -9571,12 +9588,108 @@ function BinaryPPTYLoader()
         return hyper;
     };
 
+    /**
+     * The end of the show, a macro, another presentation: the editor can't do that, but the file keeps it
+     */
+    this.ReadDrawingHyperlink = function(cNvPr, type)
+    {
+        const start = this.stream.cur;
+        const hyper = this.ReadHyperlink();
+        if (this.isUnknownAction)
+        {
+            this.stream.Seek2(start);
+            this.KeepRecord(cNvPr, type);
+        }
+        return hyper;
+    };
+    // The editor has no links around fields
+    this.ReadFieldRunProperties = function()
+    {
+        const rPr = this.ReadRunProperties();
+        if (rPr.hlink && rPr.hlink.record)
+        {
+            rPr.Kept = rPr.Kept || new AscWord.KeptValues();
+            rPr.Kept.Add("r7", rPr.hlink.record);
+        }
+        return rPr;
+    };
+    this.ReadRunHyperlink = function(rPr, kept)
+    {
+        const start = this.stream.cur;
+        const hyper = this.ReadHyperlink();
+        if (this.isUnknownAction)
+        {
+            this.stream.Seek2(start);
+            kept.Add("r7", this.ReadKeptRecord());
+        }
+        if (!hyper)
+            return;
+
+        // The number of a slide in the record can be wrong later
+        if (0 !== String(hyper.action).indexOf("ppaction://hlinksldjump"))
+        {
+            this.stream.Seek2(start);
+            hyper.record = this.ReadKeptRecord();
+        }
+        rPr.hlink = hyper;
+        ["snd", "tgtFrame", "history", "highlightClick", "endSnd"].forEach(function(name)
+        {
+            if (null !== hyper[name])
+                kept.Add("link-" + name, hyper[name]);
+        });
+    };
+
+    this.ReadTextFit = function(bodyPr)
+    {
+        const s = this.stream;
+        var _end_rec2 = s.cur + s.GetULong() + 4;
+
+        s.Skip2(1); // start attributes
+
+        var txFit = new AscFormat.CTextFit();
+        txFit.type = -1;
+
+        while (true)
+        {
+            var _at2 = s.GetUChar();
+            if (_at2 == g_nodeAttributeEnd)
+                break;
+
+            switch (_at2)
+            {
+                case 0:
+                {
+                    txFit.type = s.GetLong() - 1;
+                    break;
+                }
+                case 1:
+                {
+                    txFit.fontScale = s.GetLong();
+                    break;
+                }
+                case 2:
+                {
+                    txFit.lnSpcReduction = s.GetLong();
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        if (txFit.type != -1)
+        {
+            bodyPr.textFit = txFit;
+        }
+
+        s.Seek2(_end_rec2);
+    };
     this.CorrectBodyPr = function(bodyPr)
     {
 
         // TODO: do it through methods
         var s = this.stream;
         var _end_rec = s.cur + s.GetULong() + 4;
+        const kept = new AscWord.KeptValues();
 
         s.Skip2(1); // start attributes
 
@@ -9738,46 +9851,13 @@ function BinaryPPTYLoader()
                 }
                 case 1:
                 {
-                    var _end_rec2 = s.cur + s.GetULong() + 4;
-
-                    s.Skip2(1); // start attributes
-
-                    var txFit = new AscFormat.CTextFit();
-                    txFit.type = -1;
-
-                    while (true)
-                    {
-                        var _at2 = s.GetUChar();
-                        if (_at2 == g_nodeAttributeEnd)
-                            break;
-
-                        switch (_at2)
-                        {
-                            case 0:
-                            {
-                                txFit.type = s.GetLong() - 1;
-                                break;
-                            }
-                            case 1:
-                            {
-                                txFit.fontScale = s.GetLong();
-                                break;
-                            }
-                            case 2:
-                            {
-                                txFit.lnSpcReduction = s.GetLong();
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    if (txFit.type != -1)
-                    {
-                        bodyPr.textFit = txFit;
-                    }
-
-                    s.Seek2(_end_rec2);
+                    this.ReadTextFit(bodyPr);
+                    break;
+                }
+                case 2: // scene3d
+                case 3: // sp3d
+                {
+                    kept.Add("r" + _at, this.ReadKeptRecord());
                     break;
                 }
                 default:
@@ -9787,6 +9867,7 @@ function BinaryPPTYLoader()
             }
         }
         s.Seek2(_end_rec);
+        bodyPr.kept = kept.GetFilled();
     };
 
     this.ReadBodyPr = function()
@@ -10833,7 +10914,7 @@ function BinaryPPTYLoader()
                                     {
                                         case 0:
                                         {
-                                            _rPr = this.ReadRunProperties();
+                                            _rPr = this.ReadFieldRunProperties();
                                             break;
                                         }
                                         case 1:

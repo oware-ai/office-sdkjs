@@ -2026,6 +2026,7 @@
 			"w":        oLn.w,
 			"headEnd":  this.SerEndArrow(oLn.headEnd),
 			"prstDash": this.GetPenDashStrType(oLn.prstDash),
+			"custDash": oLn.custDash ? oLn.custDash.slice() : undefined,
 			"tailEnd":  this.SerEndArrow(oLn.tailEnd),
 			"type":     "stroke"
 		}
@@ -15275,6 +15276,7 @@
 		oParsedLn["headEnd"] && oLn.setHeadEnd(this.EndArrowFromJSON(oParsedLn["headEnd"]));
 		oParsedLn["tailEnd"] && oLn.setTailEnd(this.EndArrowFromJSON(oParsedLn["tailEnd"]));
 		oLn.setPrstDash(this.GetPenDashNumType(oParsedLn["prstDash"]));
+		oParsedLn["custDash"] && oLn.setCustDash(oParsedLn["custDash"]);
 
 		var nAlgnType = oParsedLn["algn"] != undefined ? (oParsedLn["algn"] === "ctr" ? 0 : 1) : oLn.algn;
 		var nCapType  = undefined;

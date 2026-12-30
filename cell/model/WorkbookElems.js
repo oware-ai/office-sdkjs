@@ -11035,6 +11035,7 @@ function RangeDataManagerElem(bbox, data)
 		this.Values = {};
 		this.Dates = [];
 		this.Blank = null;
+		this.calendarType = null;	// the editor doesn't use it
 
 		this.lowerCaseValues = null;
 	}
@@ -11050,7 +11051,7 @@ function RangeDataManagerElem(bbox, data)
 			}
 			writer.WriteLong(length);
 			for (i in this.Values) {
-				writer.WriteLong(i);
+				writer.WriteString2(i);
 			}
 
 		} else {
@@ -11073,6 +11074,11 @@ function RangeDataManagerElem(bbox, data)
 		} else {
 			writer.WriteBool(false);
 		}
+
+		writer.WriteBool(null !== this.calendarType);
+		if (null !== this.calendarType) {
+			writer.WriteString2(this.calendarType);
+		}
 	};
 
 	Filters.prototype.Read_FromBinary2 = function (reader) {
@@ -11080,19 +11086,24 @@ function RangeDataManagerElem(bbox, data)
 		if (reader.GetBool()) {
 			length = reader.GetLong();
 			for (i = 0; i < length; ++i) {
-				this.Values[reader.GetLong()] = true;
+				this.Values[reader.GetString2()] = true;
 			}
 		}
 		if (reader.GetBool()) {
 			length = reader.GetLong();
 			for (i = 0; i < length; ++i) {
 				var _date = new AutoFilterDateElem();
-				this.Dates.push(_date.Read_FromBinary2(reader));
+				_date.Read_FromBinary2(reader);
+				this.Dates.push(_date);
 			}
 		}
 		if (reader.GetBool()) {
 			this.Blank = reader.GetBool();
 		}
+		if (reader.GetBool()) {
+			this.calendarType = reader.GetString2();
+		}
+		this._initLowerCaseValues();
 	};
 
 	Filters.prototype.clone = function () {
@@ -11106,6 +11117,7 @@ function RangeDataManagerElem(bbox, data)
 			}
 		}
 		res.Blank = this.Blank;
+		res.calendarType = this.calendarType;
 		return res;
 	};
 	Filters.prototype.init = function (obj) {
@@ -12400,14 +12412,14 @@ function RangeDataManagerElem(bbox, data)
 
 		if (null !== this.Val) {
 			writer.WriteBool(true);
-			writer.WriteLong(this.Val);
+			writer.WriteDouble2(this.Val);
 		} else {
 			writer.WriteBool(false);
 		}
 
 		if (null !== this.MaxVal) {
 			writer.WriteBool(true);
-			writer.WriteLong(this.MaxVal);
+			writer.WriteDouble2(this.MaxVal);
 		} else {
 			writer.WriteBool(false);
 		}
@@ -12417,10 +12429,10 @@ function RangeDataManagerElem(bbox, data)
 			this.Type = reader.GetLong();
 		}
 		if (reader.GetBool()) {
-			this.Val = reader.GetLong();
+			this.Val = reader.GetDoubleLE();
 		}
 		if (reader.GetBool()) {
-			this.MaxVal = reader.GetLong();
+			this.MaxVal = reader.GetDoubleLE();
 		}
 	};
 
@@ -12933,7 +12945,7 @@ function RangeDataManagerElem(bbox, data)
 	Top10.prototype.Write_ToBinary2 = function(w) {
 		if (null !== this.FilterVal) {
 			w.WriteBool(true);
-			w.WriteLong(this.FilterVal);
+			w.WriteDouble2(this.FilterVal);
 		} else {
 			w.WriteBool(false);
 		}
@@ -12956,7 +12968,7 @@ function RangeDataManagerElem(bbox, data)
 	};
 	Top10.prototype.Read_FromBinary2 = function(reader) {
 		if (reader.GetBool()) {
-			this.FilterVal = reader.GetLong();
+			this.FilterVal = reader.GetDoubleLE();
 		}
 		if (reader.GetBool()) {
 			this.Percent = reader.GetLong();
@@ -13204,13 +13216,14 @@ function RangeDataManagerElem(bbox, data)
 		this.dateTimeGrouping = dateTimeGrouping;
 	}
 	AutoFilterDateElem.prototype.Write_ToBinary2 = function(w) {
-		w.WriteLong(this.start);
-		w.WriteLong(this.end);
+		// Hours and minutes are fractions of a day
+		w.WriteDouble2(this.start);
+		w.WriteDouble2(this.end);
 		w.WriteLong(this.dateTimeGrouping);
 	};
 	AutoFilterDateElem.prototype.Read_FromBinary2 = function(r) {
-		this.start = r.GetLong();
-		this.end = r.GetLong();
+		this.start = r.GetDoubleLE();
+		this.end = r.GetDoubleLE();
 		this.dateTimeGrouping = r.GetLong();
 	};
 	AutoFilterDateElem.prototype.clone = function() {

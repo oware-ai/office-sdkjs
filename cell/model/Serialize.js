@@ -785,8 +785,9 @@
         HiddenButton: 8,
         ShowButton: 9,
         FiltersBlank: 10,
-        // Euro-Office extension: the records of the icon are the ones of a sort condition
-        IconFilter: 200
+        // Euro-Office extensions: the records of the icon are the ones of a sort condition
+        IconFilter: 200,
+        FiltersCalendarType: 201
     };
     /** @enum */
     var c_oSer_Filter =
@@ -2525,6 +2526,8 @@
             }
             if(null != filters.Blank)
                 this.bs.WriteItem(c_oSer_FilterColumn.FiltersBlank, function(){oThis.memory.WriteBool(filters.Blank);});
+            if(null != filters.calendarType)
+                this.bs.WriteItem(c_oSer_FilterColumn.FiltersCalendarType, function(){oThis.memory.WriteString3(filters.calendarType);});
         };
         this.WriteFilter = function(val)
         {
@@ -8654,6 +8657,8 @@
             }
             else if ( c_oSer_FilterColumn.FiltersBlank == type )
                 oFilters.Blank = this.stream.GetBool();
+            else if ( c_oSer_FilterColumn.FiltersCalendarType == type )
+                oFilters.calendarType = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
