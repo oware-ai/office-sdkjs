@@ -1375,7 +1375,9 @@ function CBinaryFileWriter()
 
             if (showPr.browse) {
                 this.StartRecord(0);
-                //todo browseShowScrollbar
+                this.WriteUChar(g_nodeAttributeStart);
+                this._WriteBool2(0, showPr.showScrollbar);
+                this.WriteUChar(g_nodeAttributeEnd);
                 this.EndRecord();
             }
             if (showPr.show && null != showPr.show.custShow) {

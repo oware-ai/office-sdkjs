@@ -1035,9 +1035,7 @@ function BinaryPPTYLoader()
             {
                 case 0:
                 {
-                    //todo browseShowScrollbar
-                    showPr.browse = true;
-                    s.SkipRecord();
+                    this.ReadShowPrBrowse(showPr);
                     break;
                 }
                 case 1:
@@ -1085,6 +1083,21 @@ function BinaryPPTYLoader()
 
         s.Seek2(_end_rec);
         return showPr;
+    };
+    this.ReadShowPrBrowse = function(showPr)
+    {
+        const s = this.stream;
+        const end = s.cur + s.GetLong() + 4;
+
+        showPr.browse = true;
+        // The record is empty in what older versions wrote
+        if (s.cur < end)
+        {
+            s.Skip2(1); // start attributes
+            if (0 === s.GetUChar())
+                showPr.showScrollbar = s.GetBool();
+        }
+        s.Seek2(end);
     };
     this.ReadShowPrCustShow = function(showPr)
     {

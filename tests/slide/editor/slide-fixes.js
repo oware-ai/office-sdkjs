@@ -1631,6 +1631,25 @@ $(function ()
 			function (reader) {return reader.ReadTablePr();}).props;
 		assert.deepEqual([props.BidiVisual, props.Kept.Get("effects")], [true, effects], "Right-to-left table with effects");
 	});
+	QUnit.test("Settings of the slideshow are kept", function (assert)
+	{
+		const settings = new AscFormat.CShowPr();
+		settings.browse = true;
+		settings.showScrollbar = false;
+		settings.kiosk = {restart : 5000};
+
+		const copy = settings.Copy();
+		assert.strictEqual(copy.showScrollbar, false, "No scrollbar in a copy");
+		assert.strictEqual(copy.kiosk.restart, 5000, "Time until the restart in a copy");
+
+		const writer = new AscCommon.CMemory();
+		settings.Write_ToBinary(writer);
+		const history = new AscFormat.CShowPr();
+		history.Read_FromBinary(new AscCommon.FT_Stream2(writer.data, writer.pos));
+		assert.strictEqual(history.showScrollbar, false, "No scrollbar in the history");
+		assert.strictEqual(history.kiosk.restart, 5000, "Time until the restart in the history");
+	});
+
 	QUnit.test("Table styles are saved again", function (assert)
 	{
 		const record = "AwAAAAECAw==";

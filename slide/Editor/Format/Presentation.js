@@ -256,6 +256,7 @@ CPrSection.prototype.Read_FromBinary2 = function (r) {
 function CShowPr() {
 	AscFormat.CBaseNoIdObject.call(this);
 	this.browse = undefined;
+	this.showScrollbar = undefined; // of browse
 	this.kiosk = undefined; //{restart: uInt}
 	this.penClr = undefined;
 	this.present = false;
@@ -318,6 +319,10 @@ CShowPr.prototype.Write_ToBinary = function (w) {
 		Flags |= 1024;
 		w.WriteBool(this.useTimings);
 	}
+	if (AscFormat.isRealBool(this.showScrollbar)) {
+		Flags |= 2048;
+		w.WriteBool(this.showScrollbar);
+	}
 	var nEndPos = w.GetCurPosition();
 	w.Seek(nStartPos);
 	w.WriteLong(Flags);
@@ -363,14 +368,18 @@ CShowPr.prototype.Read_FromBinary = function (r) {
 	if (Flags & 1024) {
 		this.useTimings = r.GetBool();
 	}
+	if (Flags & 2048) {
+		this.showScrollbar = r.GetBool();
+	}
 };
 
 CShowPr.prototype.Copy = function () {
 	var oCopy = new CShowPr();
 	oCopy.browse = this.browse;
+	oCopy.showScrollbar = this.showScrollbar;
 	if (isRealObject(this.kiosk)) {
 		oCopy.kiosk = {};
-		if (AscFormat.isRealBool(this.kiosk.restart)) {
+		if (AscFormat.isRealNumber(this.kiosk.restart)) {
 			oCopy.kiosk.restart = this.kiosk.restart;
 		}
 	}
