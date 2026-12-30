@@ -28286,8 +28286,7 @@
 		if (!sText)
 			return null;
 
-		this.Comment.GetData().Set_Text(sText);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.Set_Text(sText); });
 		return this;
 	};
 
@@ -28315,8 +28314,7 @@
 		if (!sAuthorName)
 			return null;
 
-		this.Comment.GetData().Set_Name(sAuthorName);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.Set_Name(sAuthorName); });
 		return this;
 	};
 
@@ -28340,8 +28338,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiComment/Methods/SetUserId.js
 	 */
 	ApiComment.prototype.SetUserId = function (sUserId) {
-		this.Comment.GetData().m_sUserId = sUserId;
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_sUserId = sUserId; });
 		return this;
 	};
 	
@@ -28365,8 +28362,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiComment/Methods/SetSolved.js
 	 */
 	ApiComment.prototype.SetSolved = function (bSolved) {
-		this.Comment.GetData().SetSolved(bSolved);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.SetSolved(bSolved); });
 		return this;
 	};
 
@@ -28394,12 +28390,7 @@
 	 */
 	ApiComment.prototype.SetTimeUTC = function (timeStamp) {
 		let nTime = parseInt(timeStamp);
-		if (isNaN(nTime))
-			this.Comment.GetData().m_sOOTime = "0";
-		else
-			this.Comment.GetData().m_sOOTime = String(nTime);
-		
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_sOOTime = isNaN(nTime) ? "0" : String(nTime); });
 		return this;
 	};
 
@@ -28424,12 +28415,7 @@
 	 */
 	ApiComment.prototype.SetTime = function (timeStamp) {
 		let nTime = parseInt(timeStamp);
-		if (isNaN(nTime))
-			this.Comment.GetData().m_sTime = "0";
-		else
-			this.Comment.GetData().m_sTime = String(nTime);
-		
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_sTime = isNaN(nTime) ? "0" : String(nTime); });
 		return this;
 	};
 
@@ -28498,8 +28484,7 @@
 			userId: sUserId
 		});
 
-		this.Comment.Data.m_aReplies.splice(nPos, 0, oReply);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_aReplies.splice(nPos, 0, oReply); });
 		return this;
 	};
 
@@ -28524,8 +28509,7 @@
 		if (bRemoveAll)
 			nCount = this.GetRepliesCount();
 
-		this.Comment.Data.m_aReplies.splice(nPos, nCount);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_aReplies.splice(nPos, nCount); });
 		return this;
 	};
 
@@ -28801,8 +28785,7 @@
 		if (!sText)
 			return null;
 
-		this.Data.Set_Text(sText);
-		this.private_OnChange();
+		this.private_Change(function (reply) { reply.Set_Text(sText); });
 		return this;
 	};
 	
@@ -28830,8 +28813,7 @@
 		if (!sAuthorName)
 			return null;
 
-		this.Data.Set_Name(sAuthorName);
-		this.private_OnChange();
+		this.private_Change(function (reply) { reply.Set_Name(sAuthorName); });
 		return this;
 	};
 
@@ -28855,8 +28837,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiCommentReply/Methods/SetUserId.js
 	 */
 	ApiCommentReply.prototype.SetUserId = function (sUserId) {
-		this.Data.m_sUserId = sUserId;
-		this.private_OnChange();
+		this.private_Change(function (reply) { reply.m_sUserId = sUserId; });
 		return this;
 	};
 
@@ -32936,16 +32917,28 @@
 		return impl;
 	};
 	
-	ApiComment.prototype.private_OnChange = function()
+	// The history keeps the data from before and after the change, so these must not be the object that a script changes
+	ApiComment.prototype.private_Change = function(change)
 	{
-		let oLogicDocument = private_GetLogicDocument();
-		oLogicDocument.EditComment(this.Comment.GetId(), this.Comment.GetData());
-		editor.sync_ChangeCommentData(this.Comment.GetId(), this.Comment.GetData());
+		const copy    = function(data) { return data.Copy ? data.Copy() : data.createDuplicate(false); };
+		const comment = this.Comment;
+		const data    = comment.GetData();
+		const before  = copy(data);
+		change(data);
+
+		comment.Data = before;
+		private_GetLogicDocument().EditComment(comment.GetId(), copy(data));
+		if (comment.Data === before)
+			return;
+
+		// The replies that a script already holds are parts of this object
+		comment.Data = data;
+		editor.sync_ChangeCommentData(comment.GetId(), data);
 	};
-	ApiCommentReply.prototype.private_OnChange = function()
+	ApiCommentReply.prototype.private_Change = function(change)
 	{
-		let oComment = new ApiComment(this.Comment);
-		oComment.private_OnChange();
+		const reply = this.Data;
+		new ApiComment(this.Comment).private_Change(function() { change(reply); });
 	};
 
 	ApiRange.prototype.OnChangeTextPr = function(oApiTextPr)
