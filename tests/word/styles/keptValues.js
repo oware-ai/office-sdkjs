@@ -206,4 +206,12 @@ $(function ()
 		assert.ok(Math.abs(both.letters[0] - left.letters[0] - added) < 0.01, "The only line is stretched, also between letters");
 		assert.ok(Math.abs(both.letters[1] - left.letters[1] - added) < 0.01, "Each gap gets the same");
 	});
+
+	QUnit.test("A copied equation keeps its alignment", function(assert)
+	{
+		const math = new AscWord.ParaMath();
+		assert.strictEqual(math.Copy().Jc, undefined, "The default of the document");
+		math.Set_Align(AscCommon.align_Left);
+		assert.strictEqual(math.Copy().Jc, AscCommon.align_Left);
+	});
 });
