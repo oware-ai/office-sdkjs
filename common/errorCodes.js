@@ -200,6 +200,7 @@
 			Submit: -333,
 
 			OpenWarning : 500,
+			DamagedParts : 501,
 
             DataEncrypted : -600,
 
@@ -424,6 +425,7 @@
 	prot['MultiCellsInTablesFormulaArray']   = prot.MultiCellsInTablesFormulaArray;
 	prot['MailToClientMissing']				 = prot.MailToClientMissing;
 	prot['OpenWarning']                      = prot.OpenWarning;
+	prot['DamagedParts']                     = prot.DamagedParts;
 	prot['DataEncrypted']                    = prot.DataEncrypted;
 	prot['NoDataToParse']                    = prot.NoDataToParse;
 	prot['CannotCompareInCoEditing']         = prot.CannotCompareInCoEditing;

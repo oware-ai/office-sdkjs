@@ -305,6 +305,27 @@ $(function ()
 		assert.strictEqual(getDictionary("x-none"), "x-none");
 	});
 
+	QUnit.test("Opening a file with damaged parts gives a warning", function (assert)
+	{
+		const urls = AscCommon.g_oDocumentUrls;
+		const oldUrls = urls.urls;
+		const getErrors = function (names, versionHistory)
+		{
+			const errors = [];
+			urls.urls = names;
+			AscCommon.baseEditorsApi.prototype._checkDamagedParts.call({
+				VersionHistory : versionHistory,
+				sendEvent      : function (name, id, level) { errors.push([name, id, level]); }
+			});
+			return errors;
+		};
+		const damaged = {"Editor.bin" : "a", "media/image1.png" : "b", "media/damagedparts.xml" : "c"};
+		assert.deepEqual(getErrors(damaged), [["asc_onError", Asc.c_oAscError.ID.DamagedParts, Asc.c_oAscError.Level.NoCritical]]);
+		assert.deepEqual(getErrors({"Editor.bin" : "a", "media/image1.png" : "b"}), []);
+		assert.deepEqual(getErrors(damaged, {}), [], "Not for older versions");
+		urls.urls = oldUrls;
+	});
+
 	QUnit.test("The language of a text is saved", function (assert)
 	{
 		const textPr = new AscWord.CTextPr();

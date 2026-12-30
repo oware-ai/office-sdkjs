@@ -1500,6 +1500,13 @@
 		// the freeze event is not needed... it is already frozen
 		// we just need to output information to the status bar (that image loading has started)
 	};
+	// The converter leaves a list next to the pictures if it could not read all parts of the file. What was in them is
+	// not in the editor, and saving makes that final
+	baseEditorsApi.prototype._checkDamagedParts                  = function()
+	{
+		if (!this.VersionHistory && AscCommon.g_oDocumentUrls.getImageUrl('damagedparts.xml'))
+			this.sendEvent('asc_onError', c_oAscError.ID.DamagedParts, c_oAscError.Level.NoCritical);
+	};
 	baseEditorsApi.prototype.onDocumentContentReady              = function()
 	{
 		var t = this;
@@ -1509,6 +1516,7 @@
 		}
 		this.sync_EndAction(c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.Open);
 		this.sendEvent('asc_onDocumentContentReady');
+		this._checkDamagedParts();
 
 		let time = this.VersionHistory ? undefined : performance.now();//todo perfStart?
 		AscCommon.sendClientLog("debug", AscCommon.getClientInfoString("onDocumentContentReady", time, AscCommon.getMemoryInfo()), t);
