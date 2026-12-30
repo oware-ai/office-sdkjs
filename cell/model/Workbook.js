@@ -4376,6 +4376,8 @@
 		{
 			var removedSheetId = removedSheet.getId();
 			this.dependencyFormulas.lockRecal();
+			if (!moveSheet)
+				AscCommonExcel.DataValidationReferences.removeSheet(removedSheet);
 			var prepared = !moveSheet && this.dependencyFormulas.prepareRemoveSheet(removedSheetId, removedSheet.getTableNames());
 
 			if (!moveSheet)
@@ -8612,6 +8614,7 @@
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -8717,6 +8720,7 @@
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -8801,6 +8805,7 @@
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -8881,6 +8886,7 @@
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -10241,6 +10247,8 @@
 		var offset = new AscCommon.CellBase(oBBoxTo.r1 - oBBoxFrom.r1, oBBoxTo.c1 - oBBoxFrom.c1);
 		var prepared = this._moveMergedAndHyperlinksPrepare(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset);
 		this._movePivots(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
+		if (!copyRange && this.workbook.isShiftingAll())
+			AscCommonExcel.DataValidationReferences.move(this, oBBoxFrom, oBBoxTo, wsTo, isTableCreated);
 		this._moveCleanRanges(oBBoxFrom, oBBoxTo, copyRange, wsTo);
 		this._moveFormulas(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset, isTableCreated);
 		this._moveCells(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset, isTableCreated);
@@ -10282,6 +10290,7 @@
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -10331,6 +10340,7 @@
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -10375,6 +10385,7 @@
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -10453,6 +10464,7 @@
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -13661,12 +13673,6 @@
 		}
 	};
 
-	Worksheet.prototype.shiftDataValidation = function (bInsert, operType, updateRange, addToHistory) {
-		if (this.dataValidations) {
-			AscCommon.History.addFollowing(this.dataValidations.shift.bind(this.dataValidations, this, bInsert, operType, updateRange, addToHistory));
-		}
-	};
-
 	Worksheet.prototype.clearDataValidation = function (ranges, addToHistory) {
 		if (this.dataValidations) {
 			this.dataValidations.clear(this, ranges, addToHistory);
@@ -13702,7 +13708,7 @@
 
 	Worksheet.prototype._getCopyDataValidationByRange = function (range, offset) {
 		if (this.dataValidations) {
-			return this.dataValidations.getCopyByRange(range, offset);
+			return this.dataValidations.getCopyByRange(this, range, offset);
 		}
 		return null;
 	};
@@ -23285,9 +23291,7 @@
 								var fromDataValidation = wsFrom.getDataValidationById(aDataValidations[i].id);
 								if (fromDataValidation) {
 									fromDataValidation = fromDataValidation.data;
-									var toDataValidation = fromDataValidation.clone();
-									toDataValidation.ranges = fromDataValidation.ranges.concat(newDataValidations[i]);
-									wsTo.dataValidations.change(wsTo, fromDataValidation, toDataValidation, true);
+									wsTo.dataValidations.changeRanges(wsTo, fromDataValidation, fromDataValidation.ranges.concat(newDataValidations[i]), true);
 								}
 							}
 						}

@@ -74,6 +74,7 @@ const allTests = [
 	'cell/spreadsheet-calculation/DefinedNamesSaveTests.html',
 	'cell/spreadsheet-calculation/KeptItemsTests.html',
 	'cell/spreadsheet-calculation/ConditionalFormattingReferencesTests.html',
+	'cell/spreadsheet-calculation/DataValidationReferencesTests.html',
 	'cell/spreadsheet-calculation/BackgroundOpenTests.html',
 	'cell/js-api/js-api.html',
 	'cell/spreadsheet-calculation/CellSettingsTest.html',

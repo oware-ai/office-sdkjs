@@ -11790,7 +11790,6 @@
 		AscCommon.History.addFollowing(function () {
 			view.cellCommentator.updateCommentsDependencies(true, type, bbox);
 			view.shiftCellWatches(true, type, bbox);
-			view.model.shiftDataValidation(true, type, bbox, true);
 			shiftOverCells(view, true, type, bbox, pane);
 		});
 	}
@@ -11803,7 +11802,6 @@
 		const beforeDelete = function () {
 			view.cellCommentator.updateCommentsDependencies(false, type, bbox);
 			view.shiftCellWatches(false, type, bbox);
-			view.model.shiftDataValidation(false, type, bbox, true);
 			view._cleanCache(isVertical ? new Asc.Range(bbox.c1, bbox.r1, bbox.c2, AscCommon.gc_nMaxRow0) : new Asc.Range(bbox.c1, bbox.r1, AscCommon.gc_nMaxCol0, bbox.r2));
 		};
 		if (isVertical ? range.deleteCellsShiftUp(beforeDelete) : range.deleteCellsShiftLeft(beforeDelete))

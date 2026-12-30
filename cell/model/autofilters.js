@@ -889,7 +889,6 @@
 								shiftRange = worksheet.getRange3(filterRange.r2, filterRange.c1, filterRange.r2, filterRange.c2);
 								shiftRange.addCellsShiftBottom();
 								wsView.cellCommentator.updateCommentsDependencies(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
-								worksheet.shiftDataValidation(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox, true);
 								wsView.shiftCellWatches(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
 								moveToRange = new Asc.Range(filterRange.c1, filterRange.r1 + 1, filterRange.c2, filterRange.r2);
 							}
@@ -907,7 +906,6 @@
 										shiftRange = worksheet.getRange3(filterRange.r2, filterRange.c1, filterRange.r2, filterRange.c2);
 										shiftRange.addCellsShiftBottom();
 										wsView.cellCommentator.updateCommentsDependencies(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
-										worksheet.shiftDataValidation(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox, true);
 										wsView.shiftCellWatches(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
 									}
 								}
@@ -3347,6 +3345,7 @@
 									_range.deleteCellsShiftUp();
 									if ((bUndoChanges || bRedoChanges)) {
 										worksheet.updateConditionalFormattingOffset(_range.bbox, new AscCommon.CellBase(-1, 0));
+										AscCommonExcel.DataValidationReferences.shift(worksheet, _range.bbox, new AscCommon.CellBase(-1, 0));
 									}
 									t.isAddTotalRow = null;
 								}, this, []);
@@ -3377,6 +3376,7 @@
 									_range.addCellsShiftBottom();
 									if ((bUndoChanges || bRedoChanges)) {
 										worksheet.updateConditionalFormattingOffset(_range.bbox, new AscCommon.CellBase(1, 0));
+										AscCommonExcel.DataValidationReferences.shift(worksheet, _range.bbox, new AscCommon.CellBase(1, 0));
 									}
 									t.isAddTotalRow = null;
 								}, this, []);

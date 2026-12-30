@@ -204,7 +204,7 @@ $(function () {
 				})];
 			}).sort();
 			sheet.validations = (ws.dataValidations ? ws.dataValidations.elems : []).map(function (elem) {
-				return [elem.ranges.map(function (r) { return r.getName(); }).join(" "), elem.type, elem.formula1 && elem.formula1.text, elem.prompt, elem.error];
+				return [elem.ranges.map(function (r) { return r.getName(); }).join(" "), elem.type, elem.formula1 && elem.formula1.text, elem.formula2 && elem.formula2.text, elem.prompt, elem.error];
 			}).sort();
 			sheet.filter = ws.AutoFilter ? [ws.AutoFilter.Ref.getName(), plain(ws.AutoFilter.FilterColumns), plain(ws.AutoFilter.SortState)] : null;
 			sheet.tables = ws.TableParts.map(function (table) {
@@ -234,18 +234,14 @@ $(function () {
 	// Rows and columns as the view inserts and deletes them
 	function insertRows(ws, row, count) {
 		ws.insertRowsBefore(row, count);
-		ws.shiftDataValidation(true, Asc.c_oAscInsertOptions.InsertRows, new Asc.Range(0, row, AscCommon.gc_nMaxCol0, row + count - 1), true);
 	}
 	function removeRows(ws, from, to) {
-		ws.shiftDataValidation(false, Asc.c_oAscDeleteOptions.DeleteRows, new Asc.Range(0, from, AscCommon.gc_nMaxCol0, to), true);
 		ws.removeRows(from, to);
 	}
 	function insertCols(ws, col, count) {
 		ws.insertColsBefore(col, count);
-		ws.shiftDataValidation(true, Asc.c_oAscInsertOptions.InsertColumns, new Asc.Range(col, 0, col + count - 1, AscCommon.gc_nMaxRow0), true);
 	}
 	function removeCols(ws, from, to) {
-		ws.shiftDataValidation(false, Asc.c_oAscDeleteOptions.DeleteColumns, new Asc.Range(from, 0, to, AscCommon.gc_nMaxRow0), true);
 		ws.removeCols(from, to);
 	}
 	const CASES = {
@@ -400,6 +396,17 @@ $(function () {
 		validation.asc_setFormula1(new window["Asc"].CDataFormula("10,20,99"));
 		validation.ranges = [range("B2:B3")];
 		ws.addDataValidation(validation, true);
+		[[ws, "T2:T9", "Custom", "T2>T1"], [ws, "U2:U9", "Whole", "$B$3", "$B4"], [ws, "G4:G5", "List", "Total"], [second, "D2:D4", "List", "Sheet1!$B$2:$B$3"],
+			[second, "E2:E4", "Custom", "Sheet1!B2>1"]].forEach(function (item) {
+			const formula = new window["AscCommonExcel"].CDataValidation();
+			formula.asc_setType(Asc.c_oAscEDataValidationType[item[2]]);
+			formula.asc_setFormula1(new window["Asc"].CDataFormula(item[3]));
+			if (item[4])
+				formula.asc_setFormula2(new window["Asc"].CDataFormula(item[4]));
+			formula.ranges = [range(item[1])];
+			formula._init(item[0]);
+			item[0].addDataValidation(formula, true);
+		});
 		[["M1", "Item"], ["N1", "Price"], ["M2", "x"], ["N2", "1"], ["M3", "y"], ["N3", "2"], ["M4", "z"], ["N4", "3"], ["M5", "u"], ["N5", "4"], ["M6", "v"], ["N6", "5"]].forEach(
 			function (item) { put(ws, item[0], item[1]); });
 		ws.autoFilters.addAutoFilter("TableStyleMedium2", range("M1:N6"));

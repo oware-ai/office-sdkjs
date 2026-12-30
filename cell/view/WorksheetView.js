@@ -18396,7 +18396,6 @@ function isAllowPasteLink(pastedWb) {
 								reinitRanges = true;
 								t.cellCommentator.updateCommentsDependencies(true, val, arn);
 								t.shiftCellWatches(true, val, arn);
-								t.model.shiftDataValidation(true, val, arn, true);
 								updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							}
 							History.EndTransaction();
@@ -18431,7 +18430,6 @@ function isAllowPasteLink(pastedWb) {
 								reinitRanges = true;
 								t.cellCommentator.updateCommentsDependencies(true, val, arn);
 								t.shiftCellWatches(true, val, arn);
-								t.model.shiftDataValidation(true, val, arn, true);
 								updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							}
 							History.EndTransaction();
@@ -18483,7 +18481,6 @@ function isAllowPasteLink(pastedWb) {
 							updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							t.cellCommentator.updateCommentsDependencies(true, val, arn);
 							t.shiftCellWatches(true, val, arn);
-							t.model.shiftDataValidation(true, val, arn, true);
 							if (changeFreezePane) {
 								t._updateFreezePane(changeFreezePane.col, changeFreezePane.row, true);
 							}
@@ -18521,7 +18518,6 @@ function isAllowPasteLink(pastedWb) {
 							updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							t.cellCommentator.updateCommentsDependencies(true, val, arn);
 							t.shiftCellWatches(true, val, arn);
-							t.model.shiftDataValidation(true, val, arn, true);
 							if (changeFreezePane) {
 								t._updateFreezePane(changeFreezePane.col, changeFreezePane.row, true);
 							}
@@ -18569,7 +18565,6 @@ function isAllowPasteLink(pastedWb) {
 							if (range.deleteCellsShiftLeft(function () {
 								t.cellCommentator.updateCommentsDependencies(false, val, checkRange);
 								t.shiftCellWatches(false, val, arn);
-								t.model.shiftDataValidation(false, val, checkRange, true);
 								t._cleanCache(lockRange);
 							})) {
 								updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: arn};
@@ -18619,7 +18614,6 @@ function isAllowPasteLink(pastedWb) {
 							if (range.deleteCellsShiftUp(function () {
 								t.cellCommentator.updateCommentsDependencies(false, val, checkRange);
 								t.shiftCellWatches(false, val, arn);
-								t.model.shiftDataValidation(false, val, checkRange, true);
 								t._cleanCache(lockRange);
 							})) {
 								updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: arn};
@@ -18705,7 +18699,6 @@ function isAllowPasteLink(pastedWb) {
 							doMultiRanges( function (start, end, updateRange) {
 								t.cellCommentator.updateCommentsDependencies(false, val, updateRange);
 								t.shiftCellWatches(false, val, updateRange);
-								t.model.shiftDataValidation(false, val, updateRange, true);
 								t.model.autoFilters.isEmptyAutoFilters(updateRange, c_oAscDeleteOptions.DeleteColumns);
 								t.model.removeCols(updateRange.c1, updateRange.c2);
 								if (updateDrawingObjectsInfo2) {
@@ -18788,7 +18781,6 @@ function isAllowPasteLink(pastedWb) {
 								checkRange = t.model.autoFilters.checkDeleteAllRowsFormatTable(updateRange, true);
 								t.cellCommentator.updateCommentsDependencies(false, val, checkRange);
 								t.shiftCellWatches(false, val, checkRange);
-								t.model.shiftDataValidation(false, val, checkRange, true);
 								t.model.autoFilters.isEmptyAutoFilters(updateRange, c_oAscDeleteOptions.DeleteRows);
 
 								var bExcludeHiddenRows = t.model.autoFilters.bIsExcludeHiddenRows(checkRange, t.model.selectionRange.activeCell);
@@ -22753,7 +22745,6 @@ function isAllowPasteLink(pastedWb) {
 				if (shiftCells) {
 					t.cellCommentator.updateCommentsDependencies(true, type, arn);
 					t.shiftCellWatches(true, type, arn);
-					t.model.shiftDataValidation(true, type, arn, true);
 					t.objectRender.updateDrawingObject(true, type, arn);
 					t._onUpdateFormatTable(range);
 				}
@@ -22849,7 +22840,6 @@ function isAllowPasteLink(pastedWb) {
                 var preDeleteAction = function () {
                     t.cellCommentator.updateCommentsDependencies(false, type, arn);
 					t.shiftCellWatches(false, type, arn);
-					t.model.shiftDataValidation(false, type, arn, true);
                 };
 
                 var res;
@@ -29076,17 +29066,10 @@ function isAllowPasteLink(pastedWb) {
 					var _offset = new AscCommon.CellBase(arnToRange.r1 - refInsertBinary.r1 + j*_pasteH, arnToRange.c1 - refInsertBinary.c1 + i*_pasteW);
 					for (var n = 0; n < val.dataValidations.elems.length; n++) {
 						var dataValidation = val.dataValidations.elems[n].clone();
+						var copiedRanges = dataValidation.ranges;
 						if (dataValidation.prepeareToPaste(refInsertBinary, _offset)) {
 							if (refInsertBinary) {
-								var formulaOffset = new AscCommon.CellBase(pasteToRange.r1 - refInsertBinary.r1, pasteToRange.c1 - refInsertBinary.c1);
-								dataValidation._init(ws.model, true);
-								//TODO
-								// MS shifts slightly differently - with negative shift values it subtracts from the maximum row/column
-								// we do the same as with formulas
-								// to do it as in ms, the range shift for formulas must be reworked
-								// and is it needed? who expects such a result in the case of such copying?
-								dataValidation.setOffset(formulaOffset);
-								//dataValidation._buildDependencies();
+								AscCommonExcel.DataValidationReferences.anchor(dataValidation, copiedRanges, ws.model);
 							}
 							ws.model.addDataValidation(dataValidation, true);
 						}

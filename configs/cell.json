@@ -190,6 +190,7 @@
 			"cell/model/ConditionalFormatting.js",
 			"cell/model/ConditionalFormattingReferences.js",
 			"cell/model/DataValidation.js",
+			"cell/model/DataValidationReferences.js",
 			"cell/model/HeaderFooter.js",
 			"cell/model/WorkbookProtection.js",
 			"cell/model/CellInfo.js",

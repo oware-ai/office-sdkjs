@@ -143,8 +143,7 @@
 
 	// Rows (or columns) at which the change to a formula can become another one: the edges of the changed cells, and
 	// for each relative reference the cells that refer to those edges
-	function getEdges(formulas, rule, edges, isRows) {
-		const base = rule.getBBox();
+	function getEdges(formulas, base, edges, isRows) {
 		const result = {};
 		edges.forEach(function (edge) {
 			result[edge] = edge;
@@ -156,7 +155,7 @@
 					const ends = isRows ? [[bbox.r1, bbox.isAbsR1()], [bbox.r2, bbox.isAbsR2()]] :
 						[[bbox.c1, bbox.isAbsC1()], [bbox.c2, bbox.isAbsC2()]];
 					ends.forEach(function (end) {
-						const value = edge - (end[0] - (isRows ? base.r1 : base.c1));
+						const value = edge - (end[0] - (isRows ? base.row : base.col));
 						if (!end[1])
 							result[value] = value;
 					});
@@ -207,9 +206,23 @@
 		}, 0);
 	}
 
+	// The formulas of a rule are written for this cell
+	function getFirst(ranges) {
+		return ranges.reduce(function (first, range) {
+			return {row : Math.min(first.row, range.r1), col : Math.min(first.col, range.c1)};
+		}, {row : Infinity, col : Infinity});
+	}
+	function exclude(ranges, parts) {
+		return parts.reduce(function (rest, part) {
+			return rest.reduce(function (result, item) {
+				return result.concat(part.isIntersect(item) ? part.difference(item) : item);
+			}, []);
+		}, ranges);
+	}
+
 	// Inserted cells within a rule are like the cells before them
-	function addInserted(cells, part, rule, range, offset) {
-		const isInside = rule.ranges.some(function (item) {
+	function addInserted(cells, part, ranges, range, offset) {
+		const isInside = ranges.some(function (item) {
 			return item.containsRange(part) && (offset.row ? item.r2 > part.r2 : item.c2 > part.c2);
 		});
 		if (!isInside)
@@ -221,12 +234,17 @@
 	}
 
 	/**
-	 * What becomes of a rule when cells are inserted or removed
+	 * What becomes of the formulas of a rule when cells are inserted or removed
+	 * @param texts {Array} the formulas, null for those without references
+	 * @param ranges {Asc.Range[]} the cells of the rule
+	 * @param wsRule {AscCommonExcel.Worksheet} the sheet of the rule
+	 * @param ws {AscCommonExcel.Worksheet} the sheet with the change
+	 * @param range {Asc.Range} the inserted or removed cells
+	 * @param offset {AscCommon.CellBase}
 	 * @returns {Array} the cells with the same formulas: {ranges, formulas (for the common cell)}, the largest first.
 	 * Empty when nothing refers to cells
 	 */
-	function shiftRule(rule, wsRule, ws, range, offset) {
-		const texts = getFormulas(rule, wsRule !== ws);
+	function shiftFormulas(texts, ranges, wsRule, ws, range, offset) {
 		const formulas = texts.map(function (text) { return null === text ? null : parse(text, wsRule); });
 		const hasReferences = formulas.some(function (formula) { return formula && formula.outStack.some(isReference); });
 		if (!hasReferences)
@@ -236,12 +254,12 @@
 		const isRemoved = offset.row < 0 || offset.col < 0;
 		const rows = !isVertical || isRemoved ? [range.r1, range.r2 + 1] : [range.r1];
 		const cols = isVertical || isRemoved ? [range.c1, range.c2 + 1] : [range.c1];
-		const base = rule.getBBox();
-		const rowEdges = getEdges(formulas, rule, rows, true), colEdges = getEdges(formulas, rule, cols, false);
+		const base = getFirst(ranges);
+		const rowEdges = getEdges(formulas, base, rows, true), colEdges = getEdges(formulas, base, cols, false);
 		let parts = [];
-		rule.ranges.forEach(function (item) { parts = parts.concat(divide(item, rowEdges, colEdges)); });
+		ranges.forEach(function (item) { parts = parts.concat(divide(item, rowEdges, colEdges)); });
 		if (parts.length > MAX_PARTS)
-			parts = rule.ranges.slice();
+			parts = ranges.slice();
 
 		const groups = {};
 		parts.forEach(function (part) {
@@ -249,11 +267,11 @@
 			if (wsRule === ws && range.isIntersectForShift(cells, offset) && !cells.forShift(range, offset))
 				return;
 			if (wsRule === ws && !isRemoved)
-				addInserted(cells, part, rule, range, offset);
+				addInserted(cells, part, ranges, range, offset);
 			const changed = formulas.map(function (formula, index) {
 				if (!formula)
 					return null;
-				const copy = moveFormula(parse(texts[index], wsRule), part.r1 - base.r1, part.c1 - base.c1);
+				const copy = moveFormula(parse(texts[index], wsRule), part.r1 - base.row, part.c1 - base.col);
 				copy.shiftCells(AscCommon.c_oNotifyType.Shift, ws.getId(), range, offset);
 				return toText(moveFormula(copy, COMMON_CELL.row - cells.r1, COMMON_CELL.col - cells.c1));
 			});
@@ -267,11 +285,10 @@
 	}
 	// The formulas of the common cell, for the first cell of these ranges
 	function getTexts(formulas, ranges, ws) {
-		const row = Math.min.apply(null, ranges.map(function (range) { return range.r1; }));
-		const col = Math.min.apply(null, ranges.map(function (range) { return range.c1; }));
+		const first = getFirst(ranges);
 		return formulas.map(function (text) {
 			const formula = null === text ? null : parse(text, ws);
-			return formula ? toText(moveFormula(formula, row - COMMON_CELL.row, col - COMMON_CELL.col)) : null;
+			return formula ? toText(moveFormula(formula, first.row - COMMON_CELL.row, first.col - COMMON_CELL.col)) : null;
 		});
 	}
 
@@ -317,7 +334,7 @@
 		const changes = [];
 		forEachSheet(ws.workbook, function (sheet) {
 			forEachRule(store, sheet, function (rule) {
-				const groups = shiftRule(rule, sheet, ws, range, offset);
+				const groups = shiftFormulas(getFormulas(rule, sheet !== ws), rule.ranges, sheet, ws, range, offset);
 				if (groups.length)
 					changes.push({ws : sheet, rule : rule, groups : groups});
 			});
@@ -326,13 +343,7 @@
 			changes.forEach(function (change) {
 				const rule = change.rule, main = change.groups[0], others = change.groups.slice(1);
 				let ranges = rule.ranges;
-				others.forEach(function (group) {
-					group.ranges.forEach(function (part) {
-						ranges = ranges.reduce(function (result, item) {
-							return result.concat(part.isIntersect(item) ? part.difference(item) : item);
-						}, []);
-					});
-				});
+				others.forEach(function (group) { ranges = exclude(ranges, group.ranges); });
 				if (others.length)
 					rule.setLocation(ranges, change.ws, WORKBOOK === store);
 				const source = rule.clone();
@@ -341,6 +352,14 @@
 				others.forEach(function (group) { addRule(store, change.ws, source, group); });
 			});
 		};
+	}
+
+	/** Whether a relative reference is one for which the check is true: it's another cell for each cell of a rule */
+	function hasRelative(formula, check) {
+		return formula.outStack.some(function (element) {
+			const bbox = isReference(element) && getBBox(element);
+			return bbox && !bbox.isAbsAll() && check(bbox);
+		});
 	}
 
 	/**
@@ -358,10 +377,7 @@
 					const isMoved = formula && formula.outStack.some(function (element) {
 						const bbox = isReference(element) && getBBox(element);
 						return bbox && bbox.isAbsAll();
-					}) && formula.outStack.every(function (element) {
-						const bbox = isReference(element) && getBBox(element);
-						return !bbox || bbox.isAbsAll() || !from.containsRange(bbox);
-					});
+					}) && !hasRelative(formula, function (bbox) { return from.containsRange(bbox); });
 					if (!isMoved)
 						return null;
 					return formula.shiftCells(AscCommon.c_oNotifyType.Move, ws.getId(), from, offset, wsTo.getId()) ?
@@ -372,6 +388,15 @@
 		});
 	}
 
+	/** The formulas for the first cell of other ranges. null for those that stay as they are */
+	function anchorTexts(texts, from, to, ws) {
+		const first = getFirst(from), last = getFirst(to);
+		const rows = last.row - first.row, cols = last.col - first.col;
+		return texts.map(function (text) {
+			const formula = null === text || !rows && !cols ? null : parse(text, ws);
+			return formula && formula.outStack.some(isReference) ? toText(moveFormula(formula, rows, cols)) : null;
+		});
+	}
 	/**
 	 * A rule got other ranges: writes its formulas for the new first cell
 	 * @param rule {AscCommonExcel.CConditionalFormattingRule}
@@ -380,19 +405,7 @@
 	 * @param addToHistory {boolean}
 	 */
 	function anchor(rule, from, ws, addToHistory) {
-		const getFirst = function (ranges) {
-			return ranges.reduce(function (first, range) {
-				return {row : Math.min(first.row, range.r1), col : Math.min(first.col, range.c1)};
-			}, {row : Infinity, col : Infinity});
-		};
-		const first = getFirst(from), last = getFirst(rule.ranges);
-		const rows = last.row - first.row, cols = last.col - first.col;
-		if (!rows && !cols)
-			return;
-		setTexts(rule, getFormulas(rule, false).map(function (text) {
-			const formula = null === text ? null : parse(text, ws);
-			return formula && formula.outStack.some(isReference) ? toText(moveFormula(formula, rows, cols)) : null;
-		}), ws, addToHistory);
+		setTexts(rule, anchorTexts(getFormulas(rule, false), from, rule.ranges, ws), ws, addToHistory);
 	}
 
 	/**
@@ -447,6 +460,16 @@
 		prepareRename : prepareRename,
 		removeSheet   : removeSheet,
 		stopListening : stopListening,
-		getFirstId    : getFirstId
+		getFirstId    : getFirstId,
+		// What the formulas of data validations need too
+		parse             : parse,
+		toText            : toText,
+		mayHaveReferences : mayHaveReferences,
+		forEachSheet      : forEachSheet,
+		shiftFormulas     : shiftFormulas,
+		getTexts          : getTexts,
+		anchorTexts       : anchorTexts,
+		hasRelative       : hasRelative,
+		exclude           : exclude
 	};
 })(window);

@@ -238,7 +238,6 @@
 	 */
 	function Others(changes, position, before) {
 		this.changes = changes;
-		this.gone = [];
 		this.list = (before || []).map(function (change) { return {index : -1, change : change, isCopy : false}; });
 		for (let index = position; index < changes.length; ++index) {
 			if (changes[index] && !changes[index].IsReverted() && !isWithoutEffect(changes[index]))
@@ -249,23 +248,12 @@
 	Others.prototype.updateMoving = function () {
 		this.changingReferences = this.list.filter(function (item) { return isChangingReferences(item.change); }).map(function (item) { return cloneChange(item.change); });
 	};
-	/**
-	 * Whether another person's change of a validation only follows rows and columns of theirs.
-	 * The editors don't do that themselves, unlike with everything else that has a place
-	 */
-	Others.prototype.isFollowing = function (own, other) {
-		return isValidationChange(own) && isValidationChange(other) && own.oData.from && other.oData.to && other.oData.id === own.oData.id &&
-			own.oData.from.isEqual(other.oData.to) && this.hasMoving(own.nSheetId);
-	};
-	Others.prototype.hasMoving = function (sheetId) {
-		return this.list.some(function (item) { return isMoving(item.change) && item.change.nSheetId == sheetId; });
-	};
 	/** Moves a change past all others, and then them past the change */
 	Others.prototype.swap = function (own) {
 		const isMovingOwn = isMoving(own);
 		for (let index = 0; index < this.list.length; ++index) {
 			const item = this.list[index];
-			if (isConflict(own, item.change) && !this.isFollowing(own, item.change))
+			if (isConflict(own, item.change))
 				return false;
 			const isMovingOther = isMoving(item.change);
 			const before = isMovingOwn ? cloneChange(own) : null;
@@ -276,16 +264,10 @@
 					item.change = cloneChange(item.change);
 					item.isCopy = true;
 				}
-				if (!pass(item.change, before, true)) {
-					// a validation that followed their rows and columns goes with the cells of the own change
-					if (!isValidationChange(item.change) || !this.hasMoving(item.change.nSheetId))
-						return false;
-					item.isGone = true;
-				}
+				if (!pass(item.change, before, true))
+					return false;
 			}
 		}
-		this.gone = this.gone.concat(this.list.filter(function (item) { return item.isGone; }));
-		this.list = this.list.filter(function (item) { return !item.isGone; });
 		if (isMovingOwn)
 			this.updateMoving();
 		return true;
@@ -307,10 +289,6 @@
 		this.list.forEach(function (item) {
 			if (item.isCopy && item.index >= 0)
 				this.changes[item.index] = item.change;
-		}, this);
-		this.gone.forEach(function (item) {
-			if (item.index >= 0)
-				this.changes[item.index] = null;
 		}, this);
 	};
 
@@ -355,7 +333,7 @@
 	}
 	/** What has the places from before the rows and columns of its step, though it's after them in the list */
 	function isLate(change) {
-		return isValidationChange(change) || change.oClass instanceof AscDFH.CChangesSparklinesChangeData ||
+		return change.oClass instanceof AscDFH.CChangesSparklinesChangeData ||
 			AscCommonExcel.g_oUndoRedoAutoFilters === change.oClass && AscCH.historyitem_AutoFilter_Change === change.nActionType;
 	}
 	/** @returns {{changes : [], others : Others} | null} null when the step can't be undone */
@@ -773,9 +751,6 @@
 			data.from = name ? name.getUndoDefName() : data.from;
 		} else if (ws && AscCommonExcel.g_oUndoRedoAutoFilters === change.oClass) {
 			keepFilter(ws, change);
-		} else if (ws && isValidationChange(change)) {
-			const current = ws.getDataValidationById(data.id);
-			data.from = current ? current.data : null;
 		} else if (ws && data.oOldVal && (isRemoveCell(change) || isCellChange(change) && AscCH.historyitem_Cell_ChangeValue === change.nActionType)) {
 			ws._getCellNoEmpty(data.nRow, data.nCol, function (cell) {
 				if (!cell || !cell.isFormula())

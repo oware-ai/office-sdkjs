@@ -6,9 +6,9 @@
 "use strict";
 
 /**
- * Conditional formatting rules in the undo of an own step while others are in the workbook.
+ * Conditional formatting rules and data validations in the undo of an own step while others are in the workbook.
  *
- * Ranges and formulas of a rule belong together, and inserted or removed cells can divide a rule. So the changes of a step
+ * Both are called rules here. Ranges and formulas of a rule belong together, and inserted or removed cells can divide a rule. So the changes of a step
  * can't be reversed one by one. Instead, the rules as they were before the step get the changes that others made since, as
  * if the step had never been made. What is different in the workbook then is changed, and sent.
  */
@@ -29,37 +29,69 @@
 	function isRename(change) {
 		return isSheetChange(change, ["Rename"]);
 	}
-	function isRuleChange(change) {
+	function isFormatChange(change) {
 		return AscCommonExcel.g_oUndoRedoCF === change.oClass || isSheetChange(change, ["CFRuleAdd", "CFRuleDelete"]);
 	}
+	function isValidationChange(change) {
+		return isSheetChange(change, ["DataValidationAdd", "DataValidationChange", "DataValidationDelete"]);
+	}
+	function isRuleChange(change) {
+		return isFormatChange(change) || isValidationChange(change);
+	}
+	/** A defined name that gets another name */
+	function isNameChange(change) {
+		const data = change.oData;
+		return AscCommonExcel.g_oUndoRedoWorkbook === change.oClass && AscCH.historyitem_Workbook_DefinedNamesChange === change.nActionType &&
+			!!data.from && !!data.to && data.from.name !== data.to.name;
+	}
 
-	/** Rules that are not in the workbook */
-	function Rules() {
+	const FORMATS = {
+		getId   : function (rule) { return rule.id; },
+		clone   : cloneRule,
+		forEach : function (ws, callback) { ws.forEachConditionalFormattingRules(callback); }
+	};
+	const VALIDATIONS = {
+		getId   : function (rule) { return rule.Id; },
+		clone   : function (rule) { return rule.clone(true); },
+		forEach : function (ws, callback) { (ws.dataValidations ? ws.dataValidations.elems : []).forEach(callback); }
+	};
+	/** Rules of a kind that are not in the workbook */
+	function Rules(kind) {
+		this.kind = kind;
 		this.items = [];
 	}
 	Rules.prototype.forEach = function (ws, callback) {
 		this.items.filter(function (item) { return item.ws === ws; }).forEach(function (item) { callback(item.rule); });
 	};
 	Rules.prototype.get = function (ws, id) {
-		const found = this.items.find(function (item) { return item.ws === ws && item.rule.id === id; });
+		const getId = this.kind.getId;
+		const found = this.items.find(function (item) { return item.ws === ws && getId(item.rule) === id; });
 		return found ? found.rule : null;
 	};
 	Rules.prototype.add = function (ws, rule) {
 		this.items.push({ws : ws, rule : rule});
 	};
 	Rules.prototype.remove = function (ws, id) {
-		this.items = this.items.filter(function (item) { return item.ws !== ws || undefined !== id && item.rule.id !== id; });
+		const getId = this.kind.getId;
+		this.items = this.items.filter(function (item) { return item.ws !== ws || undefined !== id && getId(item.rule) !== id; });
+	};
+	Rules.prototype.change = function (ws, from, to) {
+		this.items.forEach(function (item) {
+			if (item.rule === from)
+				item.rule = to;
+		});
 	};
 	Rules.prototype.addSheet = function (ws) {
 		const t = this;
-		ws.forEachConditionalFormattingRules(function (rule) {
+		this.kind.forEach(ws, function (rule) {
 			if (rule.ranges)
-				t.add(ws, cloneRule(rule));
+				t.add(ws, t.kind.clone(rule));
 		});
 	};
 	Rules.prototype.clone = function () {
-		const copy = new Rules();
-		this.items.forEach(function (item) { copy.add(item.ws, cloneRule(item.rule)); });
+		const copy = new Rules(this.kind);
+		const kind = this.kind;
+		this.items.forEach(function (item) { copy.add(item.ws, kind.clone(item.rule)); });
 		return copy;
 	};
 	function cloneRule(rule) {
@@ -75,12 +107,17 @@
 	/** Keeps the rules after a step, if the step has to do with them */
 	function keep(range, changes) {
 		const wb = window["Asc"]["editor"].wbModel;
-		const isNeeded = changes.some(function (change) { return !!change && (isRuleChange(change) || isRemovedSheet(change)); }) ||
+		const isNeeded = changes.some(function (change) { return !!change && (isRuleChange(change) || isRemovedSheet(change) || isNameChange(change)); }) ||
 			(range.Local || []).some(function (item) { return isRuleChange(item.change); });
 		if (!isNeeded || !wb)
 			return;
-		range.Rules = new Rules();
-		wb.forEach(function (ws) { range.Rules.addSheet(ws); });
+		const all = {formats : new Rules(FORMATS), validations : new Rules(VALIDATIONS)};
+		wb.forEach(function (ws) { addSheet(all, ws); });
+		range.Rules = all;
+	}
+	function addSheet(all, ws) {
+		all.formats.addSheet(ws);
+		all.validations.addSheet(ws);
 	}
 
 	/** Lets the workbook have the sheets and the names of sheets of another moment. Formulas are read and written with them */
@@ -114,13 +151,13 @@
 			names.reverse().forEach(function (item) { item.ws.sName = item.name; });
 		}
 	}
-	function rename(rules, ws, name) {
+	function rename(all, ws, name) {
 		if (!ws)
 			return;
-		const finish = rules ? AscCommonExcel.ConditionalFormattingReferences.prepareRename(ws.workbook, rules) : null;
+		const finish = all ? [AscCommonExcel.ConditionalFormattingReferences.prepareRename(ws.workbook, all.formats),
+			AscCommonExcel.DataValidationReferences.prepareRename(ws.workbook, all.validations)] : [];
 		ws.sName = name;
-		if (finish)
-			finish();
+		finish.forEach(function (action) { action(); });
 	}
 
 	/** The change with where it was between the changes of the step, the last one first */
@@ -147,7 +184,16 @@
 		}).map(function (item) { return item.change; });
 	}
 
-	function reverseRuleChange(rules, ws, change) {
+	function reverseValidationChange(validations, ws, change) {
+		const data = change.oData;
+		validations.remove(ws, data.id);
+		if (isSheetChange(change, ["DataValidationAdd"]) || !data.from || !data.from.ranges)
+			return;
+		const former = data.from.clone(true);
+		former.Id = data.id;
+		validations.add(ws, former);
+	}
+	function reverseFormatChange(rules, ws, change) {
 		const data = change.oData, type = change.nActionType;
 		if (isSheetChange(change, ["CFRuleAdd"])) {
 			rules.remove(ws, data.id);
@@ -172,21 +218,27 @@
 		else if (AscCH.historyitem_CFRule_SetPriority === type)
 			rule.priority = data.from;
 	}
-	function reverse(rules, sheets, change) {
+	function reverse(all, sheets, change) {
 		const data = change.oData;
 		if (isRemovedSheet(change)) {
 			const removed = sheets.addRemoved(data.sheetId);
 			if (removed)
-				rules.addSheet(removed);
+				addSheet(all, removed);
+			return;
+		}
+		if (isNameChange(change)) {
+			AscCommonExcel.DataValidationReferences.renameName(window["Asc"]["editor"].wbModel, data.to, data.from, all.validations);
 			return;
 		}
 		const ws = sheets.get(change.nSheetId);
 		if (!ws)
 			return;
 		if (isRename(change))
-			rename(rules, ws, data.from);
-		else if (isRuleChange(change))
-			reverseRuleChange(rules, ws, change);
+			rename(all, ws, data.from);
+		else if (isFormatChange(change))
+			reverseFormatChange(all.formats, ws, change);
+		else if (isValidationChange(change))
+			reverseValidationChange(all.validations, ws, change);
 	}
 
 	/** Inserted or removed cells of a change: {range, offset}, or null */
@@ -209,7 +261,7 @@
 			offset : new AscCommon.CellBase(isTop ? -height : isBottom ? height : 0, isLeft ? -width : isRight ? width : 0)
 		};
 	}
-	function shift(rules, ws, range, offset) {
+	function shiftFormats(rules, ws, range, offset) {
 		const finish = AscCommonExcel.ConditionalFormattingReferences.prepareShift(ws, range, offset, rules);
 		const isRemoved = offset.row < 0 || offset.col < 0;
 		rules.forEach(ws, function (rule) {
@@ -221,20 +273,31 @@
 		finish();
 	}
 	/** Makes a change of another person to the rules */
-	function apply(rules, sheets, change) {
+	function apply(all, sheets, change) {
 		const removed = isRemovedSheet(change) ? sheets.get(change.oData.sheetId) : null;
 		if (removed) {
-			AscCommonExcel.ConditionalFormattingReferences.removeSheet(removed, rules);
-			rules.remove(removed);
+			AscCommonExcel.ConditionalFormattingReferences.removeSheet(removed, all.formats);
+			AscCommonExcel.DataValidationReferences.removeSheet(removed, all.validations);
+			all.formats.remove(removed);
+			all.validations.remove(removed);
 			sheets.remove(removed);
+			return;
+		}
+		if (isNameChange(change)) {
+			AscCommonExcel.DataValidationReferences.renameName(window["Asc"]["editor"].wbModel, change.oData.from, change.oData.to, all.validations);
 			return;
 		}
 		const ws = sheets.get(change.nSheetId);
 		const moved = ws ? getShift(change) : null;
-		if (moved)
-			shift(rules, ws, moved.range, moved.offset);
-		else if (ws && isRename(change))
-			rename(rules, ws, change.oData.to);
+		if (moved) {
+			shiftFormats(all.formats, ws, moved.range, moved.offset);
+			AscCommonExcel.DataValidationReferences.shift(ws, moved.range, moved.offset, all.validations);
+		} else if (ws && isSheetChange(change, ["MoveRange"]) && !change.oData.copyRange) {
+			const boxes = toRanges([change.oData.from, change.oData.to]);
+			AscCommonExcel.DataValidationReferences.move(ws, boxes[0], boxes[1], sheets.get(change.oData.sheetIdTo) || ws, false, all.validations);
+		} else if (ws && isRename(change)) {
+			rename(all, ws, change.oData.to);
+		}
 	}
 
 	/**
@@ -242,16 +305,18 @@
 	 * @param range {{Rules, Local}} the step
 	 * @param own {[]} its changes
 	 * @param others {[]} the changes of others since then, as if the step had never been made
-	 * @returns {{rules : Rules, known : Object, changed : Object} | null}
+	 * @returns {{formats : Rules, validations : Rules, known : Object, changed : Object} | null}
 	 */
 	function getRestored(range, own, others) {
 		if (!range.Rules)
 			return null;
 		const wb = window["Asc"]["editor"].wbModel;
-		const rules = range.Rules.clone();
+		const all = {formats : range.Rules.formats.clone(), validations : range.Rules.validations.clone()};
 		const known = {}, changed = {};
 		const addKnown = function () {
-			rules.items.forEach(function (item) { known[getKey(item.ws, item.rule.id)] = true; });
+			[all.formats, all.validations].forEach(function (rules) {
+				rules.items.forEach(function (item) { known[getKey(item.ws, rules.kind.getId(item.rule))] = true; });
+			});
 		};
 		// What others changed in a rule stays
 		others.forEach(function (change) {
@@ -266,11 +331,11 @@
 					rename(null, sheets.get(change.nSheetId), change.oData.from);
 			});
 			addKnown();
-			getOwnChanges(range, own).forEach(function (change) { reverse(rules, sheets, change); });
+			getOwnChanges(range, own).forEach(function (change) { reverse(all, sheets, change); });
 			addKnown();
-			others.forEach(function (change) { apply(rules, sheets, change); });
+			others.forEach(function (change) { apply(all, sheets, change); });
 		});
-		return {rules : rules, known : known, changed : changed};
+		return {formats : all.formats, validations : all.validations, known : known, changed : changed};
 	}
 	function getKey(ws, id) {
 		return ws.getId() + " " + AscCommonExcel.ConditionalFormattingReferences.getFirstId(id);
@@ -288,24 +353,47 @@
 			return element === other || !!element && !!other && element.isEqual(other);
 		});
 	}
-	/** The changes that make the rules of the workbook what they have to be */
-	function getChanges(wb, restored) {
+	/** Whether the undo has to do with a rule: it was there around the step, and others didn't change it themselves */
+	function isManaged(restored, ws, id) {
+		const key = getKey(ws, id);
+		return !!restored.known[key] && !restored.changed[key];
+	}
+	function getValidationChanges(wb, restored) {
+		const result = [];
+		const add = function (ws, name, from, to) {
+			result.push(new AscCommonExcel.UndoRedoItemSerializable(AscCommonExcel.g_oUndoRedoWorksheet, sheetType(name), ws.getId(), null,
+				new AscCommonExcel.UndoRedoData_DataValidation((to || from).Id, from, to), false));
+		};
+		wb.forEach(function (ws) {
+			VALIDATIONS.forEach(ws, function (validation) {
+				if (isManaged(restored, ws, validation.Id) && !restored.validations.get(ws, validation.Id))
+					add(ws, "DataValidationDelete", validation.clone(true), null);
+			});
+			restored.validations.forEach(ws, function (validation) {
+				if (!isManaged(restored, ws, validation.Id))
+					return;
+				const found = ws.getDataValidationById(validation.Id);
+				if (!found)
+					add(ws, "DataValidationAdd", null, validation.clone(true));
+				else if (!found.data.isEqual(validation) || getPlaces(found.data.ranges) !== getPlaces(validation.ranges))
+					add(ws, "DataValidationChange", found.data.clone(true), validation.clone(true));
+			});
+		});
+		return result;
+	}
+	function getFormatChanges(wb, restored) {
 		const result = [];
 		const add = function (ws, rule, oClass, type, from, to) {
 			result.push(new AscCommonExcel.UndoRedoItemSerializable(oClass, type, ws.getId(), rule.getUnionRange(),
 				new AscCommonExcel.UndoRedoData_CF(rule.id, from, to), false));
 		};
 		wb.forEach(function (ws) {
-			const isManaged = function (id) {
-				const key = getKey(ws, id);
-				return restored.known[key] && !restored.changed[key];
-			};
 			ws.forEachConditionalFormattingRules(function (rule) {
-				if (isManaged(rule.id) && !restored.rules.get(ws, rule.id))
+				if (isManaged(restored, ws, rule.id) && !restored.formats.get(ws, rule.id))
 					add(ws, rule, AscCommonExcel.g_oUndoRedoWorksheet, sheetType("CFRuleDelete"), cloneRule(rule), null);
 			});
-			restored.rules.forEach(ws, function (rule) {
-				if (!isManaged(rule.id))
+			restored.formats.forEach(ws, function (rule) {
+				if (!isManaged(restored, ws, rule.id))
 					return;
 				const current = ws.getCFRuleById(rule.id);
 				if (!current) {
@@ -323,10 +411,19 @@
 		});
 		return result;
 	}
+	/** The changes that make the rules of the workbook what they have to be */
+	function getChanges(wb, restored) {
+		return getFormatChanges(wb, restored).concat(getValidationChanges(wb, restored));
+	}
 	/** What a change is about now, before the change */
 	function keepFormer(change) {
 		const data = change.oData;
 		const ws = isRuleChange(change) ? window["Asc"]["editor"].wbModel.getWorksheetById(change.nSheetId) : null;
+		if (ws && isValidationChange(change)) {
+			const current = ws.getDataValidationById(data.id);
+			data.from = current ? current.data : null;
+			return;
+		}
 		const rule = ws ? ws.getCFRuleById(data.id) : null;
 		if (!rule || isSheetChange(change, ["CFRuleAdd"]))
 			return;

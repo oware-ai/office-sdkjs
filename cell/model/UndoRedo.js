@@ -3761,7 +3761,6 @@ function (window, undefined) {
 					}
 				}
 			}
-			//ws.shiftDataValidation(bInsert, operType, range);
 		} else if (AscCH.historyitem_Worksheet_AddCols === Type || AscCH.historyitem_Worksheet_RemoveCols === Type) {
 			from = Data.from;
 			to = Data.to;
@@ -3808,7 +3807,6 @@ function (window, undefined) {
 					}
 				}
 			}
-			//ws.shiftDataValidation(bInsert, operType, range)
 		} else if (AscCH.historyitem_Worksheet_ShiftCellsLeft === Type ||
 			AscCH.historyitem_Worksheet_ShiftCellsRight === Type) {
 			r1 = Data.r1;
@@ -4264,7 +4262,6 @@ function (window, undefined) {
 				}
 
 				ws.addDataValidation(_dataValidation);
-				_dataValidation._init(ws);
 			}
 		} else if (AscCH.historyitem_Worksheet_DataValidationChange === Type) {
 			var dataValidationTo = bUndo ? Data.from : Data.to;
@@ -4281,8 +4278,7 @@ function (window, undefined) {
 						}
 					}
 				}
-				ws.dataValidations.elems[dataValidationFrom.index] = dataValidationTo;
-				dataValidationTo._init(ws);
+				ws.dataValidations.replace(ws, dataValidationFrom.index, dataValidationTo);
 			}
 		} else if (AscCH.historyitem_Worksheet_DataValidationDelete === Type) {
 			if (bUndo) {

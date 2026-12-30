@@ -184,7 +184,6 @@
 	{
 		prepare(other);
 		const sheet = other.worksheet;
-		sheet.shiftDataValidation(true, Asc.c_oAscInsertOptions.InsertRows, new Asc.Range(0, 1, 0, 1), true);
 		sheet.insertRowsBefore(1, 1);
 		const places = getPlaces(other);
 		assert.deepEqual([places.rule, places.data], ["C6", "A12:A13 B12:B13 C12:C13"], "Everything in the other columns moves too");
