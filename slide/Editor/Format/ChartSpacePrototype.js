@@ -123,7 +123,7 @@ CChartSpace.prototype.recalculateChartPen = function()
     var parents = this.getParentObjects();
     default_line.calculate(parents.theme, parents.slide, parents.layout, parents.master, {R: 0, G: 0, B: 0, A: 255}, this.clrMapOvr);
     this.pen = default_line;
-    AscFormat.checkBlackUnifill(this.pen.Fill, true);
+    AscFormat.checkDefaultLineTint(this.pen, fill, this.spPr && this.spPr.ln);
 };
 CChartSpace.prototype.recalcText = function()
 {

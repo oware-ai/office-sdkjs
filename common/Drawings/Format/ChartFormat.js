@@ -11379,7 +11379,7 @@
         return null;
     };
     CLegend.prototype.getPropsPos = function() {
-        var nLegendPos = c_oAscChartLegendShowSettings.bottom;
+        var nLegendPos = c_oAscChartLegendShowSettings.right;
         if(AscFormat.isRealNumber(this.legendPos)) {
             nLegendPos = this.legendPos;
         }

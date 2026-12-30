@@ -2322,7 +2322,8 @@ CChartsDrawer.prototype =
 				axisMin: axisMin,
 				axisMax: axisMax,
 				manualMin: manualMin,
-				manualMax: manualMax
+				manualMax: manualMax,
+				axis: axis
 			};
 			arrayValues = this._correctDataValuesFromHeight(props, chartSpace);
 		}
@@ -2399,7 +2400,11 @@ CChartsDrawer.prototype =
 				var iterationCount = 0;
 				var previousStepValue = newStep;
 				
-				while (heightGrid <= limit && iterationCount < maxIterations) {
+				const maxStepCount = this._getMaxStepCount(props.axis, chartSpace);
+				const isTooTight = function () {
+					return heightGrid <= limit || res.length - 1 > maxStepCount;
+				};
+				while (isTooTight() && iterationCount < maxIterations) {
 					iterationCount++;
 					
 					var firstDegreeStep = this._getFirstDegree(newStep);
@@ -2436,6 +2441,26 @@ CChartsDrawer.prototype =
 
 
 		return res;
+	},
+
+	/**
+	 * How many steps fit on a vertical axis before its labels touch each other
+	 */
+	_getMaxStepCount: function (axis, chartSpace) {
+		const isHorizontal = axis.axPos === window['AscFormat'].AX_POS_B || axis.axPos === window['AscFormat'].AX_POS_T;
+		const labelHeight = isHorizontal || !this.plotAreaHeight ? 0 : chartSpace.getAxisLabelHeight(axis);
+		if (labelHeight <= 0) {
+			return Infinity;
+		}
+		// the axis of a radar chart goes from the center to the top, with labels of the other axis above and below
+		const isRadar = this.isRadarChart(axis);
+		const layout = chartSpace.chart.plotArea.layout;
+		let height = this.plotAreaHeight;
+		if (!layout || layout.layoutTarget !== AscFormat.LAYOUT_TARGET_INNER) {
+			const outerLabels = chartSpace.getAxisLabelHeight(axis.crossAx, true);
+			height -= isRadar ? 2 * outerLabels : outerLabels + labelHeight / 2;
+		}
+		return (isRadar ? height / 2 : height) / labelHeight;
 	},
 
 	_getNextStep: function (step) {
@@ -2750,6 +2775,9 @@ CChartsDrawer.prototype =
 		this._calculateChangeAxisMap(chartSpace);
 		this.cChartSpace = chartSpace;
 		this.calcProp.pxToMM = 1 / AscCommon.g_dKoef_pix_to_mm;
+		if (predefinedRect) {
+			this.plotAreaHeight = predefinedRect.h;
+		}
 
 		this.calcProp.pathH = 1000000000;
 		this.calcProp.pathW = 1000000000;

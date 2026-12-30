@@ -151,6 +151,27 @@ function(window, undefined) {
 		}
 	}
 
+	/**
+	 * The tint of a default chart line gets lost when the line style of the theme is applied, which makes a black text
+	 * color stay black. Such a line gets the tinted color back. A line the file colors itself keeps its color.
+	 * @param {CLn} line - the line with its color calculated
+	 * @param {CUniFill} [defaultFill] - the color the chart style gives; left out, the line keeps what was found before
+	 * @param {?CLn} [ownLine] - what the file says about the line
+	 */
+	function checkDefaultLineTint(line, defaultFill, ownLine) {
+		if (!line) {
+			return;
+		}
+		if (defaultFill) {
+			const color = defaultFill.fill && defaultFill.fill.color;
+			const hasTint = !!(color && color.Mods && color.Mods.Mods.length > 0);
+			line.isDefaultTint = hasTint && !(ownLine && ownLine.Fill);
+		}
+		if (line.isDefaultTint) {
+			checkBlackUnifill(line.Fill, true);
+		}
+	}
+
 	function CRect(x, y, w, h) {
 		this.x = x;
 		this.y = y;
@@ -5600,6 +5621,27 @@ function(window, undefined) {
 	CChartSpace.prototype.getStyleForm = function () {
 		return this.fileStyle && this.fileStyle.style === this.style ? this.fileStyle.form : CHART_STYLE_FORM.both;
 	};
+	/**
+	 * The height of one line of the labels of an axis, in mm. 0 when the axis shows no labels.
+	 * @param {CAxisBase} axis
+	 * @param {boolean} [addDistance] - with the space between the labels and the axis
+	 */
+	CChartSpace.prototype.getAxisLabelHeight = function (axis, addDistance) {
+		if (!axis || axis.bDelete || axis.tickLblPos === Asc.c_oAscTickLabelsPos.TICK_LABEL_POSITION_NONE) {
+			return 0;
+		}
+		return AscFormat.ExecuteNoHistory(function () {
+			const labels = new CLabelsBox(["0"], axis, this);
+			const label = labels.aLabels[0];
+			const content = label && label.tx && label.tx.rich && label.tx.rich.content;
+			if (!content) {
+				return 0;
+			}
+			content.Reset(0, 0, 20000, 20000);
+			content.Recalculate_Page(0, true);
+			return content.GetSummaryHeight() + (addDistance ? labels.getLabelsOffset() : 0);
+		}, this, []);
+	};
 	CChartSpace.prototype.getDefaultLineStyle = function () {
 		if (CHART_STYLE_FORM.none === this.getStyleForm()) {
 			return CHART_STYLE_MANAGER.getLineStyleWithoutChartStyle();
@@ -6250,7 +6292,7 @@ function(window, undefined) {
 		if (b_recalc_legend && this.chart && this.chart.legend) {
 			var bResetLegendPos = false;
 			if (!AscFormat.isRealNumber(this.chart.legend.legendPos)) {
-				this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.bottom;
+				this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.right;
 				bResetLegendPos = true;
 			}
 			var pos = this.chartObj.recalculatePositionText(this.chart.legend);
@@ -8137,7 +8179,7 @@ function(window, undefined) {
 					var bResetLegendPos = false;
 					if (!AscFormat.isRealNumber(this.chart.legend.legendPos)) {
 						bResetLegendPos = true;
-						this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.bottom;
+						this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.right;
 					}
 
 					this.checkPrecalculateChartObject();
@@ -8720,7 +8762,7 @@ function(window, undefined) {
 		}
 		if (this.pen) {
 			this.pen.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-			checkBlackUnifill(this.pen.Fill, true);
+			checkDefaultLineTint(this.pen);
 		}
 		if (this.chart) {
 			if (this.chart.title) {
@@ -8742,15 +8784,15 @@ function(window, undefined) {
 					var oAxis = this.chart.plotArea.axId[t];
 					if (oAxis.compiledTickMarkLn) {
 						oAxis.compiledTickMarkLn.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-						checkBlackUnifill(oAxis.compiledTickMarkLn.Fill, true);
+						checkDefaultLineTint(oAxis.compiledTickMarkLn);
 					}
 					if (oAxis.compiledMajorGridLines) {
 						oAxis.compiledMajorGridLines.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-						checkBlackUnifill(oAxis.compiledMajorGridLines.Fill, true);
+						checkDefaultLineTint(oAxis.compiledMajorGridLines);
 					}
 					if (oAxis.compiledMinorGridLines) {
 						oAxis.compiledMinorGridLines.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-						checkBlackUnifill(oAxis.compiledMinorGridLines.Fill, true);
+						checkDefaultLineTint(oAxis.compiledMinorGridLines);
 					}
 					if (oAxis.title) {
 						if (oAxis.title.brush) {
@@ -9282,7 +9324,7 @@ function(window, undefined) {
 			}
 		}
 		this.pen = default_line;
-		checkBlackUnifill(this.pen.Fill, true);
+		checkDefaultLineTint(this.pen, fill, this.spPr && this.spPr.ln);
 	};
 	CChartSpace.prototype.recalculateChartBrush = function () {
 		var default_brush;
@@ -9345,7 +9387,7 @@ function(window, undefined) {
 						B: 0,
 						A: 255
 					}, oThis.clrMapOvr);
-					checkBlackUnifill(compiled_grid_lines.Fill, true);
+					checkDefaultLineTint(compiled_grid_lines, defaultStyle, spPr && spPr.ln);
 					if (spPr && spPr.ln) {
 						compiled_grid_lines.merge(spPr.ln);
 						compiled_grid_lines.calculate(parents.theme, parents.slide, parents.layout, parents.master, {
@@ -9354,6 +9396,7 @@ function(window, undefined) {
 							B: 0,
 							A: 255
 						}, oThis.clrMapOvr);
+						checkDefaultLineTint(compiled_grid_lines);
 					}
 
 					return compiled_grid_lines;
@@ -9369,7 +9412,7 @@ function(window, undefined) {
 					B: 0,
 					A: 255
 				}, oThis.clrMapOvr);
-				checkBlackUnifill(axis.compiledTickMarkLn.Fill, true);
+				checkDefaultLineTint(axis.compiledTickMarkLn, defaultStyle.axisAndMajorGridLines, axis.spPr && axis.spPr.ln);
 			};
 			var default_style = this.getDefaultLineStyle();
 			var parent_objects = this.getParentObjects();
@@ -10419,7 +10462,7 @@ function(window, undefined) {
 				B: 0,
 				A: 255
 			}, this.clrMapOvr);
-			checkBlackUnifill(compiled_grid_lines.Fill, true);
+			checkDefaultLineTint(compiled_grid_lines, defaultStyle, spPr.ln);
 			return compiled_grid_lines;
 		}
 		return null;
@@ -14404,6 +14447,7 @@ function(window, undefined) {
 	window['AscFormat'].DISP_BLANKS_AS_SPAN = DISP_BLANKS_AS_SPAN;
 	window['AscFormat'].DISP_BLANKS_AS_ZERO = DISP_BLANKS_AS_ZERO;
 	window['AscFormat'].checkBlackUnifill = checkBlackUnifill;
+	window['AscFormat'].checkDefaultLineTint = checkDefaultLineTint;
 	window['AscFormat'].CreateUnifillSolidFillSchemeColorByIndex = CreateUnifillSolidFillSchemeColorByIndex;
 	window['AscFormat'].CreateUniFillSchemeColorWidthTint = CreateUniFillSchemeColorWidthTint;
 	window['AscFormat'].G_O_VISITED_HLINK_COLOR = G_O_VISITED_HLINK_COLOR;

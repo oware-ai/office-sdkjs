@@ -368,6 +368,92 @@ $(function ()
 		assert.ok(path, "The frame has a path");
 	});
 
+	QUnit.test("Lines without a color", function (assert)
+	{
+		const GetColor = function (line)
+		{
+			const color = line.Fill.fill.color.RGBA;
+			return [color.R, color.G, color.B];
+		};
+		const chartSpace = AddApiChart("bar", 2).Chart;
+		const axis = chartSpace.chart.plotArea.valAx || chartSpace.chart.plotArea.axId.filter(function (item) {return item instanceof AscFormat.CValAx;})[0];
+		const Check = function (expected, message)
+		{
+			chartSpace.recalculateGridLines();
+			chartSpace.recalculateAxisTickMark();
+			assert.deepEqual([GetColor(axis.compiledMajorGridLines), GetColor(axis.compiledLn), GetColor(axis.compiledTickMarkLn)], [expected, expected, expected], message);
+			chartSpace.recalculatePenBrush();
+			assert.deepEqual([GetColor(axis.compiledMajorGridLines), GetColor(axis.compiledTickMarkLn)], [expected, expected], message + ", new theme colors");
+		};
+		const CreateLine = function (fill)
+		{
+			const line = new AscFormat.CLn();
+			line.setW(12700);
+			fill && line.setFill(fill);
+			const spPr = new AscFormat.CSpPr();
+			spPr.setLn(line);
+			return spPr;
+		};
+		const Apply = function (fill)
+		{
+			axis.setSpPr(CreateLine(fill));
+			axis.setMajorGridlines(CreateLine(fill));
+		};
+		Apply(null);
+		Check([134, 134, 134], "Chart with a style");
+		Apply(AscFormat.CreateSolidFillRGB(0, 0, 0));
+		Check([0, 0, 0], "Black lines of the file");
+		Apply(null);
+		chartSpace.setStyleForm(AscFormat.CHART_STYLE_FORM.none);
+		Check([0, 0, 0], "Chart without a style");
+	});
+
+	QUnit.test("Legend without a position is on the right", function (assert)
+	{
+		const chartSpace = AddApiChart("bar", 2).Chart;
+		const legend = chartSpace.chart.legend;
+		const GetPlace = function (position)
+		{
+			legend.legendPos = position;
+			chartSpace.recalcInfo.recalculateLegend = true;
+			chartSpace.handleUpdateInternalChart();
+			chartSpace.recalculate();
+			return [legend.x, legend.y, legend.extX, legend.extY];
+		};
+		const right = GetPlace(Asc.c_oAscChartLegendShowSettings.right);
+		assert.notDeepEqual(GetPlace(Asc.c_oAscChartLegendShowSettings.bottom), right, "The bottom is another place");
+		assert.deepEqual(GetPlace(null), right, "Place");
+		assert.strictEqual(legend.legendPos, null, "The file still gives no position");
+		assert.strictEqual(legend.getPropsPos(), legend.isOverlay() ? Asc.c_oAscChartLegendShowSettings.rightOverlay : Asc.c_oAscChartLegendShowSettings.right, "Shown in the settings");
+	});
+
+	QUnit.test("Axis steps leave room for the labels", function (assert)
+	{
+		const chartSpace = AddApiChart("bar", 2).Chart;
+		const axis = chartSpace.chart.plotArea.axId.filter(function (item) {return item instanceof AscFormat.CValAx;})[0];
+		assert.ok(chartSpace.getAxisLabelHeight(axis) > 0, "Labels have a height");
+		axis.setDelete(true);
+		assert.strictEqual(chartSpace.getAxisLabelHeight(axis), 0, "An axis that is not shown needs no room");
+		axis.setDelete(false);
+
+		// every font has the same size in the tests
+		const GetSteps = function (labelHeight)
+		{
+			chartSpace.getAxisLabelHeight = function () {return labelHeight;};
+			chartSpace.handleUpdateInternalChart();
+			chartSpace.recalculate();
+			return axis.scale.length - 1;
+		};
+		const count = GetSteps(0.1);
+		// the labels of the other axis and half a label at the top take room as well
+		const height = chartSpace.chartObj.plotAreaHeight;
+		const tight = height / (count + 1.5);
+		assert.strictEqual(GetSteps(tight * 0.95), count, "Labels that fit change nothing");
+		const fewer = GetSteps(tight * 1.05);
+		assert.ok(fewer < count, "Fewer steps: " + count + " > " + fewer);
+		assert.ok(fewer * tight * 1.05 < height, "Labels don't touch each other");
+	});
+
 	QUnit.test("Legend position", function (assert)
 	{
 		const apiChart = AddApiChart("bar", 2);
