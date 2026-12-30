@@ -3570,11 +3570,7 @@
 		  return;
 	  }
 	  if (!this.getCellEditMode() && this.Api.canRedoOwnStep()) {
-		  if (true === this.Api.canSave) {
-			  this.CollaborativeEditing.Set_GlobalLock(true);
-			  this.Api.isRedoRequest = true;
-			  this.Api.forceSaveUndoRequest = true;
-		  }
+		  this.Api.requestRedoOwnStep();
 		  return;
 	  }
 	  this.Api.sendEvent("asc_onBeforeUndoRedo");

@@ -367,6 +367,10 @@
 	PDFEditorApi.prototype.sync_CanUndoCallback = function(canUndo) {
 		this.sendEvent("asc_onCanUndo", canUndo);
 	};
+	// Steps of a person who isn't alone in the file can only be undone here
+	PDFEditorApi.prototype.canRedoOwnStep = function() {
+		return false;
+	};
 	PDFEditorApi.prototype.sync_CanRedoCallback = function(canRedo) {
 		if (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser()) {
 			canRedo = false;

@@ -117,6 +117,7 @@ const allTests = [
 	'pdf/watermark/watermark.html',
 
 	'word/unit-tests/paragraphContentPos.html',
+	'word/unit-tests/co-editing-redo.html',
 	'word/unit-tests/deleted-text-recovery.html',
 	'word/drawings/selectionPane.html',
 	'word/unit-tests/fieldInstructionParser.html',

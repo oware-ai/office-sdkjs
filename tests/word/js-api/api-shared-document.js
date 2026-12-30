@@ -119,6 +119,27 @@ $(function()
 			state.onAnswer("refuse" === answer ? {"error" : "locked"} : {"lock" : true});
 		return state;
 	};
+	// A paragraph may get an empty run when it is loaded
+	const withoutEmptyRuns = function(key, value)
+	{
+		return "content" !== key || !Array.isArray(value) ? value : value.filter(function(item) { return !item || "run" !== item["type"] || item["content"].length; });
+	};
+	// Without what another person added at the start
+	const getContent = function(start)
+	{
+		const paragraphs = logicDocument.GetAllParagraphs({All : true}).filter(function(paragraph) { return paragraph.GetText().trim() !== "of another person"; });
+		const elements   = [];
+		for (let index = start; index < doc.GetElementsCount(); ++index)
+			elements.push(JSON.parse(doc.GetElement(index).ToJSON(false, false), withoutEmptyRuns));
+		return JSON.stringify([elements, paragraphs.length, doc.GetAllComments().map(function(comment) { return comment.GetText(); }),
+			doc.GetFinalSection().Section.GetPageMarginTop(), JSON.parse(doc.GetStyle("Heading 1").ToJSON(false))]);
+	};
+	const addByOther = function()
+	{
+		const paragraph = api.CreateParagraph();
+		paragraph.AddText("of another person");
+		doc.AddElement(0, paragraph);
+	};
 	const getCounts = function() { return [history.Index, logicDocument.GetElementsCount()]; };
 
 	QUnit.module("Scripts while others are in the document", {
@@ -189,6 +210,50 @@ $(function()
 				assert.strictEqual(state.refusal["locked"].length, 1, "One thing was locked");
 				assert.strictEqual(state.refusal["locked"][0]["user"], "user b", "And by whom: " + JSON.stringify(state.refusal));
 			});
+		});
+	});
+
+	Object.keys(CASES).forEach(function(name)
+	{
+		QUnit.test("Undoes and redoes " + name + " with a change of another person in between", function(assert)
+		{
+			const coHistory = coEditing.CoHistory, saveChanges = coHistory.saveChanges;
+			const takeChanges = function(from)
+			{
+				const changes = [];
+				for (let index = from; index <= history.Index; ++index)
+					history.Points[index].Items.forEach(function(item) { changes.push(item.Data); });
+				history.Clear();
+				coEditing.Clear_DCChanges();
+				return changes;
+			};
+			coHistory.saveChanges = function() {};
+			coHistory.clear();
+			try
+			{
+				const before = getContent(0);
+				assert.ok(run(CASES[name][0]).result);
+				const after = getContent(0);
+				coHistory.AddOwnChanges(takeChanges(0), null);
+
+				coHistory.UndoOwnPoint();
+				assert.strictEqual(getContent(0), before, "Undone");
+				history.Create_NewPoint();
+				addByOther();
+				takeChanges(0).forEach(function(change) { coHistory.AddChange(change); });
+				assert.ok(coEditing.CanRedo());
+				coHistory.RedoOwnPoint();
+				assert.strictEqual(getContent(1), after, "Redone");
+				coHistory.UndoOwnPoint();
+				assert.strictEqual(getContent(1), before, "Undone again");
+				coHistory.RedoOwnPoint();
+				assert.strictEqual(getContent(1), after, "Redone again");
+			}
+			finally
+			{
+				coHistory.saveChanges = saveChanges;
+				coHistory.clear();
+			}
 		});
 	});
 

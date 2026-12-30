@@ -993,7 +993,8 @@
     };
     CChangesDrawingSlideLocks.prototype.CreateReverseChange = function()
     {
-        return new this.constructor(this.Class, null, null, null, null, null, null);
+        // The locks belong to the slide object, which stays when its creation is undone and which a redo puts back
+        return null;
     };
 
     window['AscDFH'].CChangesDrawingSlideLocks = CChangesDrawingSlideLocks;

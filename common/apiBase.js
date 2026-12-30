@@ -178,6 +178,7 @@
         this.forceSaveButtonContinue = false;
         this.forceSaveTimeoutTimeout = null;
 		this.forceSaveForm = null;
+		this.isRedoRequest = false; // Whether that request is a Redo
 		this.forceSaveUndoRequest = false; // The flag is needed so that we know that this save came on an Undo request in co-editing
 		this.forceSaveSendFormRequest = false;
 		this.forceSaveDisconnectRequest = false;
@@ -3138,6 +3139,30 @@
 		options.isPdfPrint = true;
 		this.downloadAs(c_oAscAsyncAction.Print, options);
 	};
+	/** Whether there is an undone step of a person who isn't alone in the file */
+	baseEditorsApi.prototype.canRedoOwnStep = function () {
+		const coEditing = AscCommon.CollaborativeEditing;
+		return !!coEditing && !AscCommon.History.Can_Undo() && !AscCommon.History.Can_Redo() && true === coEditing.Is_Fast() &&
+			true !== coEditing.Is_SingleUser() && coEditing.CanRedo();
+	};
+	/** Asks for the turn to change the file, the step is brought back when we have it */
+	baseEditorsApi.prototype.requestRedoOwnStep = function () {
+		if (true !== this.canSave)
+			return;
+		AscCommon.CollaborativeEditing.Set_GlobalLock(true);
+		this.isRedoRequest = true;
+		this.forceSaveUndoRequest = true;
+	};
+	baseEditorsApi.prototype.undoOrRedoOwnStep = function () {
+		const coEditing = AscCommon.CollaborativeEditing;
+		coEditing.Set_GlobalLock(false);
+		if (this.isRedoRequest)
+			coEditing.Redo();
+		else
+			coEditing.Undo();
+		this.forceSaveUndoRequest = false;
+		this.isRedoRequest = false;
+	};
 	baseEditorsApi.prototype.asc_Save = function (isAutoSave, isIdle) {
 		var t = this;
 		var res = false;
@@ -3212,14 +3237,18 @@
 		if (!this.canUndoRedoByRestrictions())
 			return false;
 
-		return AscCommon.History.Can_Undo();
+		if (AscCommon.History.Can_Undo())
+			return true;
+
+		let coEditing = AscCommon.CollaborativeEditing;
+		return !!coEditing && true === coEditing.Is_Fast() && true !== coEditing.Is_SingleUser() && coEditing.CanUndo();
 	};
 	baseEditorsApi.prototype.asc_getCanRedo = function()
 	{
 		if (!this.canUndoRedoByRestrictions())
 			return false;
 
-		return AscCommon.History.Can_Redo();
+		return AscCommon.History.Can_Redo() || this.canRedoOwnStep();
 	};
 	// Offline mode
 	baseEditorsApi.prototype.asc_isOffline  = function()

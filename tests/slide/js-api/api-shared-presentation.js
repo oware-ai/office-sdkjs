@@ -102,6 +102,21 @@ $(function ()
 			})];
 		})]);
 	};
+	// Without what another person added at the end
+	const getContent = function()
+	{
+		const others = "of another person";
+		return JSON.stringify([
+			logicDocument.Slides.map(function(item, index)
+			{
+				return [slides.indexOf(item), item.show, item.transition, !!item.deleteLock, item.slideComments.comments.map(function(remark) { return remark.GetText ? remark.GetText() : remark.Data.m_sText; }),
+					item.timing ? item.timing.getAllAnimEffects().length : 0, item.cSld.Bg ? item.cSld.Bg.bgPr.Fill.fill.color.color.RGBA.G : null,
+					slide(index).GetAllDrawings().filter(function(drawing) { return drawing.GetName() !== others; }).map(function(drawing) { return JSON.parse(drawing.ToJSON(), function(key, value) { return null === value ? undefined : value; }); })];
+			}),
+			logicDocument.GetWidthMM(), logicDocument.Core.title
+		]);
+	};
+	const addByOther = function() { slide(0).AddObject(createShape("of another person")); };
 	const hold = function(target)
 	{
 		target.Lock.Set_Type(AscCommon.c_oAscLockTypes.kLockTypeOther, false);
@@ -274,6 +289,50 @@ $(function ()
 		assert.deepEqual([state.calls, coEditing.Get_GlobalLock()], [1, false]);
 		assert.strictEqual(object.one().Lock.Get_Type(), AscCommon.c_oAscLockTypes.kLockTypeMine, "The shape is mine");
 	});
+	Object.keys(CASES).forEach(function(name)
+	{
+		QUnit.test("Undoes and redoes " + name + " with a change of another person in between", function(assert)
+		{
+			const coHistory = coEditing.CoHistory, saveChanges = coHistory.saveChanges;
+			const takeChanges = function(from)
+			{
+				const changes = [];
+				for (let index = from; index <= history.Index; ++index)
+					history.Points[index].Items.forEach(function(item) { changes.push(item.Data); });
+				history.Clear();
+				coEditing.Clear_DCChanges();
+				return changes;
+			};
+			coHistory.saveChanges = function() {};
+			coHistory.clear();
+			try
+			{
+				const before = getContent(0);
+				assert.ok(run(CASES[name][0]).result);
+				const after = getContent(0);
+				coHistory.AddOwnChanges(takeChanges(0), null);
+
+				coHistory.UndoOwnPoint();
+				assert.strictEqual(getContent(0), before, "Undone");
+				history.Create_NewPoint();
+				addByOther();
+				takeChanges(0).forEach(function(change) { coHistory.AddChange(change); });
+				assert.ok(coEditing.CanRedo());
+				coHistory.RedoOwnPoint();
+				assert.strictEqual(getContent(1), after, "Redone");
+				coHistory.UndoOwnPoint();
+				assert.strictEqual(getContent(1), before, "Undone again");
+				coHistory.RedoOwnPoint();
+				assert.strictEqual(getContent(1), after, "Redone again");
+			}
+			finally
+			{
+				coHistory.saveChanges = saveChanges;
+				coHistory.clear();
+			}
+		});
+	});
+
 	QUnit.test("A moved slide keeps its comments", function(assert)
 	{
 		assert.ok(run(CASES["a moved slide"][0]).result);

@@ -1209,15 +1209,7 @@ var editor;
 		this.wb.restoreFocus();
 	};
 
-	/** Whether there is an undone step of a person who isn't alone in the workbook */
-	spreadsheet_api.prototype.canRedoOwnStep = function () {
-		const coEditing = this.collaborativeEditing;
-		return !!coEditing && !AscCommon.History.Can_Undo() && !AscCommon.History.Can_Redo() && true === coEditing.Is_Fast() &&
-			true !== coEditing.Is_SingleUser() && coEditing.CanRedo();
-	};
-	spreadsheet_api.prototype.asc_getCanRedo = function () {
-		return AscCommon.baseEditorsApi.prototype.asc_getCanRedo.call(this) || this.canUndoRedoByRestrictions() && this.canRedoOwnStep();
-	};
+	spreadsheet_api.prototype.asc_getCanRedo = AscCommon.baseEditorsApi.prototype.asc_getCanRedo;
 
 	spreadsheet_api.prototype.asc_getCanUndo = function () {
 		let bCanUndo = AscCommon.History && AscCommon.History.Can_Undo();
@@ -4382,13 +4374,7 @@ var editor;
 		// Forward our changes
 		if (this.forceSaveUndoRequest)
 		{
-			this.collaborativeEditing.Set_GlobalLock(false);
-			if (this.isRedoRequest)
-				this.collaborativeEditing.Redo();
-			else
-				this.collaborativeEditing.Undo();
-			this.forceSaveUndoRequest = false;
-			this.isRedoRequest = false;
+			this.undoOrRedoOwnStep();
 			History._sendCanUndoRedo();
 		}
 		else

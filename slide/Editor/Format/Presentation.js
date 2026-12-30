@@ -7269,7 +7269,7 @@ CPresentation.prototype.Document_UpdateUndoRedoState = function () {
 		bCanUndo = this.CollaborativeEditing.CanUndo();
 
 	this.Api.sync_CanUndoCallback(bCanUndo);
-	this.Api.sync_CanRedoCallback(this.History.Can_Redo());
+	this.Api.sync_CanRedoCallback(this.History.Can_Redo() || this.Api.canRedoOwnStep());
 	this.Api.CheckChangedDocument();
 
 };
@@ -7446,6 +7446,11 @@ CPresentation.prototype.Document_Undo = function (Options) {
 CPresentation.prototype.Document_Redo = function () {
 	if (true === AscCommon.CollaborativeEditing.Get_GlobalLock())
 		return;
+
+	if (this.Api.canRedoOwnStep()) {
+		this.Api.requestRedoOwnStep();
+		return;
+	}
 
 	this.Api.sendEvent("asc_onBeforeUndoRedo");
 	this.clearThemeTimeouts();

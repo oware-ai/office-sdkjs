@@ -474,6 +474,8 @@
 		}
 	}
 
+	// The ranges are made after the changes, with what else belongs to them
+	CoHistory.AddReverseRange = function () {};
 	const undoOwnPoint = CoHistory.UndoOwnPoint;
 	CoHistory.UndoOwnPoint = function () {
 		const count = this.Changes.length;
@@ -876,17 +878,6 @@
 	};
 
 	const CoEditing = AscCommonExcel.CCollaborativeEditing.prototype;
-	CoEditing.CanRedo = function () {
-		return getUndone(this.CoHistory).length > 0;
-	};
-	CoEditing.Redo = function () {
-		this.CoHistory.IsRedoingOwn = true;
-		try {
-			this.Undo();
-		} finally {
-			this.CoHistory.IsRedoingOwn = false;
-		}
-	};
 	/** The formulas when the step to undo or redo was made */
 	CoEditing.getOwnSnapshot = function () {
 		const history = this.CoHistory;

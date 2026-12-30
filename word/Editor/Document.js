@@ -12831,7 +12831,7 @@ CDocument.prototype.private_UpdateUndoRedo = function()
 			bCanUndo = this.CollaborativeEditing.CanUndo();
 
 		this.Api.sync_CanUndoCallback(bCanUndo);
-		this.Api.sync_CanRedoCallback(this.History.Can_Redo());
+		this.Api.sync_CanRedoCallback(this.History.Can_Redo() || this.Api.canRedoOwnStep());
 		this.Api.CheckChangedDocument();
 	}
 };
@@ -13257,7 +13257,11 @@ CDocument.prototype.Document_Redo = function()
 	// It must be reset, since after Undo/Redo these lists will be in the global table, but not the ones we need
 	this.NumberingApplicator.ResetLast();
 
-	if (this.History.Can_Redo())
+	if (this.Api && this.Api.canRedoOwnStep())
+	{
+		this.Api.requestRedoOwnStep();
+	}
+	else if (this.History.Can_Redo())
 	{
 		this.sendEvent("asc_onBeforeUndoRedo");
 		this.StartUndoRedoAction();

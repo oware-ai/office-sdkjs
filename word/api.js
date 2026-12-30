@@ -1104,25 +1104,12 @@
 		return this.isDocumentModify;
 	};
 	
-	asc_docs_api.prototype.asc_getCanUndo = function()
-	{
-		if (!this.canUndoRedoByRestrictions())
-			return false;
-		
-		if (AscCommon.History.Can_Undo())
-			return true;
-		
-		if (AscCommon.CollaborativeEditing && AscCommon.CollaborativeEditing.Is_Fast() && !AscCommon.CollaborativeEditing.Is_SingleUser())
-			return AscCommon.CollaborativeEditing.CanUndo();
-		
-		return false;
-	};
 	asc_docs_api.prototype.asc_getCanRedo = function()
 	{
 		if (!this.canUndoRedoByRestrictions())
 			return false;
 		
-		return AscCommon.History.Can_Redo();
+		return AscCommon.History.Can_Redo() || this.canRedoOwnStep();
 	};
 
 	asc_docs_api.prototype.sync_BeginCatchSelectedElements = function()
@@ -2762,9 +2749,7 @@ background-repeat: no-repeat;\
 
 		if (this.forceSaveUndoRequest)
 		{
-			AscCommon.CollaborativeEditing.Set_GlobalLock(false);
-			AscCommon.CollaborativeEditing.Undo();
-			this.forceSaveUndoRequest = false;
+			this.undoOrRedoOwnStep();
 		}
 		else if (this.forceSaveSendFormRequest)
 		{
@@ -3177,7 +3162,7 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype.sync_CanRedoCallback         = function(canRedo)
 	{
 		if (!this.canUndoRedoByRestrictions()
-			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser()))
+			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser() && !this.canRedoOwnStep()))
 			canRedo = false;
 
 		this.sendEvent("asc_onCanRedo", canRedo);

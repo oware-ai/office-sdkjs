@@ -54,6 +54,8 @@
 		this.Changes   = []; // List of all changes
 		this.ChangesSplitByPoints = [] // List of changes split by points
 		this.OwnRanges = []; // Ranges of own changes
+		this.Undone    = []; // Ranges of the changes that undid own steps, the last one is the first to redo
+		this.IsRedoingOwn = false;
 
 		this.SyncIndex      = -1; // Position in the array of changes that are agreed with the server
 		this.curChangeIndex = -1; // Current position in the array of changes split by points
@@ -91,6 +93,7 @@
 	{
 		this.Changes   = [];
 		this.OwnRanges = [];
+		this.Undone    = [];
 		this.ChangesSplitByPoints = [];
 		
 		this.SyncIndex      = -1;
@@ -142,6 +145,9 @@
 		// TODO: When deleting changes, OwnRanges that may have referred to these changes are not deleted
 		//       Need to check how correct this is
 
+		if (null !== deleteIndex || ownChanges.length > 0)
+			this.Undone = [];
+
 		if (null !== deleteIndex)
 			this.Changes.length = this.SyncIndex + deleteIndex;
 		else
@@ -171,6 +177,10 @@
 	CCollaborativeHistory.prototype.CanUndoOwn = function()
 	{
 		return (this.OwnRanges.length > 0)
+	};
+	CCollaborativeHistory.prototype.CanRedoOwn = function()
+	{
+		return this.Undone.length > 0;
 	};
 	CCollaborativeHistory.prototype._RedoChanges = function(startPos, endPos)
 	{
@@ -357,9 +367,11 @@
 	CCollaborativeHistory.prototype.UndoOwnPoint = function()
 	{
 		// Form a new batch of actions that will roll back the actions we need
+		let position       = this.Changes.length;
 		let reverseChanges = this.GetReverseOwnChanges();
 		if (reverseChanges.length <= 0)
 		{
+			this.AddReverseRange(position);
 			// so that there is no infinite saving (review so that it works without saveChanges)
 			this.saveChanges([]);
 			return [];
@@ -399,9 +411,57 @@
 		}
 		AscCommon.History.Remove_LastPoint();
 		this.CoEditing.Clear_DCChanges();
+		this.AddReverseRange(position);
 
 		this.saveChanges(changesToSend);
 		return changesToRecalc;
+	};
+	/**
+	 * Bring back our own step that was undone last: undo the changes that undid it
+	 * @returns {[]} return the array of new actions
+	 */
+	CCollaborativeHistory.prototype.RedoOwnPoint = function()
+	{
+		this.IsRedoingOwn = true;
+		try
+		{
+			return this.UndoOwnPoint();
+		}
+		finally
+		{
+			this.IsRedoingOwn = false;
+		}
+	};
+	/**
+	 * Remember the changes that undid a step for a redo, and the ones that brought it back for the next undo
+	 * @param {number} position - where these changes begin
+	 */
+	CCollaborativeHistory.prototype.AddReverseRange = function(position)
+	{
+		let count = this.Changes.length;
+		if (this.Undone.length)
+			this.Undone[this.Undone.length - 1].Next = count;
+
+		if (count <= position)
+			return;
+
+		let range = new COwnRange(position, count - position);
+		range.Next = count;
+		(this.IsRedoingOwn ? this.OwnRanges : this.Undone).push(range);
+	};
+	/**
+	 * The changes that others made after a step was undone, as they are without the later own steps that were undone
+	 * and brought back since. They are copies, because a redo moves them
+	 * @param {COwnRange} range
+	 * @returns {[]}
+	 */
+	CCollaborativeHistory.prototype.GetOthersAfterUndo = function(range)
+	{
+		let others = this.Changes.slice(range.Next).filter(function(change)
+		{
+			return change && change.IsContentChange();
+		});
+		return (range.Others || []).concat(others.map(function(change) {return change.Copy();}));
 	};
 	/**
 	 * Makes the changes
@@ -468,12 +528,15 @@
 		// has a set of properties. Therefore there are exactly 2 types of changes: changes inside the array of elements, or changes of
 		// properties. Changes of these two types commute with each other, changes of different classes also commute.
 
-		if (this.OwnRanges.length <= 0)
+		let isRedo = this.IsRedoingOwn;
+		let ranges = isRedo ? this.Undone : this.OwnRanges;
+		if (ranges.length <= 0)
 			return [];
 
-		let range     = this.OwnRanges[this.OwnRanges.length - 1];
+		let range     = ranges[ranges.length - 1];
 		let nPosition = range.Position;
 		let nCount    = range.Length;
+		let othersOfRedo = this.KeepOthersOfUndone(isRedo);
 
 		let arrReverseChanges = [];
 		for (let nIndex = nCount - 1; nIndex >= 0; --nIndex)
@@ -490,13 +553,14 @@
 				for (let simpleIndex = simpleChanges.length - 1; simpleIndex >= 0; --simpleIndex)
 				{
 					let simpleChange = simpleChanges[simpleIndex];
-					if (this.CommuteContentChange(simpleChange, nPosition + nCount))
+					if (this.CommuteOwnContentChange(simpleChange, nPosition + nCount, othersOfRedo))
 					{
 						let oReverseChange = simpleChange.CreateReverseChange();
 						if (oReverseChange)
 						{
 							arrReverseChanges.push(oReverseChange);
-							oReverseChange.SetReverted(true);
+							// A step that is brought back counts for the undo of earlier steps
+							oReverseChange.SetReverted(!isRedo);
 						}
 					}
 				}
@@ -548,15 +612,55 @@
 					if (oReverseChange)
 					{
 						arrReverseChanges.push(oReverseChange);
-						oReverseChange.SetReverted(true);
+						oReverseChange.SetReverted(!isRedo);
 					}
 				}
 			}
 		}
 
-		this.OwnRanges.length = this.OwnRanges.length - 1;
+		ranges.length = ranges.length - 1;
+		if (othersOfRedo)
+			this.PassOthersOfRedo(othersOfRedo);
 
 		return arrReverseChanges;
+	};
+	/**
+	 * An undo rewrites the changes of others as if the step had never been made. The step that is undone already is
+	 * only brought back after this one, so it needs these changes as they are now
+	 * @param {boolean} isRedo
+	 * @returns {?[]} the changes that the step has to be moved over when it is brought back
+	 */
+	CCollaborativeHistory.prototype.KeepOthersOfUndone = function(isRedo)
+	{
+		if (!this.Undone.length)
+			return null;
+
+		let range  = this.Undone[this.Undone.length - 1];
+		let others = this.GetOthersAfterUndo(range);
+		if (isRedo)
+			return others;
+
+		range.Others = others;
+		return null;
+	};
+	/**
+	 * After a redo these changes are as they are with the step, which is how the next step to redo needs them
+	 */
+	CCollaborativeHistory.prototype.PassOthersOfRedo = function(others)
+	{
+		if (!this.Undone.length)
+			return;
+
+		let range    = this.Undone[this.Undone.length - 1];
+		range.Others = (range.Others || []).concat(others);
+	};
+	CCollaborativeHistory.prototype.CommuteOwnContentChange = function(change, startPosition, othersOfRedo)
+	{
+		if (!othersOfRedo)
+			return this.CommuteContentChange(change, startPosition);
+
+		// Also without changes of others: a change can only be loaded after this
+		return this.CommuteContentChange(change, othersOfRedo.length ? 0 : this.Changes.length, othersOfRedo);
 	};
 	CCollaborativeHistory.prototype.CommuteContentChange = function(oChange, nStartPosition, arrChanges)
 	{

@@ -2261,9 +2261,7 @@ background-repeat: no-repeat;\
 		// Send our own changes
 		if (this.forceSaveUndoRequest)
 		{
-			AscCommon.CollaborativeEditing.Set_GlobalLock(false);
-			AscCommon.CollaborativeEditing.Undo();
-			this.forceSaveUndoRequest = false;
+			this.undoOrRedoOwnStep();
 		}
 		else
 		{
@@ -2404,7 +2402,7 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype.sync_CanRedoCallback         = function(canRedo)
 	{
 		if (!this.canUndoRedoByRestrictions()
-			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser()))
+			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser() && !this.canRedoOwnStep()))
 			canRedo = false;
 
 		this.sendEvent("asc_onCanRedo", canRedo);
