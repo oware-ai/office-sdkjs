@@ -351,15 +351,18 @@ CChartsDrawer.prototype =
 
 		this.cShapeDrawer = cShapeDrawer;
 
+		var isBackground = chartSpace.isBackgroundDrawn();
 		// draw without recalculation
-		this.areaChart.draw(this);
+		if (isBackground) {
+			this.areaChart.draw(this);
+		}
 
 		var drawCharts = function(bBeforeAxes) {
 			// draw 3d charts only before the grid is drawn
 			if(!bBeforeAxes && t.nDimensionCount === 3) {
 				return;
 			}
-			if (!chartSpace || !chartSpace.chart || !chartSpace.chart.plotArea) {
+			if (!chartSpace.isDataDrawn() || !chartSpace.chart || !chartSpace.chart.plotArea) {
 				return;
 			}
 
@@ -405,26 +408,15 @@ CChartsDrawer.prototype =
 
 		var i;
 		if (!chartSpace.bEmptySeries) {
-			this.plotAreaChart.draw(this, true);
-
-			if (this.calcProp.type !== c_oChartTypes.Pie && this.calcProp.type !== c_oChartTypes.DoughnutChart) {
-				if (this.nDimensionCount === 3) {
-					this.floor3DChart.draw(this);
-					this.sideWall3DChart.draw(this);
-					this.backWall3DChart.draw(this);
-				}
-				// GRID
-				for(i = 0; i < this.axesChart.length; i++) {
-					this.axesChart[i].draw(this, true);
-				}
-				this.plotAreaChart.draw(this, null, true);
+			if (isBackground) {
+				this._drawUnderCharts();
 			}
 
 			// DRAW 3D CHARTS
 			// draw the axes on top of the 3d charts and the line/scatter ones
 			drawCharts(true);
 
-			for(i = 0; i < this.axesChart.length; i++) {
+			for(i = 0; i < this.axesChart.length && isBackground; i++) {
 				this.axesChart[i].draw(this);
 			}
 
@@ -438,6 +430,35 @@ CChartsDrawer.prototype =
 			this.trendline.draw();
 
 		}
+	},
+
+	_drawUnderCharts: function () {
+		this.plotAreaChart.draw(this, true);
+
+		if (this.calcProp.type !== c_oChartTypes.Pie && this.calcProp.type !== c_oChartTypes.DoughnutChart) {
+			if (this.nDimensionCount === 3) {
+				this.floor3DChart.draw(this);
+				this.sideWall3DChart.draw(this);
+				this.backWall3DChart.draw(this);
+			}
+			// GRID
+			for(var i = 0; i < this.axesChart.length; i++) {
+				this.axesChart[i].draw(this, true);
+			}
+			this.plotAreaChart.draw(this, null, true);
+		}
+	},
+
+	/**
+	 * The point that the line from a point leads to, the line is animated together with it
+	 */
+	_getLineEnd: function (points, idx) {
+		var end = idx + 1;
+		// The line can lead over blanks
+		while (points && end < points.length - 1 && !points[end]) {
+			end++;
+		}
+		return end;
 	},
 
 	_testChartsPaths: function() {
@@ -3066,7 +3087,7 @@ CChartsDrawer.prototype =
 						brush = point.brush;
 					}
 				}
-				if (seriesPaths[i][j]) {
+				if (seriesPaths[i][j] && this.cChartSpace.isPartDrawn(seria, useNextPoint ? this._getLineEnd(paths.points && paths.points[i], j) : j)) {
 					this.drawPath(seriesPaths[i][j], pen, ignoreFill ? null : brush);
 				}
 			}
@@ -3100,6 +3121,9 @@ CChartsDrawer.prototype =
 
 			//draw point
 			for (var k = 0; k < paths.points[i].length; k++) {
+				if (!this.cChartSpace.isPartDrawn(seria, k)) {
+					continue;
+				}
 				var numPoint = numCache ? numCache.getPtByIndex(k) : null;
 				if (numPoint) {
 					markerBrush = numPoint.compiledMarker ? numPoint.compiledMarker.brush : null;
@@ -7256,7 +7280,7 @@ drawBarChart.prototype = {
 		}
 
 		var pt = numCache.getPtByIndex(point);
-		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt) {
+		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt || !this.cChartSpace.isPartDrawn(seria, point)) {
 			return null;
 		}
 
@@ -9438,7 +9462,7 @@ drawLineChart.prototype = {
 			pen = seria.pen;
 
 			var numCache = seria.val && seria.val.getNumCache();
-			if (t.paths.series[j] && t.paths.series[j][i] && numCache && numCache.pts[i]) {
+			if (t.paths.series[j] && t.paths.series[j][i] && numCache && numCache.pts[i] && t.cChartSpace.isPartDrawn(seria, i + 1)) {
 				if (numCache.pts && numCache.pts[i] && numCache.pts[i].pen) {
 					pen = numCache.pts[i].pen;
 				}
@@ -10850,7 +10874,7 @@ drawAreaChart.prototype = {
 			numCache = this.cChartDrawer.getNumCache(seria.val);
 			dataSeries = numCache && numCache.pts ? numCache.pts : null;
 
-			if (!dataSeries) {
+			if (!dataSeries || !this.cChartSpace.isPartDrawn(seria)) {
 				continue;
 			}
 
@@ -10937,7 +10961,7 @@ drawAreaChart.prototype = {
 			numCache = this.cChartDrawer.getNumCache(seria.val);
 			dataSeries = numCache && numCache.pts ? numCache.pts : null;
 
-			if (!dataSeries) {
+			if (!dataSeries || !this.cChartSpace.isPartDrawn(seria)) {
 				continue;
 			}
 
@@ -11018,12 +11042,10 @@ drawAreaChart.prototype = {
 				brush = numCache.pts[0].brush;
 			}
 
-			this._drawBar3D(this.paths.series[j][1], pen, brush, 1);
-			this._drawBar3D(this.paths.series[j][4], pen, brush, 4);
-			this._drawBar3D(this.paths.series[j][2], pen, brush, 2);
-			this._drawBar3D(this.paths.series[j][3], pen, brush, 3);
-			this._drawBar3D(this.paths.series[j][5], pen, brush, 5);
-			this._drawBar3D(this.paths.series[j][0], pen, brush, 0);
+			var faces = this.cChartSpace.isPartDrawn(seria) ? [1, 4, 2, 3, 5, 0] : [];
+			for (var k = 0; k < faces.length; k++) {
+				this._drawBar3D(this.paths.series[j][faces[k]], pen, brush, faces[k]);
+			}
 
 			j = isReverse ? j + 1 : j - 1;
 		}
@@ -11081,7 +11103,7 @@ drawAreaChart.prototype = {
 		}
 
 		var pt = numCache.getPtByIndex(point);
-		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt) {
+		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt || !this.cChartSpace.isPartDrawn(seria, point)) {
 			return null;
 		}
 
@@ -11421,7 +11443,7 @@ drawHBarChart.prototype = {
 		}
 
 		var pt = numCache.getPtByIndex(point);
-		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt) {
+		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt || !this.cChartSpace.isPartDrawn(seria, point)) {
 			return null;
 		}
 
@@ -12255,6 +12277,17 @@ drawPieChart.prototype = {
 		}
 	},
 
+	_isSliceDrawn: function (idx) {
+		// Only one series of a pie is shown
+		var series = this.chart.series;
+		for (var i = 0; i < series.length; i++) {
+			if (series[i].getNumLit()) {
+				return this.cChartSpace.isPartDrawn(series[i], idx);
+			}
+		}
+		return !this.cChartSpace.drawnPart;
+	},
+
 	_drawPie: function () {
 		var numCache = this._getFirstRealNumCache(true);
 		if(!numCache) {
@@ -12268,7 +12301,9 @@ drawPieChart.prototype = {
 			pen = point ? point.pen : null;
 			path = this.paths.series[i];
 
-			this.cChartDrawer.drawPath(path, pen, brush);
+			if (this._isSliceDrawn(i)) {
+				this.cChartDrawer.drawPath(path, pen, brush);
+			}
 		}
 	},
 
@@ -13485,7 +13520,9 @@ drawPieChart.prototype = {
 
 		var _firstPoint = numCache.getPtByIndex(0);
 		var pen = _firstPoint ? _firstPoint.pen : null;
-		drawPath(this.paths.test, pen, null);
+		if (!this.cChartSpace.drawnPart) {
+			drawPath(this.paths.test, pen, null);
+		}
 
 		var sides = {down: 0, inside: 1, up: 2, front: 3};
 		var drawPaths = function (side) {
@@ -13499,7 +13536,7 @@ drawPieChart.prototype = {
 				}
 				var path = t.paths.series[i];
 
-				if (path) {
+				if (path && t._isSliceDrawn(i)) {
 					for (var j = path.length - 1; j >= 0; j--) {
 						if (side === sides.down) {
 							drawPath(path[j].downPath, pen, null);
@@ -14120,7 +14157,7 @@ drawDoughnutChart.prototype = {
 
 			for (var k = 0; k < numCache.ptCount; k++) {
 				
-				if(!this.paths.series[n] || !this.paths.series[n][k]) {
+				if(!this.paths.series[n] || !this.paths.series[n][k] || !this.cChartSpace.isPartDrawn(this.chart.series[n], k)) {
 					continue;
 				}
 
@@ -15663,7 +15700,7 @@ drawBubbleChart.prototype = {
 			if (this.paths.points && this.paths.points[i]) {
 				for (var k = 0; k < this.paths.points[i].length; k++) {
 					yNumCache = this.cChartDrawer.getNumCache(this.chart.series[i].yVal);
-					if(!yNumCache) {
+					if(!yNumCache || !this.cChartSpace.isPartDrawn(seria, yNumCache.pts[k].idx)) {
 						continue;
 					}
 
@@ -17619,8 +17656,9 @@ CErrBarsDraw.prototype = {
 								for (let i = 0; i < this.paths[chartId][serId][errBarIdx].length; i++) {
 									const errBar = seria.getErrBarById(errBarIdx);
 									const pen = errBar && errBar.getPen();
-									if (pen) {
-										this.cChartDrawer.drawPath(this.paths[chartId][serId][errBarIdx][i], pen);
+									const path = this.paths[chartId][serId][errBarIdx][i];
+									if (pen && this.cChartDrawer.cChartSpace.isPartDrawn(seria, path.pointIdx)) {
+										this.cChartDrawer.drawPath(path.id, pen);
 									}
 								}
 							}
@@ -17785,7 +17823,7 @@ CErrBarsDraw.prototype = {
 										fixPosition = this.cChartDrawer.getYPosition(isCatOtherAxis ? j + 1 : this.points[i][j].yVal, otherAxis, true);
 									}
 								}
-								res[serIndex][errBar.Id].push(calcErrLine(errBar, start, end, fixPosition));
+								res[serIndex][errBar.Id].push({id: calcErrLine(errBar, start, end, fixPosition), pointIdx: j});
 							}
 						}
 					}
@@ -19157,7 +19195,7 @@ CErrBarsDraw.prototype = {
 				}
 				for (let j in this.storage[i]) {
 					let oSeries = this.cChartDrawer._getSeriesById(oChart, j);
-					if (!this.storage[i].hasOwnProperty(j) || !oSeries || !this.storage[i][j]) {
+					if (!this.storage[i].hasOwnProperty(j) || !oSeries || !this.storage[i][j] || !this.cChartDrawer.cChartSpace.isPartDrawn(oSeries)) {
 						continue;
 					}
 					const trendline = oSeries.getLastTrendline();

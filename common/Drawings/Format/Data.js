@@ -9109,6 +9109,16 @@ Because of this, the display is sometimes not correct.
 				return oShape.modelId === sModelId;
 			}) : arrShapes;
 		};
+		SmartArt.prototype.createAnimationParts = function () {
+			const oThis = this;
+			return {
+				all: this.getAnimationParts(),
+				find: function (oGraphicEl) {
+					// The SmartArt itself stands for its background
+					return oGraphicEl.isDiagramBackground() ? [oThis] : oThis.getAnimationParts(oGraphicEl.dgmId);
+				}
+			};
+		};
 		SmartArt.prototype.getAnimTexture = function (scale, bMorph, oAnimParams, bNoContent, oBrushPen) {
 			const arrShapes = this.spTree;
 			if (bNoContent) {

@@ -2012,6 +2012,8 @@ function(window, undefined) {
 		this.dataRefs = null;
 		this.pathMemory = new CPathMemory();
 		this.cachedCanvas = null;
+		// Set while only a part of the chart is drawn, to animate the parts one by one
+		this.drawnPart = null;
 		this.ptsCount = 0;
 		this.isSparkline = false;
 		this.selection =
@@ -9792,8 +9794,7 @@ function(window, undefined) {
 				for (let nChart = 0; nChart < aCharts.length; ++nChart) {
 					let oChart = aCharts[nChart];
 					let series = oChart.series;
-					if (oChart.varyColors
-						&& (series.length === 1 || oChart.getObjectType() === AscDFH.historyitem_type_PieChart || oChart.getObjectType() === AscDFH.historyitem_type_DoughnutChart)) {
+					if (oChart.isColoredByPoint()) {
 						var base_fills2 = getArrayFillsFromBase(style.fill2, getMaxIdx(series));
 						for (var ii = 0; ii < series.length; ++ii) {
 							var ser = series[ii];
@@ -10293,7 +10294,7 @@ function(window, undefined) {
 						default_marker.spPr.ln.merge(parent_objects.theme.themeElements.fmtScheme.lnStyleLst[0]);
 					}
 					var RGBA = {R: 0, G: 0, B: 0, A: 255};
-					if (oCurChart.varyColors && (oCurChart.series.length === 1 || oCurChart.getObjectType() === AscDFH.historyitem_type_PieChart || oCurChart.getObjectType() === AscDFH.historyitem_type_DoughnutChart)) {
+					if (oCurChart.isColoredByPoint()) {
 						if (oCurChart.series.length < 1) {
 							return;
 						}
@@ -10672,6 +10673,66 @@ function(window, undefined) {
 		}
 		return ln_width;
 	};
+	/**
+	 * Draws only a series or a point, with its labels
+	 */
+	CChartSpace.prototype.drawPart = function (part, graphics) {
+		const previousPart = this.drawnPart;
+		this.drawnPart = part;
+		this.drawInternal(graphics);
+		this.drawnPart = previousPart;
+	};
+	/**
+	 * If only a part of the chart is drawn now, whether this series or point belongs to it
+	 */
+	CChartSpace.prototype.isPartDrawn = function (series, pointIdx) {
+		return !this.drawnPart || this.drawnPart.isDrawn(series, pointIdx);
+	};
+	CChartSpace.prototype.isBackgroundDrawn = function () {
+		return !this.drawnPart || this.drawnPart.isBackground();
+	};
+	CChartSpace.prototype.isDataDrawn = function () {
+		return !this.drawnPart || !this.drawnPart.isBackground();
+	};
+	CChartSpace.prototype.drawDataLabels = function (graphics) {
+		const drawLabel = function (label) {
+			if (graphics.isBoundsChecker()) {
+				// Text has no bounds of its own
+				graphics.SaveGrState();
+				graphics.transform3(label.transform, false);
+				graphics._s();
+				graphics._m(0, 0);
+				graphics._l(label.extX, 0);
+				graphics._l(label.extX, label.extY);
+				graphics._l(0, label.extY);
+				graphics._e();
+				graphics.RestoreGrState();
+			} else {
+				label.draw(graphics);
+			}
+		};
+		const series = this.getAllSeries();
+		let hasPie = false;
+		for (let i = 0; i < series.length; ++i) {
+			const ser = series[i];
+			if (ser.parent.getObjectType() === AscDFH.historyitem_type_PieChart) {
+				if (hasPie) {
+					continue;
+				}
+				hasPie = true;
+			}
+			const pts = ser.getNumPts();
+			for (let j = 0; j < pts.length; ++j) {
+				if (pts[j].compiledDlb && this.isPartDrawn(ser, pts[j].idx)) {
+					drawLabel(pts[j].compiledDlb);
+				}
+			}
+			const trendline = ser.getLastTrendline();
+			if (trendline && trendline.trendlineLbl && this.isPartDrawn(ser)) {
+				drawLabel(trendline.trendlineLbl);
+			}
+		}
+	};
 	CChartSpace.prototype.drawInternal = function (graphics) {
 		var oClipRect = this.getClipRect();
 		if (oClipRect) {
@@ -10708,28 +10769,9 @@ function(window, undefined) {
 				// graphics._l(oChartSize.startX + 0, oChartSize.startY + oChartSize.h);
 				// graphics._z();
 				// graphics.ds();
-				var series = this.getAllSeries();
-				let bPie = false;
-				for (var i = 0; i < series.length; ++i) {
-					var ser = series[i];
-					if(ser.parent.getObjectType() === AscDFH.historyitem_type_PieChart) {
-						if(bPie) {
-							continue;
-						}
-						bPie = true;
-					}
-					var pts = ser.getNumPts();
-					for (var j = 0; j < pts.length; ++j) {
-						if (pts[j].compiledDlb) {
-							pts[j].compiledDlb.draw(graphics);
-						}
-					}
-					const trendline = ser.getLastTrendline();
-					let oTrendlineLbl = trendline && trendline.trendlineLbl;
-					if(oTrendlineLbl) {
-						oTrendlineLbl.draw(graphics);
-					}
-				}
+				this.drawDataLabels(graphics);
+			}
+			if (this.chart.plotArea && this.isBackgroundDrawn()) {
 				for (var i = 0; i < this.chart.plotArea.axId.length; ++i) {
 					var oAxis = this.chart.plotArea.axId[i];
 					if (oAxis.title) {
@@ -10740,14 +10782,14 @@ function(window, undefined) {
 					}
 				}
 			}
-			if (this.chart.title) {
+			if (this.chart.title && this.isBackgroundDrawn()) {
 				this.chart.title.draw(graphics);
 			}
-			if (this.chart.legend) {
+			if (this.chart.legend && this.isBackgroundDrawn()) {
 				this.chart.legend.draw(graphics);
 			}
 		}
-		for (var i = 0; i < this.userShapes.length; ++i) {
+		for (var i = 0; i < this.userShapes.length && this.isBackgroundDrawn(); ++i) {
 			if (this.userShapes[i].object) {
 				this.userShapes[i].object.draw(graphics);
 			}
@@ -10786,7 +10828,7 @@ function(window, undefined) {
 			oldShowParaMarks = editor.ShowParaMarks;
 			editor.ShowParaMarks = false;
 		}
-		if (!this.checkDrawingCache(graphics)) {
+		if (this.drawnPart || !this.checkDrawingCache(graphics)) {
 			this.drawInternal(graphics);
 		}
 		if (editor) {

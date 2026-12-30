@@ -221,6 +221,7 @@
 			"slide/Drawing/Transitions.js",
 			"slide/Drawing/TransitionsGL.js",
 			"slide/Drawing/MorphTransition.js",
+			"slide/Drawing/ChartAnimation.js",
 			"word/Drawing/cachemanager.js",
 			"slide/Drawing/DrawingDocument.js",
 			"slide/Drawing/HtmlPage.js",

@@ -2065,5 +2065,6 @@
     window['AscCommonSlide'] = window['AscCommonSlide'] || {};
     window['AscCommonSlide'].CSlideMorphEffect = CSlideMorphEffect;
     window['AscCommonSlide'].CObjectForDrawArrayWrapper = CObjectForDrawArrayWrapper;
+    window['AscCommonSlide'].CWrapperBase = CWrapperBase;
     window['AscCommonSlide'].CWrapperDrawer = CWrapperDrawer;
 }) (window);

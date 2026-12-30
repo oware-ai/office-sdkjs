@@ -7272,6 +7272,21 @@
             this.parent.moveSeriesDown(oSeries);
         }
     };
+    /**
+     * If each point has its own color. Bars, lines and points only have that if they are the only series of the
+     * whole chart, also when the other series belong to a chart of another type.
+     */
+    CChartBase.prototype.isColoredByPoint = function() {
+        if(!this.varyColors) {
+            return false;
+        }
+        const nType = this.getObjectType();
+        if(nType === AscDFH.historyitem_type_PieChart || nType === AscDFH.historyitem_type_DoughnutChart) {
+            return true;
+        }
+        const aCharts = this.parent && this.parent.charts || [this];
+        return this.series.length === 1 && aCharts.every((oChart) => oChart === this || oChart.series.length === 0);
+    };
     CChartBase.prototype.sortSeries = function() {
         var aAllSeries = [].concat(this.series);
         this.removeAllSeries();

@@ -55,6 +55,38 @@ $(function ()
 		return chartSpace;
 	}
 
+	QUnit.module("Colors of the points");
+
+	QUnit.test("Points have their own colors only if the chart has one series", function (assert)
+	{
+		function GetColors(chartSpace)
+		{
+			chartSpace.recalculate();
+			return chartSpace.chart.plotArea.charts[0].series[0].getNumPts().map(function (pt)
+			{
+				const color = pt.brush.fill.color.RGBA;
+				return [color.R, color.G, color.B].join();
+			});
+		}
+		function IsVaried(chartSpace)
+		{
+			const colors = GetColors(chartSpace);
+			return colors.some(function (color) {return color !== colors[0];});
+		}
+		const chartSpace = AddApiChart("bar", 1).Chart;
+		const plotArea = chartSpace.chart.plotArea;
+		plotArea.charts[0].setVaryColors(true);
+		// The builder gives the series a color of its own
+		plotArea.charts[0].series[0].setSpPr(null);
+		plotArea.charts[0].series[0].removeAllDPts();
+		assert.true(IsVaried(chartSpace), "One series");
+
+		const line = AddApiChart("lineNormal", 1).Chart.chart.plotArea.charts[0].createDuplicate();
+		plotArea.axId.forEach(function (axis) {line.addAxId(axis);});
+		plotArea.addChart(line);
+		assert.false(IsVaried(chartSpace), "Columns with a line");
+	});
+
 	function GetLabels(chartSpace)
 	{
 		return chartSpace.getAllSeries()[0].getNumPts().map(function (pt) {return pt.compiledDlb;});
