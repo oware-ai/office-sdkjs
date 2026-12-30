@@ -7,7 +7,8 @@
 (function(window)
 {
 	// Parts of a drawing or a slide that the editor doesn't use, see KeepRecord in BinaryPPTYLoader. When something is
-	// copied they go with it. The server saves what is in the history, so it has to be there too.
+	// copied they go with it. The server saves what is in the history, so it has to be there too. It isn't a browser:
+	// things like TextDecoder don't exist there.
 
 	const IMAGE_NAME = 255; // the picture that stands for the records of an image
 
@@ -20,7 +21,7 @@
 	{
 		const records = (target.keptRecords || []).slice();
 		if (target.keptImage)
-			records.push({type : IMAGE_NAME, data : new TextEncoder().encode(target.keptImage)});
+			records.push({type : IMAGE_NAME, data : AscCommon.Utf8.encode(target.keptImage)});
 
 		const size   = records.reduce((sum, record) => sum + 5 + record.data.length, 0);
 		const result = new Uint8Array(size);
@@ -46,7 +47,7 @@
 			const end   = pos + 5 + view.getUint32(pos + 1, true);
 			const value = data.slice(pos + 5, end);
 			if (IMAGE_NAME === type)
-				target.keptImage = new TextDecoder().decode(value);
+				target.keptImage = AscCommon.UTF8ArrayToString(value, 0, value.length);
 			else
 				(target.keptRecords = target.keptRecords || []).push({type : type, data : value});
 			pos = end;

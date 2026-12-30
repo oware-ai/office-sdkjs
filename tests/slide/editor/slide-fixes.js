@@ -1518,8 +1518,10 @@ $(function ()
 			[copy.cSld, copyShape.spPr, copyImage].forEach(function (object) {object.keptRecords = undefined; object.keptImage = undefined;});
 		};
 
-		// As the server does it: the changes of the file on a new object
+		// As the server does it: the changes of the file on a new object, and without what only browsers have
 		clear();
+		const browserOnly = {TextDecoder : window.TextDecoder, TextEncoder : window.TextEncoder};
+		window.TextDecoder = window.TextEncoder = undefined;
 		changes.forEach(function (change) {
 			const writer = new AscCommon.CMemory();
 			writer.WriteLong(change.Type);
@@ -1529,6 +1531,7 @@ $(function ()
 			loaded.ReadFromBinary(reader);
 			loaded.Load();
 		});
+		Object.assign(window, browserOnly);
 		assert.deepEqual(getAll(), expected, "From the changes");
 		assert.strictEqual(copyImage.keptImage, "bl\u00e5.png");
 
