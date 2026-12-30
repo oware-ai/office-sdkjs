@@ -23271,7 +23271,7 @@ function isAllowPasteLink(pastedWb) {
 								var toRule = oRule.clone();
 								toRule.ranges = newRanges;
 								toRule.id = oRule.id;
-								t.model.setCFRule(toRule);
+								t.model.setCFRule(toRule, true);
 							}
 						}
 					}

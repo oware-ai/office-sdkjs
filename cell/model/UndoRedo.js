@@ -4295,11 +4295,11 @@ function (window, undefined) {
 				ws.deleteCFRule(Data.id);
 			} else {
 				Data.to.id = Data.id;
-				ws.addCFRule(Data.to);
+				ws.addCFRule(Data.to, false, true);
 			}
 		} else if (AscCH.historyitem_Worksheet_CFRuleDelete === Type) {
 			if (bUndo) {
-				ws.addCFRule(Data.from);
+				ws.addCFRule(Data.from, false, true);
 			} else {
 				ws.deleteCFRule(Data.id);
 			}
@@ -6291,6 +6291,8 @@ function (window, undefined) {
 					break;
 				}
 				case AscCH.historyitem_CFRule_SetRuleElements: {
+					AscCommonExcel.ConditionalFormattingReferences.stopListening(cfRule.aRuleElements);
+					AscCommonExcel.ConditionalFormattingReferences.stopListening(value);
 					cfRule.aRuleElements = value;
 					break;
 				}

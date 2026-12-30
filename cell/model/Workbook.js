@@ -4378,6 +4378,9 @@
 			this.dependencyFormulas.lockRecal();
 			var prepared = !moveSheet && this.dependencyFormulas.prepareRemoveSheet(removedSheetId, removedSheet.getTableNames());
 
+			if (!moveSheet)
+				AscCommonExcel.ConditionalFormattingReferences.removeSheet(removedSheet);
+
 			//remove timeline
 			if (removedSheet.timelines) {
 				for (let i = 0; i < removedSheet.timelines.length; i++) {
@@ -7521,7 +7524,7 @@
 		{
 			elem = aHyperlinks[i];
 			range = this.getRange3(elem.bbox.r1, elem.bbox.c1, elem.bbox.r2, elem.bbox.c2);
-			range.setHyperlinkOpen(elem.data);
+			range.setHyperlinkOpen(elem.data.clone(this));
 		}
 		if(null != wsFrom.aComments) {
 			for (i = 0; i < wsFrom.aComments.length; i++) {
@@ -7537,7 +7540,10 @@
 		if (wsFrom.isConditionalFormattingRules()) {
 			let t = this;
 			wsFrom.forEachConditionalFormattingRules(function (val) {
-				t.addConditionalFormattingRule(val);
+				let rule = val.clone();
+				// The same id for everyone in the file. Rules are looked up per sheet.
+				rule.id = val.id;
+				t.addConditionalFormattingRule(rule);
 			})
 		}
 		if (wsFrom.sheetPr)
@@ -8323,9 +8329,11 @@
 			var lastName = this.sName;
 			AscCommon.History.Create_NewPoint();
 			var prepared = this.workbook.dependencyFormulas.prepareChangeSheet(this.getId(), {rename: {from: lastName, to: name}});
+			const renameInRules = AscCommonExcel.ConditionalFormattingReferences.prepareRename(this.workbook);
 			this.sName = name;
 			this.workbook.dependencyFormulas.changeSheet(prepared);
 			AscCommonExcel.KeptItems.renameSheet(this.workbook, lastName, name);
+			renameInRules();
 
 			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_Rename, this.getId(), null, new UndoRedoData_FromTo(lastName, name));
 
@@ -13700,15 +13708,16 @@
 	};
 
 
-	Worksheet.prototype.setCFRule = function (val) {
+	// isInFileForm: the formulas are already as in the file, not as the user wrote them
+	Worksheet.prototype.setCFRule = function (val, isInFileForm) {
 		if (!val) {
 			return;
 		}
 		var changedRule = this.getCFRuleById(val.id);
 		if (changedRule) {
-			this.changeCFRule(changedRule, val, true);
+			this.changeCFRule(changedRule, val, true, isInFileForm);
 		} else {
-			this.addCFRule(val, true);
+			this.addCFRule(val, true, isInFileForm);
 		}
 	};
 
@@ -13734,7 +13743,7 @@
 		this.aConditionalFormattingRules[rule.id] = rule;
 	};
 
-	Worksheet.prototype.changeCFRule = function (from, to, addToHistory) {
+	Worksheet.prototype.changeCFRule = function (from, to, addToHistory, isInFileForm) {
 		if (!from) {
 			return;
 		}
@@ -13754,11 +13763,12 @@
 			this.setDirtyConditionalFormatting(new AscCommonExcel.MultiplyRange(updateRange));
 		}
 
-		to.recalcInterfaceFormula(this);
+		if (!isInFileForm)
+			to.recalcInterfaceFormula(this);
 		from.set(to, addToHistory, this);
 	};
 
-	Worksheet.prototype.addCFRule = function (val, addToHistory) {
+	Worksheet.prototype.addCFRule = function (val, addToHistory, isInFileForm) {
 		if (!val) {
 			return;
 		}
@@ -13771,7 +13781,8 @@
 		}
 
 
-		val.recalcInterfaceFormula(this);
+		if (!isInFileForm)
+			val.recalcInterfaceFormula(this);
 		this.addConditionalFormattingRule(val);
 		this.cleanConditionalFormattingRangeIterator();
 		if (addToHistory) {
@@ -13812,7 +13823,8 @@
 			} else {
 				var newRule = rule.clone();
 				newRule.ranges = _newRanges;
-				this.changeCFRule(rule, newRule, true);
+				AscCommonExcel.ConditionalFormattingReferences.anchor(newRule, rule.ranges, this);
+				this.changeCFRule(rule, newRule, true, true);
 			}
 		} else {
 			this.deleteCFRule(rule.id, true);
@@ -13826,6 +13838,7 @@
 		let oRule = this.getCFRuleById(id);
 		if (oRule) {
 			delete this.aConditionalFormattingRules[id];
+			AscCommonExcel.ConditionalFormattingReferences.stopListening(oRule.aRuleElements);
 			this.cleanConditionalFormattingRangeIterator();
 			if (addToHistory) {
 				AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_CFRuleDelete, this.getId(), oRule.getUnionRange(),
@@ -13849,6 +13862,7 @@
 
 	Worksheet.prototype.updateConditionalFormattingOffset = function (range, offset) {
 		let t = this;
+		const shiftReferences = AscCommonExcel.ConditionalFormattingReferences.prepareShift(this, range, offset);
 		if (offset.row < 0 || offset.col < 0) {
 			this.forEachConditionalFormattingRules(function (val) {
 				if (val.containsIntoRange(range)) {
@@ -13857,6 +13871,7 @@
 			});
 		}
 		this.setConditionalFormattingOffset(range, offset);
+		shiftReferences();
 	};
 	Worksheet.prototype.setConditionalFormattingOffset = function (range, offset) {
 		let t = this;
@@ -13909,30 +13924,32 @@
 					if (copyRange) {
 						_newRule = _rule.clone();
 						_newRule.ranges = _moveRanges;
-						wsTo.addCFRule(_newRule, true);
+						AscCommonExcel.ConditionalFormattingReferences.anchor(_newRule, ruleRanges, wsTo);
+						wsTo.addCFRule(_newRule, true, true);
 					} else {
 						if (t !== wsTo) {
 							if (_moveRanges.length) {
 								_newRule = _rule.clone();
 								_newRule.ranges = _moveRanges;
-								wsTo.addCFRule(_newRule, true);
+								AscCommonExcel.ConditionalFormattingReferences.anchor(_newRule, ruleRanges, wsTo);
+								wsTo.addCFRule(_newRule, true, true);
 							}
 							if (_constantRanges.length) {
 								_rule.setLocation(_constantRanges, t, true);
+								AscCommonExcel.ConditionalFormattingReferences.anchor(_rule, ruleRanges, t, true);
+							} else {
+								t.deleteCFRule(_rule.id, true);
 							}
 						} else {
 							_rule.setLocation(_constantRanges.concat(_moveRanges), t, true);
+							AscCommonExcel.ConditionalFormattingReferences.anchor(_rule, ruleRanges, t, true);
 						}
 					}
 				}
 			});
+			if (!copyRange)
+				AscCommonExcel.ConditionalFormattingReferences.move(wsFrom, oBBoxFrom, offset, wsTo);
 		}
-		wsTo && wsTo.forEachConditionalFormattingRules(function (_rule) {
-			_rule.updateFormulas(wsTo);
-		});
-		wsFrom && wsFrom.forEachConditionalFormattingRules(function (_rule) {
-			_rule.updateFormulas(wsFrom);
-		});
 	};
 
 	Worksheet.prototype.clearConditionalFormattingRulesByRanges = function (ranges, exceptionRange) {
@@ -23339,7 +23356,8 @@
 								} else {
 									toRule.ranges = newRules[i];
 								}
-								wsTo.setCFRule(toRule);
+								AscCommonExcel.ConditionalFormattingReferences.anchor(toRule, fromRule.ranges, wsTo);
+								wsTo.setCFRule(toRule, true);
 							}
 						}
 					}

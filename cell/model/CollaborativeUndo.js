@@ -17,6 +17,7 @@
  */
 (function (window) {
 	const CoHistory = AscCommon.CCollaborativeHistory.prototype;
+	const Rules = AscCommonExcel.CollaborativeUndoRules;
 	const sheetType = function (name) {
 		return AscCH["historyitem_Worksheet_" + name];
 	};
@@ -431,6 +432,7 @@
 
 	CoHistory.GetReverseOwnChanges = function () {
 		this.OwnRestore = null;
+		this.OwnRules = null;
 		const range = getLast(this.IsRedoingOwn ? getUndone(this) : this.OwnRanges);
 		if (!range)
 			return [];
@@ -440,6 +442,7 @@
 			return [];
 		}
 		this.OwnRestore = getRestoring(this, range, reversed.others).concat(getSheetFormulas(reversed));
+		this.OwnRules = Rules.getRestored(range, this.Changes.slice(range.Position, range.Position + range.Length), reversed.others.getChanges());
 		if (this.IsRedoingOwn) {
 			this.Undone.pop();
 			const next = getLast(this.Undone);
@@ -491,6 +494,7 @@
 			Local    : this.OwnLoaded.local
 		};
 		setRestoredFormulas(this.Changes, range, this.OwnLoaded.restored);
+		Rules.keep(range, this.Changes.slice(count, count + range.Length));
 		const wb = window["Asc"]["editor"].wbModel;
 		wb.snapshot = wb._getSnapshot();
 		if (this.IsRedoingOwn) {
@@ -521,7 +525,10 @@
 			if (isRuleChange(change))
 				ownChanges[index] = cloneChange(change);
 		});
-		return addOwnChanges.apply(this, arguments);
+		const count = this.OwnRanges.length;
+		addOwnChanges.apply(this, arguments);
+		if (this.OwnRanges.length > count)
+			Rules.keep(getLast(this.OwnRanges), ownChanges);
 	};
 
 	// What only the local changes know
@@ -587,7 +594,7 @@
 		const groups = {};
 		const result = [];
 		local.forEach(function (item) {
-			const change = restoreLocal(item.change);
+			const change = Rules.isRuleChange(item.change) ? null : restoreLocal(item.change);
 			if (!change || isPlaceChange(change) && !isBox(change.oData.to))
 				return;
 			// Back to the places before the step
@@ -681,14 +688,6 @@
 			change.oData.from = new AscCommonExcel.UndoRedoData_BBox(found.length ? found[0].bbox : null);
 			return found.length || isMerge || change.oData.hyperlink ? change : null;
 		},
-		rule : function (ws, change) {
-			const rule = ws.getCFRuleById(change.oData.id);
-			if (isSheetChange(change))
-				return rule ? null : change;
-			if (!rule || AscCH.historyitem_CFRule_SetRanges === change.nActionType && getPlaces(rule.ranges) === getPlaces(change.oData.to))
-				return null;
-			return change;
-		},
 		protectedRange : function (ws, change) {
 			const found = ws.getProtectedRangeById(change.oData.id);
 			if (isSheetChange(change))
@@ -722,8 +721,6 @@
 			return checks.cell(wb, ws, change);
 		if (isPlaceChange(change))
 			return checks.place(ws, change);
-		if (AscCommonExcel.g_oUndoRedoCF === change.oClass || isSheetChange(change) && sheetType("CFRuleAdd") === change.nActionType)
-			return checks.rule(ws, change);
 		if (AscCommonExcel.g_oUndoRedoProtectedRange === change.oClass || isSheetChange(change) && sheetType("AddProtectedRange") === change.nActionType)
 			return checks.protectedRange(ws, change);
 		return change;
@@ -830,6 +827,7 @@
 		let moves = 0;
 		changes.forEach(function (change) {
 			keepFormer(change);
+			Rules.keepFormer(change);
 			if (!isMoving(change)) {
 				// a rule that is in the sheet may change by the next change, but it's sent as it is now
 				const formulas = getTableFormulas(change);
@@ -873,6 +871,11 @@
 				change.Load();
 				result.push(change);
 			}
+		});
+		(this.OwnRules ? Rules.getChanges(wb, this.OwnRules) : []).forEach(function (change) {
+			// a rule that is added changes later, but it's sent as it is now
+			cloneChange(change).Load();
+			result.push(change);
 		});
 		return result;
 	};

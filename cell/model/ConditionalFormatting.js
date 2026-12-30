@@ -646,17 +646,6 @@
 		}
 	};
 
-	CConditionalFormattingRule.prototype.updateFormulas = function (ws) {
-		if (this.aRuleElements && this.aRuleElements.length) {
-			for (let i = 0; i < this.aRuleElements.length; i++) {
-				let _formula = this.aRuleElements[i] && this.aRuleElements[i]._f && this.aRuleElements[i].getFormula && this.aRuleElements[i].getFormula(ws);
-				if (_formula && _formula.Formula && this.aRuleElements[i] && this.aRuleElements[i].Text && this.aRuleElements[i].Text !== _formula.Formula) {
-					this.aRuleElements[i].Text = this.aRuleElements[i].getFormulaStr();
-				}
-			}
-		}
-	};
-
 	CConditionalFormattingRule.prototype.getUnionRange = function (opt_ranges) {
 		var res = null;
 
@@ -2511,8 +2500,7 @@
 		res.Gte = this.Gte;
 		res.Type = this.Type;
 		res.Val = this.Val;
-		res.formulaParent = this.formulaParent ? this.formulaParent.clone() : null;
-		res.formula = this.formula ? this.formula.clone() : null;
+		// formula and formulaParent are made when they are needed: they belong to one rule on one sheet
 		return res;
 	};
 	CConditionalFormatValueObject.prototype.merge = function (obj) {

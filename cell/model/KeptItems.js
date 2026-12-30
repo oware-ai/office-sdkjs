@@ -267,6 +267,9 @@
 	function changeSheet(ws, change) {
 		const name = ws.getName();
 		ws.workbook.aWorksheets.forEach(function(sheet) {
+			// a copy of a workbook, made to see what formulas become, can get back a removed sheet that isn't a copy
+			if (sheet.workbook !== ws.workbook)
+				return;
 			setKeptItems(sheet, changeItems(sheet.keptItems, function(node) {
 				if (isDataOf(node, name)) {
 					const value = getAttribute(node, "ref");
@@ -351,6 +354,8 @@
 	/** Called for undo too, with the names swapped */
 	function renameSheet(workbook, from, to) {
 		workbook.aWorksheets.forEach(function(sheet) {
+			if (sheet.workbook !== workbook)
+				return;
 			sheet.keptItems = changeItems(sheet.keptItems, function(node) {
 				if (isDataOf(node, from))
 					setAttribute(node, "sheet", encode(to));

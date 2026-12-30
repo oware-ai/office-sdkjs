@@ -199,7 +199,9 @@ $(function () {
 			sheet.merged = ws.mergeManager.getAll().map(function (elem) { return elem.bbox.getName(); }).sort();
 			sheet.links = ws.hyperlinkManager.getAll().map(function (elem) { return elem.bbox.getName() + " " + elem.data.Hyperlink; }).sort();
 			sheet.rules = Object.values(ws.aConditionalFormattingRules || {}).map(function (rule) {
-				return [rule.ranges.map(function (r) { return r.getName(); }).join(" "), rule.type, rule.priority, plain(rule.aRuleElements)];
+				return [rule.ranges.map(function (r) { return r.getName(); }).join(" "), rule.type, rule.priority, rule.aRuleElements.map(function (element) {
+					return element.aCFVOs ? element.aCFVOs.map(function (value) { return value.Val; }) : element.Text;
+				})];
 			}).sort();
 			sheet.validations = (ws.dataValidations ? ws.dataValidations.elems : []).map(function (elem) {
 				return [elem.ranges.map(function (r) { return r.getName(); }).join(" "), elem.type, elem.formula1 && elem.formula1.text, elem.prompt, elem.error];
@@ -385,6 +387,14 @@ $(function () {
 		own.asc_setType(Asc.c_oAscCFType.duplicateValues);
 		own.ranges = [range("B2:B4")];
 		ws.setCFRule(own);
+		[[ws, "J2:J9", "J2>J1"], [ws, "K2:K9", "$B$3>$B4"], [second, "B2:B4", "Sheet1!$B$3>B2"]].forEach(function (item) {
+			const formula = new AscCommonExcel.CConditionalFormattingRule();
+			formula.asc_setType(Asc.c_oAscCFType.expression);
+			formula.ranges = [range(item[1])];
+			formula.aRuleElements = [new AscCommonExcel.CFormulaCF()];
+			formula.aRuleElements[0].Text = item[2];
+			item[0].setCFRule(formula);
+		});
 		const validation = new window["AscCommonExcel"].CDataValidation();
 		validation.asc_setType(Asc.c_oAscEDataValidationType.List);
 		validation.asc_setFormula1(new window["Asc"].CDataFormula("10,20,99"));
