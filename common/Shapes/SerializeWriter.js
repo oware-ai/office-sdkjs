@@ -86,6 +86,7 @@ var c_oMainTables = {
 // Far away from the numbers that are given one after another
 const c_nKeptPartRecord = 200;
 const c_nOlePropertiesRecord = 201; // name, colours and exact size of an embedded object of a presentation
+const c_nMediaSettingsRecord = 202; // start, end, fading, bookmarks and captions of a video or a sound
 const c_nChangedTransitionRecord = 201; // what was kept of a transition that was changed
 // In the common data of a slide
 const c_nSlideControlsRecord = 2;
@@ -1265,12 +1266,14 @@ function CBinaryFileWriter()
         });
     };
 
-    // Ink, a 3D model or an add-in that the picture stands for. Not if there is another picture now
+    // Ink, a 3D model or an add-in that the picture stands for. Not if there is another picture now. A video can have any
     this.WriteKeptObject = function(image)
     {
         const getName = function(url) {return String(url || "").split("?")[0].split("/").pop();};
         const isSamePicture = getName(image.keptImage) === getName(image.getImageUrl());
         oThis.WriteKeptRecords({keptRecords : (image.keptRecords || []).filter(function(record) {
+            if (c_nMediaSettingsRecord === record.type)
+                return image.isMedia();
             return isSamePicture || c_nOlePropertiesRecord === record.type;
         })});
     };
@@ -6206,6 +6209,7 @@ function CBinaryFileWriter()
     window['AscCommon'].c_oMainTables = c_oMainTables;
     window['AscCommon'].c_nKeptPartRecord = c_nKeptPartRecord;
     window['AscCommon'].c_nOlePropertiesRecord = c_nOlePropertiesRecord;
+    window['AscCommon'].c_nMediaSettingsRecord = c_nMediaSettingsRecord;
     window['AscCommon'].c_nCreationIdRecord = c_nCreationIdRecord;
     window['AscCommon'].c_nSlideControlsRecord = c_nSlideControlsRecord;
     window['AscCommon'].c_nCommentIdsRecord = c_nCommentIdsRecord;

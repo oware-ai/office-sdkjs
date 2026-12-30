@@ -730,6 +730,43 @@ $(function ()
 		assert.strictEqual(save(image).keptRecords, undefined, "Another picture doesn't stand for the object");
 	});
 
+	QUnit.test("A video keeps its file and settings when it gets another picture", function (assert)
+	{
+		const slide = AddSlide();
+		const video = AscFormat.ExecuteNoHistory(function ()
+		{
+			const result = AscFormat.DrawingObjectsController.prototype.createImage("https://host/media/image1.png?md5=1.2", 0, 0, 20, 20, "video.mp4");
+			result.setParent(slide);
+			return result;
+		}, this, []);
+		video.keptRecords = [{type : 202, data : new Uint8Array([1, 2])}, {type : 200, data : new Uint8Array([3])}];
+		video.keptImage = "image1.png";
+		const save = function (value)
+		{
+			const writer = new AscCommon.CBinaryFileWriter();
+			writer.WriteImage(value);
+			const reader = new AscCommon.BinaryPPTYLoader();
+			reader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+			reader.TempMainObject = slide;
+			return reader.ReadPic(reader.stream.GetUChar());
+		};
+		const getTypes = function (value) {return (value.keptRecords || []).map(function (record) {return record.type;});};
+
+		assert.deepEqual(getTypes(save(video)), [202, 200], "All is saved");
+		video.blipFill.RasterImageId = "image1.png";
+		assert.strictEqual(video.getMediaFileName(), "image1.mp4");
+		AscFormat.ExecuteNoHistory(function () {video.replacePicture("https://host/media/image2.png");}, this, []);
+		assert.strictEqual(video.getImageUrl(), "https://host/media/image2.png");
+		assert.strictEqual(video.getMediaFileName(), "image1.mp4", "It is still the same video");
+		assert.deepEqual(getTypes(save(video)), [202], "The settings belong to the video");
+		assert.strictEqual(save(video).getMediaFileName(), "image1.mp4", "Saved with its name");
+		AscFormat.ExecuteNoHistory(function () {video.replacePicture("https://host/media/image3.png");}, this, []);
+		assert.strictEqual(video.getMediaFileName(), "image1.mp4", "Again");
+
+		video.nvPicPr.nvPr.unimedia = null;
+		assert.deepEqual(getTypes(save(video)), [], "Without a video there is nothing to set");
+	});
+
 	QUnit.test("Name and size of an embedded object stay when it gets another picture", function (assert)
 	{
 		const slide = AddSlide();

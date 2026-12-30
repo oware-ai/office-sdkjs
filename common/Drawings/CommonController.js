@@ -4213,7 +4213,7 @@
 						var oImg;
 						for (i = 0; i < objects_by_type.images.length; ++i) {
 							oImg = objects_by_type.images[i];
-							oImg.setBlipFill(CreateBlipFillRasterImageId(props.ImageUrl));
+							oImg.replacePicture(props.ImageUrl);
 							if (oImg.parent instanceof AscCommonWord.ParaDrawing) {
 								var oRun = oImg.parent.GetRun();
 								if (oRun) {

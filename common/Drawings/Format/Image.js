@@ -744,9 +744,29 @@
 
 		CImageShape.prototype.hitToAdjustment = CShape.prototype.hitToAdjustment;
 
+		CImageShape.prototype.isMedia = function () {
+			const media = this.getUniMedia();
+			return !!media && (7 === media.type || 8 === media.type);
+		};
+		// The file of a video or a sound has the name of its picture. With another picture it has to be named
+		CImageShape.prototype.replacePicture = function (url) {
+			const media = this.getUniMedia();
+			if (this.isMedia() && String(media.media).startsWith("maskFile.")) {
+				const file = this.getMediaFileName();
+				if (file) {
+					const named = media.createDuplicate();
+					named.media = file.split("/").pop();
+					this.nvPicPr.nvPr.setUniMedia(named);
+				}
+			}
+			this.setBlipFill(AscFormat.CreateBlipFillRasterImageId(url));
+		};
 		CImageShape.prototype.getMediaFileName = function () {
 			let oUniMedia = this.getUniMedia();
 			if (oUniMedia) {
+				if (this.isMedia() && oUniMedia.media && !/^maskFile\.|[\/\\:]/.test(oUniMedia.media)) {
+					return oUniMedia.media;
+				}
 				if (oUniMedia.type === 7 || oUniMedia.type === 8) {
 					if (typeof oUniMedia.media === "string" && oUniMedia.media.length > 0) {
 						let sExt = AscCommon.GetFileExtension(oUniMedia.media);

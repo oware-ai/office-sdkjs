@@ -7359,7 +7359,7 @@ function BinaryPPTYLoader()
     // Ink, a 3D model or an add-in that the picture stands for. Comes after the picture and goes with this one only
     this.ReadKeptObject = function(pic, type)
     {
-        if (AscCommon.c_nKeptPartRecord !== type && AscCommon.c_nOlePropertiesRecord !== type)
+        if (![AscCommon.c_nKeptPartRecord, AscCommon.c_nOlePropertiesRecord, AscCommon.c_nMediaSettingsRecord].includes(type))
         {
             this.stream.SkipRecord();
             return;
