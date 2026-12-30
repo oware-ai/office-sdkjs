@@ -353,7 +353,7 @@
 		"cell/model/Workbook.js | Cell.prototype.getValueForEdit2 = function() {": 40,
 		"cell/model/Workbook.js | Cell.prototype.initStartCellForIterCalc = function (oPrevCell, oFirstCell, oPassedCells) {": 21,
 		"cell/model/Workbook.js | Cell.prototype.setValue=function(val,callback, isCopyPaste, byRef, ignoreHyperlink, dynamicRangeProps, skipExternalCheck) {": 34,
-		"cell/model/Workbook.js | Cell.prototype.setValueGetParsed=function(val,callback, isCopyPaste, byRef, dynamicRangeProps) {": 31,
+		"cell/model/Workbook.js | Cell.prototype.setValueGetParsed=function(val,callback, isCopyPaste, byRef, dynamicRangeProps) {": 29,
 		"cell/model/Workbook.js | Cell.prototype.toXLSB = function(stream, nXfsId, formulaToWrite, oSharedStrings) {": 42,
 		"cell/model/Workbook.js | Range.prototype._foreachNoEmpty = function(actionCell, actionRow, excludeHiddenRows) {": 22,
 		"cell/model/Workbook.js | Range.prototype._getSortElems = function (bbox, nStartRowCol, nOption, sortColor, opt_by_row, opt_custom_sort) {": 31,

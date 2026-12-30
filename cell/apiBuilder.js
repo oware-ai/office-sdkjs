@@ -48,6 +48,11 @@
 			return new AscCommonExcel.cString(value + '');
 		}
 	}
+	function setScriptValue(range, value, arrayRef) {
+		AscCommonExcel.executeWithScriptValues(function () {
+			range.setValue(value.toString(), null, null, arrayRef);
+		});
+	}
 
 	/**
 	 * Base class.
@@ -10550,7 +10555,7 @@
 								cell = this.range.worksheet.getRange3(merged.r1, merged.c1, merged.r1, merged.c1);
 
 							value = checkFormat(value.toString());
-							cell.setValue(value.toString());
+							setScriptValue(cell, value);
 							if (value.type === AscCommonExcel.cElementType.number)
 								cell.setNumFormat(AscCommon.getShortDateFormat());
 						}
@@ -10570,7 +10575,7 @@
 		if (merged)
 			range = this.range.worksheet.getRange3(merged.r1, merged.c1, merged.r1, merged.c1);
 
-		range.setValue(data.toString());
+		setScriptValue(range, data);
 		if (data.type === AscCommonExcel.cElementType.number)
 			range.setNumFormat(AscCommon.getShortDateFormat());
 
@@ -13157,7 +13162,7 @@
 			range = this.range.worksheet.getRange3(merged.r1, merged.c1, merged.r1, merged.c1);
 		}
 
-		range.setValue(data.toString(), null, null, range.bbox);
+		setScriptValue(range, data, range.bbox);
 
 		if (data.type === AscCommonExcel.cElementType.number) {
 			range.setNumFormat(AscCommon.getShortDateFormat());

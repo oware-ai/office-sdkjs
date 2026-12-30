@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 
 $(function ()
@@ -50,5 +55,49 @@ $(function ()
 
 		AscTest.JsApi.SetLocale(originalLocale);
 		assert.strictEqual(AscTest.JsApi.GetLocale(), originalLocale, "Locale is restored to original " + originalLocale);
+	});
+
+	QUnit.test("Values and formulas of a script do not depend on the region", function (assert) {
+		const info = AscCommonExcel.oFormulaLocaleInfo;
+		const before = {locale: AscCommon.g_oDefaultCultureInfo.LCID, parse: info.Parse, separators: info.DigitSep};
+		// An open editor reads what a person types in the form of the region
+		info.Parse = info.DigitSep = true;
+		AscCommon.setCurrentCultureInfo(1030);
+		AscCommon.parserHelp.setDigitSeparator(AscCommon.g_oDefaultCultureInfo.NumberDecimalSeparator);
+		try {
+			AscTest.JsApi.AddSheet("Region");
+			const range = AscTest.JsApi.GetSheet("Region").GetRange("A1");
+			[
+				[1.5, 1.5], ["1.5", 1.5], ["-2.5", -2.5], [1234567.891, 1234567.891], [1.234, 1.234], [1e-7, 1e-7], ["1.5%", 0.015]
+			].forEach(function (item) {
+				range.Clear();
+				assert.strictEqual(range.SetValue(item[0]), true, "SetValue " + item[0]);
+				assert.strictEqual(range.GetValue(), item[1], item[0] + " is a number");
+			});
+			["=SUM(1.5,2)", "=SUM({1.5,2;3,4})", "=LEN(\"a;b\")", "=IF(1>0,\"a\",\"b\")", "=1.5+1"].forEach(function (formula) {
+				range.Clear();
+				range.SetValue(formula);
+				assert.strictEqual(range.GetFormula(), formula, formula + " with SetValue");
+				range.Clear();
+				range.SetFormulaArray(formula);
+				assert.strictEqual(range.GetFormula(), formula, formula + " with SetFormulaArray");
+			});
+			range.Clear();
+			range.SetValue("=SUM(1,5;2)");
+			assert.strictEqual(range.GetFormula(), "=SUM(1.5,2)", "the form of the region still works");
+			range.SetValue("1,5");
+			assert.strictEqual(range.GetValue(), 1.5, "so does its number");
+
+			range.range.setValue("1,25");
+			assert.strictEqual(range.GetValue(), 1.25, "a person types in the form of the region");
+			range.range.setValue("=SUM(1,25;2)");
+			assert.strictEqual(range.GetFormula(), "=SUM(1.25,2)", "also in formulas");
+		} finally {
+			info.Parse = before.parse;
+			info.DigitSep = before.separators;
+			AscCommon.setCurrentCultureInfo(before.locale);
+			AscCommon.parserHelp.setDigitSeparator(AscCommon.g_oDefaultCultureInfo.NumberDecimalSeparator);
+			AscTest.JsApi.GetSheet("Region").Delete();
+		}
 	});
 });
