@@ -336,7 +336,7 @@
 	/** Cells were moved to another place in the same sheet or in another one */
 	function move(ws, from, copy, offset, wsTo) {
 		const workbook = ws.workbook;
-		if (copy || workbook.bUndoChanges || workbook.bRedoChanges && !workbook.bCollaborativeChanges)
+		if (copy || !workbook.isShiftingAll())
 			return;
 		if (wsTo && wsTo !== ws) {
 			moveIgnoredErrors(ws, from, offset, wsTo);

@@ -132,7 +132,12 @@
 	{
 		this.Changes.push(change);
 	};
-	CCollaborativeHistory.prototype.AddOwnChanges = function(ownChanges, deleteIndex)
+	/**
+	 * @param {[]} ownChanges
+	 * @param {?number} deleteIndex
+	 * @param {[]} [localChanges] changes that were not sent: {index : the number of sent ones before it, change}
+	 */
+	CCollaborativeHistory.prototype.AddOwnChanges = function(ownChanges, deleteIndex, localChanges)
 	{
 		// TODO: When deleting changes, OwnRanges that may have referred to these changes are not deleted
 		//       Need to check how correct this is
@@ -147,7 +152,7 @@
 		//       so as a rule two points do not manage to get into one save.
 		if (ownChanges.length > 0)
 		{
-			this.OwnRanges.push(new COwnRange(this.Changes.length, ownChanges.length));
+			this.OwnRanges.push(new COwnRange(this.Changes.length, ownChanges.length, localChanges));
 			this.Changes = this.Changes.concat(ownChanges);
 		}
 	};
@@ -360,11 +365,7 @@
 			return [];
 		}
 
-		for (let index = 0, count = reverseChanges.length; index < count; ++index)
-		{
-			reverseChanges[index].Load();
-			reverseChanges[index].CheckNeedRecalculate();
-		}
+		reverseChanges = this.LoadReverseOwnChanges(reverseChanges);
 
 		// Create a point in the history. Perform the actions through the usual functions (with recalculation disabled), which write to
 		// the history. Save the list of changes in the new point, delete this point.
@@ -401,6 +402,20 @@
 
 		this.saveChanges(changesToSend);
 		return changesToRecalc;
+	};
+	/**
+	 * Makes the changes
+	 * @param {[]} reverseChanges
+	 * @returns {[]} all changes that were made: in excel there are more of them
+	 */
+	CCollaborativeHistory.prototype.LoadReverseOwnChanges = function(reverseChanges)
+	{
+		for (let index = 0, count = reverseChanges.length; index < count; ++index)
+		{
+			reverseChanges[index].Load();
+			reverseChanges[index].CheckNeedRecalculate();
+		}
+		return reverseChanges;
 	};
 	CCollaborativeHistory.prototype.saveChanges = function(changesToSend)
 	{
@@ -1002,10 +1017,11 @@
 	 * @param length
 	 * @constructor
 	 */
-	function COwnRange(position, length)
+	function COwnRange(position, length, local)
 	{
 		this.Position = position;
 		this.Length   = length;
+		this.Local    = local;
 	}
 
 	//--------------------------------------------------------export----------------------------------------------------

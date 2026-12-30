@@ -238,6 +238,7 @@
 			LargeRangeWarning: -900,
 
 			LockedEditView: -950,
+			CannotUndoChangedByOthers: -951,
 
 			Password : -1000,
 
@@ -438,6 +439,7 @@
 	prot['RemoveDuplicates']                 = prot.RemoveDuplicates;
 	prot['LargeRangeWarning']                = prot.LargeRangeWarning;
 	prot['LockedEditView']                   = prot.LockedEditView;
+	prot['CannotUndoChangedByOthers']        = prot.CannotUndoChangedByOthers;
 	prot['Password']                         = prot.Password;
 	prot['ComplexFieldEmptyTOC']             = prot.ComplexFieldEmptyTOC;
 	prot['ComplexFieldNoTOC']                = prot.ComplexFieldNoTOC;

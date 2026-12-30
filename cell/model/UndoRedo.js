@@ -420,7 +420,9 @@ function (window, undefined) {
 	{
 		if (this.oClass) {
 			if (this.oClass.ConvertToSimpleChanges) {
-				return this.oClass.ConvertToSimpleChanges();
+				return this.oClass.ConvertToSimpleChanges().map(function (change) {
+					return new UndoRedoItemSerializable(change, this.nActionType, this.nSheetId, this.oRange, this.oData, this.LocalChange);
+				}, this);
 			} else if (this.oClass.ConvertToSimpleChangesSpreadsheet) {
 				return this.oClass.ConvertToSimpleChangesSpreadsheet(this);
 			}
@@ -471,26 +473,37 @@ function (window, undefined) {
 		}
 		return false;
 	};
-	UndoRedoItemSerializable.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
+	/**
+	 * Changes the positions in the first change to what they are after the second one
+	 * @param {UndoRedoItemSerializable} oActionToUndo
+	 * @param {UndoRedoItemSerializable} oActionOther
+	 * @param {boolean} [isBefore] what the first change inserts goes before what the second one inserts at the same place
+	 * @returns {boolean} false when the place of the first change is gone
+	 */
+	UndoRedoItemSerializable.prototype.CommuteRelated = function (oActionToUndo, oActionOther, isBefore) {
 		if (oActionToUndo.oClass && oActionToUndo.oClass.CommuteRelated) {
 			// do nothing if there are changes on a deleted sheet
 			if (!AscCommonExcel.g_oUndoRedoWorkbook.CommuteRelatedRemoveSheet(oActionToUndo.nSheetId, oActionOther)) {
 				return false;
 			}
-
-			//todo don't use global api
-			let api = window["Asc"]["editor"];
-			if (api && api.wbModel && api.collaborativeEditing.oRedoObjectParam && api.collaborativeEditing.oRedoObjectParam.snapshot) {
-				let snapshot = api.collaborativeEditing.oRedoObjectParam.snapshot;
-				//todo batch transform
-				api.wbModel._forwardTransformation(snapshot, [oActionToUndo], [oActionOther], true);
+			if (AscCommonExcel.g_oUndoRedoWorksheet === oActionOther.oClass && !oActionToUndo.isOnSheet(oActionOther.nSheetId) &&
+				!(oActionOther.oData && oActionOther.oData.sheetIdTo && oActionToUndo.isOnSheet(oActionOther.oData.sheetIdTo))) {
+				return true;
 			}
-			return oActionToUndo.oClass.CommuteRelated(oActionToUndo, oActionOther);
+			return oActionToUndo.oClass.CommuteRelated(oActionToUndo, oActionOther, isBefore);
 		} else if (oActionToUndo.oClass.WriteToBinary) {
 			// todo review the changes of autoshapes that depend on shifts
 			return true;
 		}
 		return false;
+	};
+	/** The changes of drawings don't always say on which sheet they are */
+	UndoRedoItemSerializable.prototype.isOnSheet = function (sheetId) {
+		let own = this.nSheetId;
+		if (!own && this.oClass && this.oClass.Class && this.oClass.Class.worksheet && this.oClass.Class.worksheet.getId) {
+			own = this.oClass.Class.worksheet.getId();
+		}
+		return !own || own === sheetId;
 	};
 
 	UndoRedoItemSerializable.prototype.ToHistoryItem = function () {
@@ -1511,6 +1524,11 @@ function (window, undefined) {
 		this.sortByRow = sortByRow;
 	}
 
+	UndoRedoData_SortData.prototype.CreateReverseChangeSpreadsheet = function () {
+		return new UndoRedoData_SortData(this.bbox, this.places.map(function (place) {
+			return new UndoRedoData_FromToRowCol(place.bRow, place.to, place.from);
+		}), this.sortByRow);
+	};
 	UndoRedoData_SortData.prototype.Properties = {
 		bbox: 0, places: 1, sortByRow: 2
 	};
@@ -2564,7 +2582,7 @@ function (window, undefined) {
 		this.to = to;
 	}
 	UndoRedoData_Slicer.prototype.CreateReverseChangeSpreadsheet = function () {
-		return new UndoRedoData_Slicer(this.to, this.from);
+		return new UndoRedoData_Slicer(this.name, this.to, this.from);
 	}
 	UndoRedoData_Slicer.prototype.Properties = {
 		name: 0, from: 1, to: 2
@@ -2961,6 +2979,31 @@ function (window, undefined) {
 		//for CHistory.prototype.Add
 		return false;
 	};
+	/** The former and the new value change places. Classes whose changes are more than that have a function of their own */
+	UndoRedoClassBase.prototype.CreateReverseChangeSpreadsheet = function (ToClass, Type, nSheetId, oRange, Data, LocalChange) {
+		if (!Data || !Data.CreateReverseChangeSpreadsheet) {
+			return;
+		}
+		return new UndoRedoItemSerializable(ToClass, Type, nSheetId, oRange, Data.CreateReverseChangeSpreadsheet(), LocalChange);
+	};
+	/** Moves the ranges that a former or new value has */
+	UndoRedoClassBase.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
+		const worksheet = AscCommonExcel.g_oUndoRedoWorksheet;
+		const move = function (value) {
+			const ranges = Array.isArray(value) ? value : value && (value.ranges || value.sqref);
+			if (!Array.isArray(ranges) || !ranges.length || !(null != ranges[0].r1)) {
+				return true;
+			}
+			const rest = ranges.filter(function (range) {
+				return worksheet.CommuteRelatedRange(range, oActionOther);
+			});
+			ranges.length = 0;
+			rest.forEach(function (range) { ranges.push(range); });
+			return rest.length > 0;
+		};
+		const data = oActionToUndo.oData;
+		return !data || (move(data.from) || !data.to) && move(data.to);
+	};
 	UndoRedoClassBase.prototype.GetClass = function () {
 		//for CChangesBaseContentChange.prototype.IsRelated
 		return undefined;
@@ -3021,13 +3064,17 @@ function (window, undefined) {
 			} else {
 				return;
 			}
+		} else if (AscCH.historyitem_Workbook_Calculate === Type) {
+			;
+		} else if (Data instanceof UndoRedoData_FromTo) {
+			Data = Data.CreateReverseChangeSpreadsheet();
 		} else {
 			return;
 		}
 		return new UndoRedoItemSerializable(ToClass, Type, nSheetId, oRange, Data, LocalChange);
 	};
 	UndoRedoWorkbook.prototype.CommuteRelatedRemoveSheet = function (sheetId, oActionOther) {
-		return !(AscCH.historyitem_Workbook_SheetRemove === oActionOther.nActionType && oActionOther.oData && sheetId === oActionOther.oData.sheetId);
+		return !(this === oActionOther.oClass && AscCH.historyitem_Workbook_SheetRemove === oActionOther.nActionType && oActionOther.oData && sheetId === oActionOther.oData.sheetId);
 	}
 	UndoRedoWorkbook.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
 		return true;
@@ -3079,6 +3126,13 @@ function (window, undefined) {
 					let ws = AscCommon.g_oTableId.Get_ById(Data.opt_sheetidToAdd);
 					if (ws) {
 						wb.insertWorksheet(Data.insertBefore, ws);
+						// what its formulas are about may have changed since it was removed
+						ws.forEachFormula(function (parsed) {
+							const cell = parsed.getParent();
+							if (cell instanceof AscCommonExcel.CCellWithFormula) {
+								wb.dependencyFormulas.addToChangedCell(cell);
+							}
+						});
 					}
 				} else {
 					if (null == Data.sheetidfrom) {
@@ -3440,30 +3494,54 @@ function (window, undefined) {
 	UndoRedoWoorksheet.prototype.getClassType = function () {
 		return this.nType;
 	};
+	/** The change that takes back a change of this type, when it has another type */
+	UndoRedoWoorksheet.prototype.getOppositeType = function (Type) {
+		const pairs = [
+			[AscCH.historyitem_Worksheet_CFRuleAdd, AscCH.historyitem_Worksheet_CFRuleDelete],
+			[AscCH.historyitem_Worksheet_DataValidationAdd, AscCH.historyitem_Worksheet_DataValidationDelete],
+			[AscCH.historyitem_Worksheet_AddProtectedRange, AscCH.historyitem_Worksheet_DelProtectedRange],
+			[AscCH.historyitem_Worksheet_AddCellWatch, AscCH.historyitem_Worksheet_DelCellWatch],
+			[AscCH.historyitem_Worksheet_SlicerAdd, AscCH.historyitem_Worksheet_SlicerDelete]
+		];
+		return this.getOther(pairs, Type);
+	};
+	UndoRedoWoorksheet.prototype.getOppositeMove = function (Type) {
+		const pairs = [
+			[AscCH.historyitem_Worksheet_AddRows, AscCH.historyitem_Worksheet_RemoveRows],
+			[AscCH.historyitem_Worksheet_AddCols, AscCH.historyitem_Worksheet_RemoveCols],
+			[AscCH.historyitem_Worksheet_ShiftCellsLeft, AscCH.historyitem_Worksheet_ShiftCellsRight],
+			[AscCH.historyitem_Worksheet_ShiftCellsTop, AscCH.historyitem_Worksheet_ShiftCellsBottom]
+		];
+		return this.getOther(pairs, Type);
+	};
+	UndoRedoWoorksheet.prototype.getOther = function (pairs, Type) {
+		const pair = pairs.find(function (item) { return -1 !== item.indexOf(Type); });
+		return pair ? pair[1 - pair.indexOf(Type)] : null;
+	};
+	UndoRedoWoorksheet.prototype.isValueType = function (Type) {
+		return AscCH.historyitem_Worksheet_DataValidationChange === Type || AscCH.historyitem_Worksheet_ChangeUserProtectedRange === Type ||
+			AscCH.historyitem_Worksheet_SetActiveNamedSheetView === Type || AscCH.historyitem_Worksheet_SetShowZeros === Type ||
+			AscCH.historyitem_Worksheet_SetShowFormulas === Type || AscCH.historyitem_Worksheet_SetSheetViewType === Type ||
+			AscCH.historyitem_Worksheet_ChangeRowColBreaks === Type || AscCH.historyitem_Worksheet_ChangeLegacyDrawingHFDrawing === Type ||
+			AscCH.historyitem_Worksheet_SetRightToLeft === Type;
+	};
 	UndoRedoWoorksheet.prototype.CreateReverseChangeSpreadsheet = function (ToClass, Type, nSheetId, oRange, Data, LocalChange) {
-		if (AscCH.historyitem_Worksheet_RemoveCell === Type || AscCH.historyitem_Worksheet_ColProp === Type ||
+		const opposite = this.getOppositeType(Type);
+		const oppositeMove = this.getOppositeMove(Type);
+		if (null !== opposite || this.isValueType(Type)) {
+			Type = null !== opposite ? opposite : Type;
+			Data = Data.CreateReverseChangeSpreadsheet();
+		} else if (AscCH.historyitem_Worksheet_Null === Type) {
+			return null;
+		} else if (AscCH.historyitem_Worksheet_RemoveCell === Type || AscCH.historyitem_Worksheet_ColProp === Type ||
 			AscCH.historyitem_Worksheet_RowProp === Type) {
 			Data = Data.CreateReverseChangeSpreadsheet();
 		} else if (AscCH.historyitem_Worksheet_RowHide === Type) {
 			Data = Data.CreateReverseChangeSpreadsheet();
-		} else if (AscCH.historyitem_Worksheet_AddRows === Type) {
-			Type = AscCH.historyitem_Worksheet_RemoveRows;
-		} else if (AscCH.historyitem_Worksheet_RemoveRows === Type) {
-			Type = AscCH.historyitem_Worksheet_AddRows;
-		} else if (AscCH.historyitem_Worksheet_AddCols === Type) {
-			Type = AscCH.historyitem_Worksheet_RemoveCols;
-		} else if (AscCH.historyitem_Worksheet_RemoveCols === Type) {
-			Type = AscCH.historyitem_Worksheet_AddCols;
-		} else if (AscCH.historyitem_Worksheet_ShiftCellsLeft === Type) {
-			Type = AscCH.historyitem_Worksheet_ShiftCellsRight;
-		} else if (AscCH.historyitem_Worksheet_ShiftCellsRight === Type) {
-			Type = AscCH.historyitem_Worksheet_ShiftCellsLeft;
-		} else if (AscCH.historyitem_Worksheet_ShiftCellsTop === Type) {
-			Type = AscCH.historyitem_Worksheet_ShiftCellsBottom;
-		} else if (AscCH.historyitem_Worksheet_ShiftCellsBottom === Type) {
-			Type = AscCH.historyitem_Worksheet_ShiftCellsTop;
+		} else if (null !== oppositeMove) {
+			Type = oppositeMove;
 		} else if (AscCH.historyitem_Worksheet_Sort === Type) {
-			;
+			Data = Data.CreateReverseChangeSpreadsheet();
 		} else if (AscCH.historyitem_Worksheet_MoveRange === Type || AscCH.historyitem_Worksheet_Rename === Type ||
 			AscCH.historyitem_Worksheet_Hide === Type || AscCH.historyitem_Worksheet_SetDisplayGridlines === Type ||
 			AscCH.historyitem_Worksheet_SetDisplayHeadings === Type || AscCH.historyitem_Worksheet_ChangeMerge === Type ||
@@ -3479,82 +3557,13 @@ function (window, undefined) {
 		}
 		return new UndoRedoItemSerializable(ToClass, Type, nSheetId, oRange, Data, LocalChange);
 	};
-	UndoRedoWoorksheet.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
-		let isAddRowUndo = AscCH.historyitem_Worksheet_AddRows === oActionToUndo.nActionType;
-		let isAddColUndo = AscCH.historyitem_Worksheet_AddCols === oActionToUndo.nActionType;
-		let isRemoveRowUndo = AscCH.historyitem_Worksheet_RemoveRows === oActionToUndo.nActionType;
-		let isRemoveColUndo = AscCH.historyitem_Worksheet_RemoveCols === oActionToUndo.nActionType;
-		let isAddRowOther = AscCommonExcel.g_oUndoRedoWorksheet === oActionOther.oClass && AscCH.historyitem_Worksheet_AddRows === oActionOther.nActionType;
-		let isAddColOther = AscCommonExcel.g_oUndoRedoWorksheet === oActionOther.oClass && AscCH.historyitem_Worksheet_AddCols === oActionOther.nActionType;
-		let isRemoveRowOther = AscCommonExcel.g_oUndoRedoWorksheet === oActionOther.oClass && AscCH.historyitem_Worksheet_RemoveRows === oActionOther.nActionType;
-		let isRemoveColOther = AscCommonExcel.g_oUndoRedoWorksheet === oActionOther.oClass && AscCH.historyitem_Worksheet_RemoveCols === oActionOther.nActionType;
-		let isAddUndo = isAddRowUndo || isAddColUndo;
-		let isAddOther = isAddRowOther || isAddColOther;
-		let isRemoveUndo = isRemoveRowUndo || isRemoveColUndo;
-		let isRemoveOther = isRemoveRowOther || isRemoveColOther;
-
+	UndoRedoWoorksheet.prototype.CommuteRelated = function (oActionToUndo, oActionOther, isBefore) {
 		let res = true;
-		if ((isAddRowUndo || isRemoveRowUndo) && (isAddRowOther || isRemoveRowOther) ||
-			(isAddColUndo || isRemoveColUndo) && (isAddColOther || isRemoveColOther)) {
-			if(isAddUndo) {
-				if(isAddOther) {
-					let heightUndo = oActionOther.oData.to - oActionOther.oData.from + 1;
-					let heightOther = oActionOther.oData.to - oActionOther.oData.from + 1;
-					if (oActionToUndo.oData.from >= oActionOther.oData.from) {
-						oActionToUndo.oData.from += heightOther;
-						oActionToUndo.oData.to += heightOther;
-					} else if (oActionToUndo.oData.from < oActionOther.oData.from && oActionOther.oData.from <= oActionToUndo.oData.to) {
-						oActionToUndo.oData.to += heightOther;
-					} else {
-						oActionOther.oData.from -= heightUndo;
-						oActionOther.oData.to -= heightUndo;
-					}
-				} else if(isRemoveOther){
-					//todo
-
-					let heightUndo = oActionOther.oData.to - oActionOther.oData.from + 1;
-					let heightOther = oActionOther.oData.to - oActionOther.oData.from + 1;
-					if (oActionToUndo.oData.from > oActionOther.oData.to) {
-						oActionToUndo.oData.from -= heightOther;
-						oActionToUndo.oData.to -= heightOther;
-					} else if (oActionToUndo.oData.to < oActionOther.oData.from) {
-						oActionOther.oData.from += heightUndo;
-						oActionOther.oData.to += heightUndo;
-					} else {
-						return false;
-					}
-				}
-			} else if(isRemoveUndo){
-				if(isAddOther) {
-					//todo
-
-					let heightUndo = oActionOther.oData.to - oActionOther.oData.from + 1;
-					let heightOther = oActionOther.oData.to - oActionOther.oData.from + 1;
-					if (oActionToUndo.oData.from >= oActionOther.oData.from) {
-						oActionToUndo.oData.from += heightOther;
-						oActionToUndo.oData.to += heightOther;
-					} else if (oActionToUndo.oData.from < oActionOther.oData.from && oActionOther.oData.from <= oActionToUndo.oData.to) {
-						oActionToUndo.oData.to += heightOther;
-					} else {
-						oActionOther.oData.from -= heightUndo;
-						oActionOther.oData.to -= heightUndo;
-					}
-				} else if(isRemoveOther){
-					let heightUndo = oActionOther.oData.to - oActionOther.oData.from + 1;
-					let heightOther = oActionOther.oData.to - oActionOther.oData.from + 1;
-					if (oActionToUndo.oData.from > oActionOther.oData.to) {
-						oActionToUndo.oData.from -= heightOther;
-						oActionToUndo.oData.to -= heightOther;
-					} else if (oActionToUndo.oData.to < oActionOther.oData.from) {
-						oActionOther.oData.from += heightUndo;
-						oActionOther.oData.to += heightUndo;
-					} else {
-						return false;
-					}
-				}
-			}
-		}
-		if (AscCH.historyitem_Worksheet_RemoveCell === oActionToUndo.nActionType) {
+		if (this.isLinesType(oActionToUndo.nActionType)) {
+			res = this.CommuteRelatedLines(oActionToUndo, oActionOther, isBefore);
+		} else if (this.isCellsShiftType(oActionToUndo.nActionType)) {
+			res = this.CommuteRelatedPlace(oActionToUndo.oData, oActionOther);
+		} else if (AscCH.historyitem_Worksheet_RemoveCell === oActionToUndo.nActionType) {
 			res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedCell(oActionToUndo.oData, oActionOther);
 		} else if (AscCH.historyitem_Worksheet_ColProp === oActionToUndo.nActionType ||
 			AscCH.historyitem_Worksheet_GroupCol === oActionToUndo.nActionType ||
@@ -3567,14 +3576,17 @@ function (window, undefined) {
 		} else if (AscCH.historyitem_Worksheet_RowHide === oActionToUndo.nActionType) {
 			res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedRowColFromTo(oActionToUndo.oData, true, oActionOther);
 		} else if (AscCH.historyitem_Worksheet_Sort === oActionToUndo.nActionType) {
-			res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedRange(oActionToUndo.oData.bbox, oActionOther);
-		} else if (AscCH.historyitem_Worksheet_MoveRange === oActionToUndo.nActionType ||
-			AscCH.historyitem_Worksheet_ChangeMerge === oActionToUndo.nActionType ||
+			res = this.CommuteRelatedSort(oActionToUndo.oData, oActionOther);
+		} else if (AscCH.historyitem_Worksheet_MoveRange === oActionToUndo.nActionType) {
+			res = this.CommuteRelatedPlace(oActionToUndo.oData.from, oActionOther) && this.CommuteRelatedPlace(oActionToUndo.oData.to, oActionOther);
+		} else if (AscCH.historyitem_Worksheet_ChangeMerge === oActionToUndo.nActionType ||
 			AscCH.historyitem_Worksheet_ChangeHyperlink === oActionToUndo.nActionType ||
 			AscCH.historyitem_Worksheet_ChangeFrozenCell === oActionToUndo.nActionType ||
 			AscCH.historyitem_Worksheet_SetTopLeftCell === oActionToUndo.nActionType) {
 			res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedRange(oActionToUndo.oData.from, oActionOther);
 			res = res && AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedRange(oActionToUndo.oData.to, oActionOther);
+		} else {
+			res = UndoRedoClassBase.prototype.CommuteRelated.call(this, oActionToUndo, oActionOther);
 		}
 		return res;
 	};
@@ -4270,6 +4282,7 @@ function (window, undefined) {
 					}
 				}
 				ws.dataValidations.elems[dataValidationFrom.index] = dataValidationTo;
+				dataValidationTo._init(ws);
 			}
 		} else if (AscCH.historyitem_Worksheet_DataValidationDelete === Type) {
 			if (bUndo) {
@@ -4446,6 +4459,109 @@ function (window, undefined) {
 		return null;
 	};
 
+	UndoRedoWoorksheet.prototype.isLinesType = function (nActionType) {
+		return AscCH.historyitem_Worksheet_AddRows === nActionType || AscCH.historyitem_Worksheet_RemoveRows === nActionType ||
+			AscCH.historyitem_Worksheet_AddCols === nActionType || AscCH.historyitem_Worksheet_RemoveCols === nActionType;
+	};
+	UndoRedoWoorksheet.prototype.isCellsShiftType = function (nActionType) {
+		return AscCH.historyitem_Worksheet_ShiftCellsLeft === nActionType || AscCH.historyitem_Worksheet_ShiftCellsRight === nActionType ||
+			AscCH.historyitem_Worksheet_ShiftCellsTop === nActionType || AscCH.historyitem_Worksheet_ShiftCellsBottom === nActionType;
+	};
+	/** Whether the cells are somewhere else after a change of this type */
+	UndoRedoWoorksheet.prototype.isMovingType = function (nActionType) {
+		return this.isLinesType(nActionType) || this.isCellsShiftType(nActionType) || AscCH.historyitem_Worksheet_MoveRange === nActionType ||
+			AscCH.historyitem_Worksheet_Sort === nActionType;
+	};
+	/** Inserting or removing whole rows or columns, after another change */
+	UndoRedoWoorksheet.prototype.CommuteRelatedLines = function (oActionToUndo, oActionOther, isBefore) {
+		if (AscCommonExcel.g_oUndoRedoWorksheet !== oActionOther.oClass) {
+			return true;
+		}
+		const isRowType = function (type) {
+			return AscCH.historyitem_Worksheet_AddRows === type || AscCH.historyitem_Worksheet_RemoveRows === type;
+		};
+		const isAddType = function (type) {
+			return AscCH.historyitem_Worksheet_AddRows === type || AscCH.historyitem_Worksheet_AddCols === type;
+		};
+		const data = oActionToUndo.oData;
+		const other = oActionOther.oData;
+		const isRow = isRowType(oActionToUndo.nActionType);
+		if (!this.isLinesType(oActionOther.nActionType)) {
+			// a part of a row that was moved to another one belongs to both
+			return isAddType(oActionToUndo.nActionType) || !this.isMovingType(oActionOther.nActionType) || this.isLinesApart(data, isRow, oActionOther);
+		}
+		if (isRow !== isRowType(oActionOther.nActionType)) {
+			return true;
+		}
+		const count = other.to - other.from + 1;
+		let shift = 0;
+		if (isAddType(oActionToUndo.nActionType)) {
+			if (isAddType(oActionOther.nActionType)) {
+				shift = data.from > other.from || (data.from === other.from && !isBefore) ? count : 0;
+			} else if (data.from > other.from) {
+				shift = -Math.min(count, data.from - other.from);
+			}
+		} else if (isAddType(oActionOther.nActionType)) {
+			if (other.from <= data.from) {
+				shift = count;
+			} else if (other.from <= data.to) {
+				return false;
+			}
+		} else if (other.to < data.from) {
+			shift = -count;
+		} else if (other.from <= data.to) {
+			return false;
+		}
+		data.from += shift;
+		data.to += shift;
+		return true;
+	};
+	UndoRedoWoorksheet.prototype.isLinesApart = function (lines, isRow, oActionOther) {
+		const isApart = function (bbox) {
+			return isRow ? bbox.r2 < lines.from || lines.to < bbox.r1 : bbox.c2 < lines.from || lines.to < bbox.c1;
+		};
+		const data = oActionOther.oData;
+		if (AscCH.historyitem_Worksheet_MoveRange === oActionOther.nActionType) {
+			return isApart(data.from) && isApart(data.to);
+		}
+		return AscCH.historyitem_Worksheet_Sort === oActionOther.nActionType ? isApart(data.bbox) : isApart(data);
+	};
+	/** A range that has to stay whole */
+	UndoRedoWoorksheet.prototype.CommuteRelatedPlace = function (oRange, oActionOther) {
+		const rows = oRange.r2 - oRange.r1;
+		const cols = oRange.c2 - oRange.c1;
+		const isWholeRows = 0 === oRange.c1 && gc_nMaxCol0 === oRange.c2;
+		const isWholeCols = 0 === oRange.r1 && gc_nMaxRow0 === oRange.r2;
+		if (!this.CommuteRelatedRange2(oRange.r1, oRange.c1, oRange.r2, oRange.c2, oActionOther)) {
+			return false;
+		}
+		const res = this.tmpRange;
+		if ((!isWholeCols && res.r2 - res.r1 !== rows) || (!isWholeRows && res.c2 - res.c1 !== cols)) {
+			return false;
+		}
+		if (!isWholeCols) {
+			oRange.r1 = res.r1;
+			oRange.r2 = res.r2;
+		}
+		if (!isWholeRows) {
+			oRange.c1 = res.c1;
+			oRange.c2 = res.c2;
+		}
+		return true;
+	};
+	UndoRedoWoorksheet.prototype.CommuteRelatedSort = function (oData, oActionOther) {
+		const r1 = oData.bbox.r1;
+		const c1 = oData.bbox.c1;
+		if (!this.CommuteRelatedPlace(oData.bbox, oActionOther)) {
+			return false;
+		}
+		const shift = oData.sortByRow ? oData.bbox.c1 - c1 : oData.bbox.r1 - r1;
+		oData.places.forEach(function (place) {
+			place.from += shift;
+			place.to += shift;
+		});
+		return true;
+	};
 	UndoRedoWoorksheet.prototype.CommuteRelatedCell = function (oData, oActionOther) {
 		if (!oData) {
 			return true;
@@ -4457,6 +4573,35 @@ function (window, undefined) {
 		}
 		return res;
 	}
+	UndoRedoWoorksheet.prototype.isMovingToSheet = function (oActionOther) {
+		return !!oActionOther.oData.sheetIdTo && oActionOther.oData.sheetIdTo !== oActionOther.nSheetId;
+	};
+	UndoRedoWoorksheet.prototype.CommuteRelatedCellMove = function (nRow, nCol, oActionOther) {
+		const from = oActionOther.oData.from;
+		const to = oActionOther.oData.to;
+		const isMoved = new Asc.Range(from.c1, from.r1, from.c2, from.r2).contains(nCol, nRow);
+		// other cells can be there now
+		if (isMoved ? this.isMovingToSheet(oActionOther) : new Asc.Range(to.c1, to.r1, to.c2, to.r2).contains(nCol, nRow)) {
+			return false;
+		}
+		this.tmpCell.nRow = isMoved ? nRow + to.r1 - from.r1 : nRow;
+		this.tmpCell.nCol = isMoved ? nCol + to.c1 - from.c1 : nCol;
+		return true;
+	};
+	UndoRedoWoorksheet.prototype.CommuteRelatedCellSort = function (nRow, nCol, oActionOther) {
+		const sorted = oActionOther.oData;
+		const bbox = sorted.bbox;
+		this.tmpCell.nRow = nRow;
+		this.tmpCell.nCol = nCol;
+		if (new Asc.Range(bbox.c1, bbox.r1, bbox.c2, bbox.r2).contains(nCol, nRow)) {
+			const index = sorted.sortByRow ? nCol : nRow;
+			const place = sorted.places.find(function (elem) { return elem.from === index; });
+			if (place) {
+				this.tmpCell[sorted.sortByRow ? "nCol" : "nRow"] = place.to;
+			}
+		}
+		return true;
+	};
 	UndoRedoWoorksheet.prototype.CommuteRelatedCell2 = function (nRow, nCol, oActionOther) {
 		if (AscCommonExcel.g_oUndoRedoWorksheet !== oActionOther.oClass) {
 			this.tmpCell.nRow = nRow;
@@ -4486,9 +4631,9 @@ function (window, undefined) {
 					index += len;
 				}
 			} else if (isRemove) {
-				if (index > from){
+				if (index > to) {
 					index -= len;
-				} else if (from <= index && index <= to) {
+				} else if (from <= index) {
 					// we do not restore actions inside a range that has already been deleted. like google drive
 					return false;
 				}
@@ -4532,17 +4677,16 @@ function (window, undefined) {
 				}
 			}
 		} else if (isShiftMove) {
-			if (oActionOther.oData.from.r1 <= nRow && nRow <= oActionOther.oData.from.r2 && oActionOther.oData.from.c1 <= nCol && nCol <= oActionOther.oData.from.c2) {
-				nRow += oActionOther.oData.to.r1 - oActionOther.oData.from.r1;
-				nCol += oActionOther.oData.to.c1 - oActionOther.oData.from.c1;
-			}
+			return this.CommuteRelatedCellMove(nRow, nCol, oActionOther);
+		} else if (AscCH.historyitem_Worksheet_Sort === oActionOther.nActionType) {
+			return this.CommuteRelatedCellSort(nRow, nCol, oActionOther);
 		}
 		this.tmpCell.nRow = nRow;
 		this.tmpCell.nCol = nCol;
 		return true;
 	}
 	UndoRedoWoorksheet.prototype.CommuteRelatedRange = function (oData, oActionOther) {
-		if (!oData) {
+		if (!oData || null == oData.r1) {
 			return true;
 		}
 		let res = this.CommuteRelatedRange2(oData.r1, oData.c1, oData.r2, oData.c2, oActionOther);
@@ -4554,6 +4698,21 @@ function (window, undefined) {
 		}
 		return res;
 	}
+	UndoRedoWoorksheet.prototype.CommuteRelatedRangeMove = function (range, oActionOther) {
+		const from = oActionOther.oData.from;
+		const to = oActionOther.oData.to;
+		const isMoved = new Asc.Range(from.c1, from.r1, from.c2, from.r2).containsRange(range);
+		if (isMoved ? this.isMovingToSheet(oActionOther) : new Asc.Range(to.c1, to.r1, to.c2, to.r2).containsRange(range)) {
+			return false;
+		}
+		const row = isMoved ? to.r1 - from.r1 : 0;
+		const col = isMoved ? to.c1 - from.c1 : 0;
+		this.tmpRange.r1 = range.r1 + row;
+		this.tmpRange.c1 = range.c1 + col;
+		this.tmpRange.r2 = range.r2 + row;
+		this.tmpRange.c2 = range.c2 + col;
+		return true;
+	};
 	UndoRedoWoorksheet.prototype.CommuteRelatedRange2 = function (r1, c1, r2, c2, oActionOther) {
 		if (AscCommonExcel.g_oUndoRedoWorksheet !== oActionOther.oClass) {
 			this.tmpRange.r1 = r1;
@@ -4588,7 +4747,8 @@ function (window, undefined) {
 					r1 -= len;
 					r2 -= len;
 				} else if (from <= r1 && to < r2) {
-					r1 = to + 1;
+					r1 = from;
+					r2 -= len;
 				} else if (r1 < from && to < r2) {
 					r2 -= len;
 				} else if (from <= r1 && r2 <= to) {
@@ -4601,7 +4761,8 @@ function (window, undefined) {
 					c1 -= len;
 					c2 -= len;
 				} else if (from <= c1 && to < c2) {
-					c1 = to + 1;
+					c1 = from;
+					c2 -= len;
 				} else if (c1 < from && to < c2) {
 					c2 -= len;
 				} else if (from <= c1 && c2 <= to) {
@@ -4626,7 +4787,8 @@ function (window, undefined) {
 						c1 -= width;
 						c2 -= width;
 					} else if (c1Shift <= c1 && c2Shift < c2) {
-						c1 = c2Shift + 1;
+						c1 = c1Shift;
+						c2 -= width;
 					} else if (c1 < c1Shift && c2Shift < c2) {
 						c2 -= width;
 					} else if (c1Shift <= c1 && c2 <= c2Shift) {
@@ -4654,7 +4816,8 @@ function (window, undefined) {
 						r1 -= height;
 						r2 -= height;
 					} else if (r1Shift <= r1 && r2Shift < r2) {
-						r1 = r2Shift + 1;
+						r1 = r1Shift;
+						r2 -= height;
 					} else if (r1 < r1Shift && r2Shift < r2) {
 						r2 -= height;
 					} else if (r1Shift <= r1 && r2 <= r2Shift) {
@@ -4678,16 +4841,7 @@ function (window, undefined) {
 				}
 			}
 		} else if (AscCH.historyitem_Worksheet_MoveRange === nActionType) {
-			if (oData.from.r1 <= r1 && r2 <= oData.from.r2 &&
-				oData.from.c1 <= c1 && c2 <= oData.from.c2) {
-				r1 += oData.to.r1 - oData.from.r1;
-				r2 += oData.to.r1 - oData.from.r1;
-				c1 += oData.to.c1 - oData.from.c1;
-				c2 += oData.to.c1 - oData.from.c1;
-			} else if(oData.to.r1 <= r1 && r2 <= oData.to.r2 &&
-				oData.to.c1 <= c1 && c2 <= oData.to.c2) {
-				return false;
-			}
+			return this.CommuteRelatedRangeMove(new Asc.Range(c1, r1, c2, r2), oActionOther);
 		}
 		this.tmpRange.r1 = r1;
 		this.tmpRange.c1 = c1;
@@ -4881,7 +5035,7 @@ function (window, undefined) {
 	};
 	UndoRedoComment.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
 		let res = true;
-		if (AscCH.historyitem_Comment_Add === oActionToUndo.nActionType || AscCH.historyitem_Comment_Add === oActionToUndo.nActionType) {
+		if (AscCH.historyitem_Comment_Add === oActionToUndo.nActionType || AscCH.historyitem_Comment_Remove === oActionToUndo.nActionType) {
 			res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedCell(oActionToUndo.oData, oActionOther);
 			if(oActionToUndo.oData.coords) {
 				res = res && AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedCell(oActionToUndo.oData.coords, oActionOther);
@@ -4999,6 +5153,8 @@ function (window, undefined) {
 			var autoFilters = ws.autoFilters;
 			if (bUndo === true) {
 				autoFilters.Undo(Type, Data);
+			} else if (AscCH.historyitem_AutoFilter_Restore === Type) {
+				autoFilters.redoRestore(Data);
 			} else {
 				var collaborativeEditing = this.wb.oApi.collaborativeEditing;
 				if (AscCH.historyitem_AutoFilter_ChangeColumnName === Type ||
@@ -5033,28 +5189,80 @@ function (window, undefined) {
 	};
 	UndoRedoAutoFilters.prototype.CreateReverseChangeSpreadsheet = function (ToClass, nActionType, nSheetId, oRange, oData, LocalChange) {
 		let type, data;
-		if (AscCH.historyitem_AutoFilter_Add === nActionType) {
+		const former = oData.undo && (oData.undo.oldFilter || oData.undo);
+		const isWhole = AscCH.historyitem_AutoFilter_ChangeTableName !== nActionType &&
+			(former instanceof AscCommonExcel.AutoFilter || former instanceof AscCommonExcel.TablePart);
+		if ((AscCH.historyitem_AutoFilter_Add === nActionType || AscCH.historyitem_AutoFilter_Restore === nActionType) && !isWhole) {
 			type = AscCH.historyitem_AutoFilter_Empty;
 			data = new AscCommonExcel.UndoRedoData_AutoFilter();
 			data.activeCells = oData.activeCells;
+		} else if (isWhole) {
+			type = AscCH.historyitem_AutoFilter_Restore;
+			data = AscCommonExcel.AutoFilters.prototype.getRestoringData(former);
+		} else if (null == nActionType) {
+			return null;
 		} else {
+			type = nActionType;
+			data = this.getReverseData(nActionType, oData);
+		}
+		if (!data) {
 			return;
 		}
 		return new UndoRedoItemSerializable(ToClass, type, nSheetId, oRange, data, LocalChange);
 	};
+	/** @returns {?UndoRedoData_AutoFilter} null when the former state is not known */
+	UndoRedoAutoFilters.prototype.getReverseData = function (nActionType, oData) {
+		const former = oData.undo;
+		const data = Object.assign(new AscCommonExcel.UndoRedoData_AutoFilter(), oData);
+		data.undo = null;
+		if (!former) {
+			return null;
+		}
+		switch (nActionType) {
+			case AscCH.historyitem_AutoFilter_ChangeTableStyle:
+				data.styleName = former.name;
+				return data;
+			case AscCH.historyitem_AutoFilter_Move:
+				data.undo = former;
+				data.moveFrom = oData.moveTo;
+				data.moveTo = oData.moveFrom;
+				return oData.moveTo && oData.moveFrom ? data : null;
+			case AscCH.historyitem_AutoFilter_ChangeTableInfo:
+				data.val = former.val;
+				return data;
+			case AscCH.historyitem_AutoFilter_ChangeTableRef:
+				data.moveFrom = oData.moveTo;
+				data.moveTo = former.moveFrom;
+				return data;
+			case AscCH.historyitem_AutoFilter_ChangeTableName:
+				data.displayName = oData.val;
+				data.val = oData.displayName;
+				return data;
+			case AscCH.historyitem_AutoFilter_ChangeColumnName:
+			case AscCH.historyitem_AutoFilter_ChangeTotalRow:
+				["nCol", "nRow", "val", "formula", "totalFunction"].forEach(function (name) {
+					data[name] = former[name];
+				});
+				return data;
+		}
+		return null;
+	};
 	UndoRedoAutoFilters.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
-		if (AscCommonExcel.g_oUndoRedoAutoFilters === oActionOther.oClass) {
-			// changes in a formatted table. for example adding total
-			return false;
+		const worksheet = AscCommonExcel.g_oUndoRedoWorksheet;
+		const data = oActionToUndo.oData;
+		if (null != data.nRow) {
+			return worksheet.CommuteRelatedCell(data, oActionOther);
 		}
-		let res = true;
-		if (AscCH.historyitem_AutoFilter_Empty === oActionToUndo.nActionType) {
-			if(oActionToUndo.oData.activeCells) {
-				res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedRange(oActionToUndo.oData.activeCells, oActionOther);
-			}
+		if (data.tablePart && worksheet === oActionOther.oClass && worksheet.isMovingType(oActionOther.nActionType)) {
+			data.tablePart = AscCommonExcel.AutoFilters.prototype.moveRestored(data.tablePart, function (range) {
+				return worksheet.CommuteRelatedPlace(range, oActionOther);
+			});
+			data.activeCells = data.tablePart && data.tablePart.Ref.clone();
+			return !!data.tablePart;
 		}
-		return res;
-	}
+		return worksheet.CommuteRelatedRange(data.activeCells, oActionOther) && worksheet.CommuteRelatedRange(data.moveFrom, oActionOther) &&
+			worksheet.CommuteRelatedRange(data.moveTo, oActionOther);
+	};
 
 	function UndoRedoSparklines(wb) {
 		UndoRedoClassBase.call(this);

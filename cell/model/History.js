@@ -228,6 +228,7 @@ function (window, undefined) {
 	window['AscCH'].historyitem_AutoFilter_ChangeColumnName = 16;
 	window['AscCH'].historyitem_AutoFilter_ChangeTotalRow = 17;
 	window['AscCH'].historyitem_AutoFilter_ChangeColumnFormulaUndo = 18;
+	window['AscCH'].historyitem_AutoFilter_Restore = 19;
 
 	window['AscCH'].historyitem_PivotTable_StyleName = 1;
 	window['AscCH'].historyitem_PivotTable_StyleShowRowHeaders = 2;

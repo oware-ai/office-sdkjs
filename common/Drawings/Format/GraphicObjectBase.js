@@ -288,16 +288,46 @@
 		this.cx = AscFormat.readDouble(Reader);
 		this.cy = AscFormat.readDouble(Reader);
 	};
+	/** A drawing always gets a place: one whose rows or columns were deleted stays where they were */
 	CDrawingBasePosWritable.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
-		let res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedRange2(this.fromRow, this.fromCol, this.toRow, this.toCol, oActionOther);
-		if (res) {
-			this.fromRow = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.r1;
-			this.fromCol = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.c1;
-			this.toRow = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.r2;
-			this.toCol = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.c2;
+		const worksheet = AscCommonExcel.g_oUndoRedoWorksheet;
+		// a drawing with one anchor has no end
+		const isEndRow = this.toRow >= this.fromRow;
+		const isEndCol = this.toCol >= this.fromCol;
+		const toRow = isEndRow ? this.toRow : this.fromRow;
+		const toCol = isEndCol ? this.toCol : this.fromCol;
+		if (worksheet.CommuteRelatedRange2(this.fromRow, this.fromCol, toRow, toCol, oActionOther)) {
+			const range = worksheet.tmpRange;
+			this.fromRow = range.r1;
+			this.fromCol = range.c1;
+			this.toRow = isEndRow ? range.r2 : this.toRow;
+			this.toCol = isEndCol ? range.c2 : this.toCol;
+		} else if (AscCH.historyitem_Worksheet_RemoveRows === oActionOther.nActionType) {
+			this.fromRow = oActionOther.oData.from;
+			this.toRow = isEndRow ? this.fromRow : this.toRow;
+		} else if (AscCH.historyitem_Worksheet_RemoveCols === oActionOther.nActionType) {
+			this.fromCol = oActionOther.oData.from;
+			this.toCol = isEndCol ? this.fromCol : this.toCol;
 		}
-		return res;
-	}
+		return true;
+	};
+	CDrawingBasePosWritable.fromDrawing = function (drawingBase) {
+		return drawingBase ? new CDrawingBasePosWritable({
+			fromCol: drawingBase.from.col,
+			fromColOff: drawingBase.from.colOff,
+			fromRow: drawingBase.from.row,
+			fromRowOff: drawingBase.from.rowOff,
+			toCol: drawingBase.to.col,
+			toColOff: drawingBase.to.colOff,
+			toRow: drawingBase.to.row,
+			toRowOff: drawingBase.to.rowOff,
+			posX: drawingBase.Pos.X,
+			posY: drawingBase.Pos.Y,
+			cx: drawingBase.ext.cx,
+			cy: drawingBase.ext.cy
+		}) : null;
+	};
+	window['AscFormat'].CDrawingBasePosWritable = CDrawingBasePosWritable;
 
 	function CClientData(fLocksWithSheet, fPrintsWithSheet) {
 		this.fLocksWithSheet = fLocksWithSheet !== undefined ? fLocksWithSheet : null;

@@ -1699,6 +1699,71 @@
 				History.TurnOn();
 			},
 
+			/**
+			 * The data of a change that makes a table or the filter of the sheet what it was
+			 * @param {AscCommonExcel.TablePart | AscCommonExcel.AutoFilter} former
+			 */
+			getRestoringData: function (former) {
+				const data = new AscCommonExcel.UndoRedoData_AutoFilter();
+				if (former.isAutoFilter()) {
+					data.tablePart = new AscCommonExcel.TablePart();
+					data.tablePart.Ref = former.Ref.clone();
+					data.tablePart.AutoFilter = former.clone(null);
+				} else {
+					data.tablePart = former.clone(null);
+					data.displayName = former.DisplayName;
+				}
+				data.activeCells = former.Ref.clone();
+				return data;
+			},
+			/** @returns a copy at another place, or null when it is not whole there */
+			moveRestored: function (tablePart, move) {
+				const res = tablePart.clone(null);
+				const parts = [res, res.AutoFilter, res.SortState, res.AutoFilter && res.AutoFilter.SortState].filter(function (part) {
+					return part && part.Ref;
+				});
+				const isMoved = parts.every(function (part) {
+					part.Ref = part.Ref.clone();
+					return move(part.Ref);
+				});
+				return isMoved ? res : null;
+			},
+			/** The filter of a table never had the total row that was deleted */
+			_checkFilterWithoutTotals: function (former, table) {
+				if (former.TotalsRowCount && !table.TotalsRowCount && table.AutoFilter) {
+					table.AutoFilter.Ref = table.Ref.clone();
+				}
+			},
+			/** Without history */
+			redoRestore: function (data) {
+				History.TurnOff();
+				this.restore(data.tablePart);
+				History.TurnOn();
+			},
+			restore: function (former) {
+				const worksheet = this.worksheet;
+				if (!former.DisplayName) {
+					worksheet.AutoFilter = former.AutoFilter.clone(null);
+					worksheet.handlers.trigger('onFilterInfo');
+					return;
+				}
+				const table = former.clone(null);
+				table.handlers = worksheet.handlers;
+				const index = worksheet.TableParts.findIndex(function (item) { return item.DisplayName === table.DisplayName; });
+				if (-1 === index) {
+					worksheet.addTablePart(table, true);
+				} else {
+					const range = worksheet.TableParts[index].Ref.clone();
+					worksheet.changeTablePart(index, table, false);
+					this._cleanStyleTable(range);
+					this._setStyleTables(range);
+				}
+				this._setColorStyleTable(table.Ref, table);
+				worksheet.handlers.trigger("changeRefTablePart", table);
+				this.updateSlicer(table.DisplayName);
+				worksheet.handlers.trigger('onFilterInfo');
+			},
+
 			// Undo
 			Undo: function (type, data) {
 				var worksheet = this.worksheet;
@@ -2378,6 +2443,7 @@
 							}
 
 							filter.changeRef(null, diff);
+							t._checkFilterWithoutTotals(oldFilter, filter);
 						} else if (activeRange.r1 > ref.r1 && activeRange.r2 > ref.r2 && activeRange.r1 <= ref.r2) {
 							oldFilter = filter.clone(null);
 							if (diff < 0) {

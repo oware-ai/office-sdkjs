@@ -3566,6 +3566,17 @@
   };
 
   WorkbookView.prototype.redo = function() {
+	  if (true === AscCommon.CollaborativeEditing.Get_GlobalLock()) {
+		  return;
+	  }
+	  if (!this.getCellEditMode() && this.Api.canRedoOwnStep()) {
+		  if (true === this.Api.canSave) {
+			  this.CollaborativeEditing.Set_GlobalLock(true);
+			  this.Api.isRedoRequest = true;
+			  this.Api.forceSaveUndoRequest = true;
+		  }
+		  return;
+	  }
 	  this.Api.sendEvent("asc_onBeforeUndoRedo");
 	  if (this.Api.isEditVisibleAreaOleEditor) {
 		  const oOleSize = this.getOleSize();
@@ -5413,7 +5424,7 @@
 			bCanUndo = this.CollaborativeEditing.CanUndo();
 
 		this.Api.sync_CanUndoCallback(bCanUndo);
-		this.Api.sync_CanRedoCallback(History.Can_Redo());
+		this.Api.sync_CanRedoCallback(History.Can_Redo() || this.Api.canRedoOwnStep());
 		this.Api.CheckChangedDocument();
 	};
 

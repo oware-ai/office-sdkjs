@@ -1147,6 +1147,30 @@
     CChangesSparklinesChangeData.prototype.CreateReverseChange = function(){
         return new CChangesSparklinesChangeData(this.Class, this.NewPr, this.OldPr);
     };
+	CChangesSparklinesChangeData.prototype.Copy = function () {
+		const copy = function (sparklines) {
+			return Array.isArray(sparklines) ? sparklines.map(function (item) { return item.clone(); }) : sparklines;
+		};
+		return new CChangesSparklinesChangeData(this.Class, copy(this.OldPr), copy(this.NewPr));
+	};
+	/** Moves the places and the data of the sparklines to where they are after the change of another person */
+	CChangesSparklinesChangeData.prototype.CommuteRelated = function (own, other) {
+		if (!other.oClass || !other.oClass.CommuteRelatedRange) {
+			return true;
+		}
+		(own.oClass.OldPr || []).concat(own.oClass.NewPr || []).forEach(function (item) {
+			moveSparkline(item, other);
+		});
+		return true;
+	};
+	function moveSparkline(sparkline, other) {
+		if (sparkline._f && other.oClass.CommuteRelatedRange(sparkline._f, other)) {
+			AscCommonExcel.executeInR1C1Mode(false, function () {
+				sparkline.f = sparkline._f.getName();
+			});
+		}
+		return other.oClass.CommuteRelatedRange(sparkline.sqRef, other);
+	}
     window['AscDFH'].CChangesSparklinesChangeData = CChangesSparklinesChangeData;
 
 
@@ -1205,6 +1229,12 @@
     CChangesSparklinesRemoveData.prototype.CreateReverseChange = function(){
         return new CChangesSparklinesRemoveData(this.Class, this.sparkline, !this.bReverse);
     };
+	CChangesSparklinesRemoveData.prototype.Copy = function () {
+		return new CChangesSparklinesRemoveData(this.Class, this.sparkline && this.sparkline.clone(), this.bReverse);
+	};
+	CChangesSparklinesRemoveData.prototype.CommuteRelated = function (own, other) {
+		return !own.oClass.sparkline || !other.oClass || !other.oClass.CommuteRelatedRange || moveSparkline(own.oClass.sparkline, other);
+	};
 
 
     window['AscDFH'].CChangesSparklinesRemoveData = CChangesSparklinesRemoveData;

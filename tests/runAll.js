@@ -56,6 +56,7 @@ const allTests = [
 	'cell/spreadsheet-calculation/PivotTests.html',
 	'cell/spreadsheet-calculation/copy-paste-tests.html',
 	'cell/spreadsheet-calculation/SheetStructureTests.html',
+	'cell/spreadsheet-calculation/CoEditingUndoTests.html',
 	'cell/spreadsheet-calculation/autoFilterTests.html',
 	'cell/spreadsheet-calculation/UserProtectedRangesTest.html',
 	'cell/spreadsheet-calculation/FormulaTrace.html',

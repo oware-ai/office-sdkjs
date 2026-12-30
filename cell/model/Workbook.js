@@ -2015,31 +2015,49 @@
 						let tableWs = wb.aWorksheets[tableWithIndex.index];
 						sheetId = tableWs && tableWs.getId();
 					}
-					let areaMap = sheetId !== undefined && this.sheetListeners[sheetId] && this.sheetListeners[sheetId].areaMap;
-					let cellMap = sheetId !== undefined && this.sheetListeners[sheetId] && this.sheetListeners[sheetId].cellMap;
-
-					for (let cell in cellMap) {
-						let cellIndex = cellMap[cell].cellIndex;
-						let rowCol = AscCommonExcel.getFromCellIndex(cellIndex, true);
-						//  the index is in the table, check the listeners
-						if (tableRef.contains2(rowCol)) {
-							for (let listenerId in cellMap[cell].listeners) {
-								cellMap[cell].listeners[listenerId].notify(notifyData);
-							}
-						}
-					}
-
-					for (let area in areaMap) {
-						let areabbox = areaMap[area].bbox;
-						if (tableRef.isIntersect(areabbox)) {
-							for (let listenerId in areaMap[area].listeners) {
-								areaMap[area].listeners[listenerId].notify(notifyData);
-							}
-						}
-					}
+					this._notifyTableListeners(this.sheetListeners[sheetId], [tableRef, this._getFormerTableRef(notifyData)], notifyData);
 				}
 			}
 
+		},
+		/**
+		 * The formulas that use a table listen to the place where it was, which may be all outside of its new place
+		 * @returns {?Asc.Range} the former range of a table that is changed, with its header and its total row
+		 */
+		_getFormerTableRef: function(notifyData) {
+			if (notifyData.type !== c_oNotifyType.ChangeDefName || !notifyData.from || !notifyData.to || !notifyData.from.ref) {
+				return null;
+			}
+			let res = null;
+			AscCommonExcel.executeInR1C1Mode(false, function () {
+				const ref3D = parserHelp.parse3DRef(notifyData.from.ref);
+				res = ref3D && AscCommonExcel.g_oRangeCache.getAscRange(ref3D.range);
+			});
+			if (!res) {
+				return null;
+			}
+			return new Asc.Range(res.c1, Math.max(0, res.r1 - 1), res.c2, Math.min(gc_nMaxRow0, res.r2 + 1));
+		},
+		_notifyTableListeners: function(sheetContainer, ranges, notifyData) {
+			if (!sheetContainer) {
+				return;
+			}
+			// a listener moves in the maps when it's notified, so all of them are collected first
+			const listeners = {};
+			const collect = function (map, isInside) {
+				for (let index in map) {
+					if (ranges.some(function (range) { return range && isInside(range, map[index]); })) {
+						Object.assign(listeners, map[index].listeners);
+					}
+				}
+			};
+			collect(sheetContainer.cellMap, function (range, elem) {
+				return range.contains2(AscCommonExcel.getFromCellIndex(elem.cellIndex, true));
+			});
+			collect(sheetContainer.areaMap, function (range, elem) {
+				return range.isIntersect(elem.bbox);
+			});
+			this._broadcastNotifyListeners(listeners, notifyData);
 		},
 		_broadcastDefNames: function(notifyData) {
 			if (this.changedDefNameRepeated) {
@@ -4352,7 +4370,11 @@
 			if (!AscCommon.g_oTableId.Get_ById(removedSheet.getId())) {
 				//todo add in constructor with history
 				AscFormat.ExecuteNoHistory(function () {
-					AscCommon.g_oTableId.Add(removedSheet, removedSheet.getId())
+					// also when an undo or a redo removes the sheet: it can only come back by its id
+					const isTurnedOff = AscCommon.g_oTableId.m_bTurnOff;
+					AscCommon.g_oTableId.m_bTurnOff = false;
+					AscCommon.g_oTableId.Add(removedSheet, removedSheet.getId());
+					AscCommon.g_oTableId.m_bTurnOff = isTurnedOff;
 				}, this, [], true);
 			}
 			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorkbook, AscCH.historyitem_Workbook_SheetRemove, null, null, new AscCommonExcel.UndoRedoData_SheetRemove(nIndex, removedSheetId, removedSheet));
@@ -4726,9 +4748,18 @@
 			aPointChanges.push(data);
 		}
 	};
+	/**
+	 * Whether everything that lies on the cells is shifted with them here. Undo and redo of own changes have a record of
+	 * each shift instead, but neither the changes of others nor the undo of a step that was already sent have one
+	 * @returns {boolean}
+	 */
+	Workbook.prototype.isShiftingAll = function () {
+		return !this.bUndoChanges && (!this.bRedoChanges || this.bCollaborativeChanges || this.isUndoingOwnStep);
+	};
 	Workbook.prototype.SerializeHistory = function(){
 		var aResData = [];
 		var aResSerializable = [];
+		const local = [];
 		// merging the changes that were made before receiving the data with those that resulted after.
 
 		var t, j, length2;
@@ -4756,13 +4787,15 @@
 						let data = AscCommon.CCollaborativeChanges.ToBase64(item.Binary.Pos, item.Binary.Len);
 						aResData.push(data);
 						aResSerializable.push(AscCommon.History.Item_ToSerializable(item));
+					} else {
+						local.push({index : aResSerializable.length, change : AscCommon.History.Item_ToSerializable(item)});
 					}
 				}
 			}
 			this.aCollaborativeActions = [];
 			this.snapshot = this._getSnapshot();
 		}
-		return [aResData, aResSerializable];
+		return [aResData, aResSerializable, local];
 	};
 	Workbook.prototype._getSnapshot = function() {
 		var wb = new Workbook(new AscCommonExcel.asc_CHandlersList(), this.oApi, false);
@@ -7354,8 +7387,14 @@
 		var ws = new Worksheet(wb, this.index, this.Id);
 		ws.sName = this.sName;
 		for (var i = 0; i < this.TableParts.length; ++i) {
-			var table = this.TableParts[i];
-			ws.addTablePart(table.clone(null), false);
+			var table = this.TableParts[i].clone(null);
+			// a table that moves in the snapshot moves its name there, not in this workbook
+			table.handlers = {
+				trigger: function () {
+					return wb.wsHandlers && wb.wsHandlers.trigger.apply(wb.wsHandlers, arguments);
+				}
+			};
+			ws.addTablePart(table, false);
 		}
 		for (i = 0; i < this.sheetViews.length; ++i) {
 			ws.sheetViews.push(this.sheetViews[i].clone());
@@ -8532,7 +8571,7 @@
 			this.updatePivotOffset(oActualRange, offset);
 			this.updateUserProtectedRangesOffset(oActualRange, offset);
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
@@ -8636,7 +8675,7 @@
 			this.updatePivotOffset(oActualRange, offset);
 			this.updateUserProtectedRangesOffset(oActualRange, offset);
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
@@ -8719,7 +8758,7 @@
 			this.updatePivotOffset(oActualRange, offset);
 			this.updateUserProtectedRangesOffset(oActualRange, offset);
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
@@ -8798,7 +8837,7 @@
 			this.updatePivotOffset(oActualRange, offset);
 			this.updateUserProtectedRangesOffset(oActualRange, offset);
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
 			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
@@ -9874,7 +9913,7 @@
 	};
 	Worksheet.prototype._moveMergedAndHyperlinksPrepare = function(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset) {
 		var res = {merged: [], hyperlinks: []};
-		if (!(false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges))) {
+		if (!(this.workbook.isShiftingAll())) {
 			return res;
 		}
 		var i, elem, bbox, data, wsFrom = this;
@@ -10198,7 +10237,7 @@
 		//renameDependencyNodes before move cells to store current location in history
 		var renameRes = this.renameDependencyNodes(offset, oBBox);
 		var redrawTablesArr = this.autoFilters.insertColumn( oBBox, dif );
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
@@ -10246,7 +10285,7 @@
 		this.autoFilters.moveCalculatedColumnsBase(nTop, nBottom, oBBox.c1, oBBox.c2, nBottom - nTop + 1);
 		var renameRes = this.renameDependencyNodes(offset, oBBox);
 		var redrawTablesArr = this.autoFilters.insertRows("delCell", oBBox, c_oAscDeleteOptions.DeleteCellsAndShiftTop);
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
@@ -10289,7 +10328,7 @@
 		//renameDependencyNodes before move cells to store current location in history
 		var renameRes = this.renameDependencyNodes(offset, oBBox);
 		var redrawTablesArr = this.autoFilters.insertColumn( oBBox, dif, displayNameFormatTable );
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
@@ -10366,7 +10405,7 @@
 		}
 
 		this._updateFormulasParents(oActualRange.r1, oActualRange.c1, oActualRange.r2, oActualRange.c2, oBBox, offset, renameRes.shiftedShared);
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
 			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
@@ -10840,6 +10879,7 @@
 										if (wsTo.sName !== cloneElem._f.sheet) {
 											cloneElem._f.setSheet(wsTo.sName);
 										}
+										cloneElem._f.normalize();
 										AscCommonExcel.executeInR1C1Mode(false, function () {
 											cloneElem.f = cloneElem._f.getName();
 										});
@@ -13568,7 +13608,7 @@
 
 	Worksheet.prototype.deleteDataValidationById = function (id) {
 		if (this.dataValidations) {
-			this.dataValidations.delete(this, id);
+			this.dataValidations.delete(this, id, !this.workbook.bUndoChanges && !this.workbook.bRedoChanges);
 		}
 	};
 
@@ -21431,7 +21471,7 @@
 		AscCommon.History.Create_NewPoint();
 		AscCommon.History.StartTransaction();
 		var oShiftGet = null;
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			oShiftGet = mergeManager.shiftGet(this.bbox, true);
@@ -21468,7 +21508,7 @@
 			else
 				this.worksheet._insertColsBefore(oBBox.c1, nWidth);
 		}
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			mergeManager.shift(this.bbox, !bLeft, true, oShiftGet);
@@ -21542,7 +21582,7 @@
 		AscCommon.History.Create_NewPoint();
 		AscCommon.History.StartTransaction();
 		var oShiftGet = null;
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			oShiftGet = mergeManager.shiftGet(this.bbox, false);
@@ -21579,7 +21619,7 @@
 			else
 				this.worksheet._insertRowsBefore(oBBox.r1, nHeight);
 		}
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			mergeManager.shift(this.bbox, !bUp, false, oShiftGet);
@@ -22189,7 +22229,7 @@
 		}
 		// only single hyperlinks are sorted, all non-single ones are left
 		var aSortedHyperlinks = [], hyp;
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges)) {
+		if (this.worksheet.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			var aHyperlinks = this.worksheet.hyperlinkManager.get(this.bbox);
 			for (i = 0, length = aHyperlinks.inner.length; i < length; i++) {
@@ -22286,7 +22326,7 @@
 			this.worksheet.workbook.handlers.trigger("changeDocument", AscCommonExcel.docChangedType.sheetContent, this.worksheet, null, this.worksheet.getId());
 		}
 
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges)) {
+		if (this.worksheet.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			// restoring the deleted hyperlinks
 			if (aSortedHyperlinks.length > 0) {

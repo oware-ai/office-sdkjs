@@ -10227,6 +10227,8 @@ function parserFormula( formula, parent, _ws ) {
 				if(bConvertTableFormulaToRef)
 				{
 					this.outStack[i] = this.outStack[i].toRef(bbox, bConvertTableFormulaToRef);
+					// the reference has the name of the sheet, so it follows a new name
+					this.is3D = true;
 				}
 				else
 				{

@@ -1209,6 +1209,16 @@ var editor;
 		this.wb.restoreFocus();
 	};
 
+	/** Whether there is an undone step of a person who isn't alone in the workbook */
+	spreadsheet_api.prototype.canRedoOwnStep = function () {
+		const coEditing = this.collaborativeEditing;
+		return !!coEditing && !AscCommon.History.Can_Undo() && !AscCommon.History.Can_Redo() && true === coEditing.Is_Fast() &&
+			true !== coEditing.Is_SingleUser() && coEditing.CanRedo();
+	};
+	spreadsheet_api.prototype.asc_getCanRedo = function () {
+		return AscCommon.baseEditorsApi.prototype.asc_getCanRedo.call(this) || this.canUndoRedoByRestrictions() && this.canRedoOwnStep();
+	};
+
 	spreadsheet_api.prototype.asc_getCanUndo = function () {
 		let bCanUndo = AscCommon.History && AscCommon.History.Can_Undo();
 
@@ -3809,6 +3819,7 @@ var editor;
   spreadsheet_api.prototype._onSaveChanges = function(recalcIndexColumns, recalcIndexRows, isAfterAskSave, arrChanges) {
     if (this.isDocumentLoadComplete) {
 		let arrChangesaSerializable = null;
+		let localChanges = null;
 		let deleteIndex = null;
 		if (arrChanges) {
 			deleteIndex = null;
@@ -3816,6 +3827,7 @@ var editor;
 			let ser = this.wbModel.SerializeHistory();
 			arrChanges = ser[0];
 			arrChangesaSerializable = ser[1];
+			localChanges = ser[2];
 			deleteIndex = History.GetDeleteIndex();
 		}
       var excelAdditionalInfo = null;
@@ -3841,7 +3853,7 @@ var editor;
               excelAdditionalInfo["CursorInfo"] = this.wb.getCursorInfo();
           }
 		  if (arrChangesaSerializable) {
-			  this.collaborativeEditing.CoHistory.AddOwnChanges(arrChangesaSerializable, deleteIndex);
+			  this.collaborativeEditing.CoHistory.AddOwnChanges(arrChangesaSerializable, deleteIndex, localChanges);
 		  }
         this.CoAuthoringApi.saveChanges(arrChanges, deleteIndex, excelAdditionalInfo, this.canUnlockDocument2, bCollaborative);
         History.CanNotAddChanges = true;
@@ -4371,8 +4383,13 @@ var editor;
 		if (this.forceSaveUndoRequest)
 		{
 			this.collaborativeEditing.Set_GlobalLock(false);
-			this.collaborativeEditing.Undo();
+			if (this.isRedoRequest)
+				this.collaborativeEditing.Redo();
+			else
+				this.collaborativeEditing.Undo();
 			this.forceSaveUndoRequest = false;
+			this.isRedoRequest = false;
+			History._sendCanUndoRedo();
 		}
 		else
 		{
