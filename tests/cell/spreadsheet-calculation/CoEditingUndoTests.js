@@ -695,27 +695,27 @@ $(function () {
 		});
 	});
 
+	function addGroup(wb) {
+		const group = new AscFormat.CGroupShape();
+		group.setSpPr(new AscFormat.CSpPr());
+		group.setBDeleted(false);
+		group.setWorksheet(wb.getWorksheet(0));
+		group.addToDrawingObjects();
+		group.setDrawingBaseCoords(4, 0, 9, 0, 6, 0, 14, 0, 0, 0, 50, 30);
+		addToGroup("mine")(wb);
+	}
+	function addToGroup(name) {
+		return function (wb) {
+			const shape = new AscFormat.CShape();
+			shape.setBDeleted(false);
+			shape.setMacro(name);
+			wb.getWorksheet(0).Drawings[0].graphicObject.addToSpTree(0, shape);
+		};
+	}
+	function getNames(wb) {
+		return wb.getWorksheet(0).Drawings.map(function (base) { return base.graphicObject.spTree.map(function (shape) { return shape.macro; }); });
+	}
 	QUnit.test("A group of drawings", function (assert) {
-		const addGroup = function (wb) {
-			const group = new AscFormat.CGroupShape();
-			group.setSpPr(new AscFormat.CSpPr());
-			group.setBDeleted(false);
-			group.setWorksheet(wb.getWorksheet(0));
-			group.addToDrawingObjects();
-			group.setDrawingBaseCoords(4, 0, 9, 0, 6, 0, 14, 0, 0, 0, 50, 30);
-			addToGroup("mine")(wb);
-		};
-		const addToGroup = function (name) {
-			return function (wb) {
-				const shape = new AscFormat.CShape();
-				shape.setBDeleted(false);
-				shape.setMacro(name);
-				wb.getWorksheet(0).Drawings[0].graphicObject.addToSpTree(0, shape);
-			};
-		};
-		const getNames = function (wb) {
-			return wb.getWorksheet(0).Drawings.map(function (base) { return base.graphicObject.spTree.map(function (shape) { return shape.macro; }); });
-		};
 		const mine = [addGroup, addToGroup("second")];
 		let editor = openEditor("1");
 		const first = [act(editor, prepare)].concat(mine.map(function (action) { return act(editor, action); }));
@@ -738,6 +738,54 @@ $(function () {
 		assert.deepEqual(getNames(other.wb), [["theirs", "mine"]], "The other person sees it undone");
 		receive(other, redone);
 		assert.deepEqual(getNames(other.wb), [["theirs", "second", "mine"]], "The other person sees it redone");
+	});
+
+	QUnit.test("The other person added to the group between two undone steps", function (assert) {
+		const editor = openEditor("1");
+		const first = [act(editor, prepare), act(editor, addGroup), act(editor, addToGroup("second")), act(editor, addToGroup("third"))];
+		first.push(undo(editor));
+		assert.deepEqual(getNames(editor.wb), [["second", "mine"]]);
+		let other = openEditor("2");
+		first.forEach(function (changes) { receive(other, changes); });
+		const their = act(other, addToGroup("theirs"));
+
+		const again = openEditor("1");
+		act(again, prepare);
+		[addGroup, addToGroup("second"), addToGroup("third")].forEach(function (action) { act(again, action); });
+		undo(again);
+		receive(again, their);
+		const sent = [undo(again)];
+		assert.deepEqual(getNames(again.wb), [["theirs", "mine"]], "Both undone");
+		sent.push(redo(again));
+		assert.deepEqual(getNames(again.wb), [["theirs", "second", "mine"]], "One redone");
+		sent.push(redo(again));
+		assert.deepEqual(getNames(again.wb), [["theirs", "third", "second", "mine"]], "Both redone");
+
+		other = openEditor("2");
+		first.concat([their], sent).forEach(function (changes) { receive(other, changes); });
+		assert.deepEqual(getNames(other.wb), [["theirs", "third", "second", "mine"]], "The other person sees the same");
+	});
+	QUnit.test("The other person inserted rows above a new group", function (assert) {
+		let editor = openEditor("1");
+		const first = [act(editor, prepare), act(editor, addGroup)];
+		let other = openEditor("2");
+		first.forEach(function (changes) { receive(other, changes); });
+		const their = act(other, function (wb) { insertRows(wb.getWorksheet(0), 0, 2); });
+
+		editor = openEditor("1");
+		act(editor, prepare);
+		act(editor, addGroup);
+		receive(editor, their);
+		const undone = undo(editor);
+		assert.deepEqual(getNames(editor.wb), [], "Undone");
+		const redone = redo(editor);
+		assert.deepEqual(getNames(editor.wb), [["mine"]], "Redone");
+
+		other = openEditor("2");
+		first.concat([their, undone]).forEach(function (changes) { receive(other, changes); });
+		assert.deepEqual(getNames(other.wb), [], "The other person sees it undone");
+		receive(other, redone);
+		assert.deepEqual(getNames(other.wb), [["mine"]], "The other person sees it redone");
 	});
 
 	QUnit.module("What can't be undone");
@@ -764,6 +812,28 @@ $(function () {
 		}
 		assert.ok(api.collaborativeEditing.CanUndo(), "The step isn't used up");
 		assert.notOk(api.collaborativeEditing.CanRedo(), "Nothing to redo");
+	});
+	QUnit.test("A refused step leaves the changes of the others as they are", function (assert) {
+		const mine = function (wb) { put(wb.getWorksheet(0), "B10", "50"); addToGroup("second")(wb); };
+		let editor = openEditor("1");
+		const first = [act(editor, prepare), act(editor, addGroup), act(editor, mine)];
+		const other = openEditor("2");
+		first.forEach(function (changes) { receive(other, changes); });
+		const their = act(other, function (wb) { put(wb.getWorksheet(0), "B10", "60"); addToGroup("theirs")(wb); });
+
+		editor = openEditor("1");
+		[prepare, addGroup, mine].forEach(function (action) { act(editor, action); });
+		receive(editor, their);
+		const getPositions = function () {
+			return api.collaborativeEditing.CoHistory.Changes.filter(function (change) { return change.oClass instanceof AscDFH.CChangesDrawingsContent; })
+				.map(function (change) { return [change.oClass.Pos, change.oClass.UseArray, change.oClass.PosArray.slice(), change.oClass.Items.length]; });
+		};
+		const before = getPositions();
+		assert.ok(before.length > 2);
+		messages = [];
+		assert.strictEqual(undo(editor).length, 0);
+		assert.deepEqual(messages, [Asc.c_oAscError.ID.CannotUndoChangedByOthers]);
+		assert.deepEqual(getPositions(), before);
 	});
 	QUnit.test("Something new after an undo", function (assert) {
 		const editor = openEditor("1");

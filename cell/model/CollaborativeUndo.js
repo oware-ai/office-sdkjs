@@ -289,6 +289,16 @@
 			this.updateMoving();
 		return true;
 	};
+	/** The changes of the same list. They are copies, as they get other positions, but the step may still be refused */
+	Others.prototype.getRelated = function (own) {
+		return this.list.filter(function (item) { return own.IsRelated(item.change); }).map(function (item) {
+			if (!item.isCopy) {
+				item.change = cloneChange(item.change);
+				item.isCopy = true;
+			}
+			return item.change;
+		});
+	};
 	Others.prototype.getChanges = function () {
 		return this.list.map(function (item) { return item.change; });
 	};
@@ -307,12 +317,13 @@
 	function isDrawingList(change) {
 		return change.oClass instanceof AscDFH.CChangesDrawingsContent;
 	}
-	function reverseContentChange(history, change, position, result) {
+	function reverseContentChange(history, change, others, result) {
 		const simple = change.Copy().ConvertToSimpleChanges();
 		for (let index = simple.length - 1; index >= 0; --index) {
-			if (!history.CommuteContentChange(simple[index], position))
+			const related = others.getRelated(simple[index]);
+			if (related.length && !history.CommuteContentChange(simple[index], 0, related))
 				continue;
-			if (isDrawingList(simple[index])) {
+			if (related.length && isDrawingList(simple[index])) {
 				// they don't know the array of positions
 				const own = simple[index].oClass;
 				own.Pos = own.PosArray[0];
@@ -374,7 +385,7 @@
 				continue;
 			}
 			if (change.IsContentChange() || isDrawingList(change)) {
-				if (!reverseContentChange(history, change, range.Next || end, result))
+				if (!reverseContentChange(history, change, others, result))
 					return null;
 			} else {
 				const reverse = cloneChange(change).CreateReverseChange();
