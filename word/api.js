@@ -10494,12 +10494,11 @@ background-repeat: no-repeat;\
 			return false;
 		
 		this.executeGroupActionsStart();
+		if (AscWord.startScript(logicDocument))
+			return true;
 
-		// We always allow executing the builder script, even if this is a viewer and the script changes the content
-		// At the end of the action, for the changes made, we check whether these changes may be kept
-		logicDocument.StartAction(AscDFH.historydescription_BuilderScript);
-		logicDocument.CheckActionLock();
-		return true;
+		this.executeGroupActionsEnd();
+		return false;
 	};
 	asc_docs_api.prototype._onEndBuilderScript = function(callback)
 	{
@@ -10508,12 +10507,15 @@ background-repeat: no-repeat;\
 		logicDocument.Recalculate();
 		logicDocument.UpdateSelection();
 		logicDocument.UpdateInterface();
-		let result = logicDocument.FinalizeAction();
-		if (callback)
-			callback(result);
 		
-		this.executeGroupActionsEnd();
-		return result;
+		let _t = this;
+		AscWord.endScript(logicDocument, function(result, refusal)
+		{
+			if (callback)
+				callback(result, refusal);
+			
+			_t.executeGroupActionsEnd();
+		});
 	};
 	//----------------------------------------------------------------------------------------------------------------------
 	// Working with fields

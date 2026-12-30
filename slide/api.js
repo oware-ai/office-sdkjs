@@ -8638,20 +8638,25 @@ background-repeat: no-repeat;\
 			return false;
 		
 		this.executeGroupActionsStart();
-		logicDocument.StartAction(AscDFH.historydescription_BuilderScript);
-		return true;
+		this.endScript = AscCommonSlide.startScript(logicDocument);
+		if (this.endScript)
+			return true;
+
+		this.executeGroupActionsEnd();
+		return false;
 	};
 	asc_docs_api.prototype._onEndBuilderScript = function(callback)
 	{
 		this.asc_Recalculate();
-		let logicDocument = this.getLogicDocument();
-		logicDocument.FinalizeAction(true, true);
 		
-		if (callback)
-			callback(true)
-		
-		this.executeGroupActionsEnd();
-		return true;
+		let _t = this;
+		this.endScript(function(result, refusal)
+		{
+			if (callback)
+				callback(result, refusal);
+			
+			_t.executeGroupActionsEnd();
+		});
 	};
 
 	asc_docs_api.prototype.asc_SetAutomaticBulletedLists = function(isAuto)

@@ -2392,6 +2392,7 @@ CDocument.prototype.FinalizeAction = function(checkEmptyAction, additional)
 	this.Action.Recalculate        = false;
 	this.Action.CancelAction       = false;
 	this.Action.CheckLock          = false;
+	this.Action.ScriptLocks        = undefined;
 	this.Action.Redraw.Start       = undefined;
 	this.Action.Redraw.End         = undefined;
 	this.Action.Additional         = {};
@@ -2451,13 +2452,15 @@ CDocument.prototype.CancelAction = function()
 /**
  * Report that before the end of the action it needs to be checked that all the changes made were allowed
  * Used when we cannot check the object locks before the action itself
+ * @param {object} [scriptLocks] checks the changes instead, when a script makes them
  */
-CDocument.prototype.CheckActionLock = function()
+CDocument.prototype.CheckActionLock = function(scriptLocks)
 {
 	if (!this.IsActionStarted())
 		return;
 
-	this.Action.CheckLock = true;
+	this.Action.CheckLock   = true;
+	this.Action.ScriptLocks = scriptLocks;
 };
 CDocument.prototype.StartUndoRedoAction = function()
 {
@@ -2579,6 +2582,12 @@ CDocument.prototype.private_CheckActionLock = function()
 {
 	if (!this.Action.CheckLock || !this.Action.PointsCount || this.Action.CancelAction)
 		return;
+
+	if (this.Action.ScriptLocks)
+	{
+		this.Action.CancelAction = !this.Action.ScriptLocks.check(this.Action.PointsCount);
+		return;
+	}
 
 	if (!this.StartSelectionLockCheck(this.IsFillingFormMode()))
 	{

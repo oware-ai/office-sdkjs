@@ -172,7 +172,7 @@ function private_SdtPrChangesCheckLock(lockData)
 	if (lockData && lockData.isFillingForm())
 		lockData.lock(true);
 
-	if (this instanceof AscWord.CInlineLevelSdt)
+	if (this.Class instanceof AscWord.CInlineLevelSdt)
 		private_ParagraphContentChangesCheckLock.apply(this, arguments);
 }
 
@@ -627,7 +627,7 @@ CChangesSdtPrDatePicker.prototype.CheckLock = function(lockData)
 		return;
 	}
 	
-	return private_SdtPrChangesCheckLock.apply(this, lockData);
+	return private_SdtPrChangesCheckLock.apply(this, arguments);
 };
 /**
  * @constructor

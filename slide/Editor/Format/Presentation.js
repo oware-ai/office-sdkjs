@@ -674,6 +674,7 @@ function CPresentation(DrawingDocument) {
 	this.defaultTextStyleLock = new PropLocker(this.Id);
 	this.commentsLock = new PropLocker(this.Id);
 	this.viewPrLock = new PropLocker(this.Id);
+	this.isScriptRunning = false;
 
 	this.RecalcId = 0; // Recalculation number
 	this.CommentAuthors = {};
@@ -9413,7 +9414,7 @@ CPresentation.prototype.shiftSlides = function (pos, array, bCopy) {
 		let deleted = [], i;
 		if (!bCopyOnMove) {
 			for (i = array.length - 1; i > -1; --i) {
-				deleted.push(this.removeSlide(array[i], true));
+				deleted.push(this.removeSlide(array[i], true, true));
 			}
 
 			for (i = 0; i < array.length; ++i) {
@@ -9819,11 +9820,17 @@ CPresentation.prototype.changeColorScheme = function (colorScheme) {
 	this.Document_UpdateInterfaceState();
 };
 
-CPresentation.prototype.removeSlide = function (pos, bNoCheck) {
+CPresentation.prototype.removeSlide = function (pos, bNoCheck, isMoved) {
 	let oSlide = this.GetSlide(pos);
-	return this.removeSlideByObject(oSlide, bNoCheck, pos);
+	return this.removeSlideByObject(oSlide, bNoCheck, pos, isMoved);
 };
-CPresentation.prototype.removeSlideByObject = function (oSlide, bNoCheck, pos) {
+/**
+ * @param oSlide the slide, layout or master
+ * @param {boolean} [bNoCheck]
+ * @param {number} [pos]
+ * @param {boolean} [isMoved] the slide is put back in another place, and keeps its comments
+ */
+CPresentation.prototype.removeSlideByObject = function (oSlide, bNoCheck, pos, isMoved) {
 	if(!oSlide) return;
 	let nType = oSlide.getObjectType();
 	switch (nType) {
@@ -9835,7 +9842,10 @@ CPresentation.prototype.removeSlideByObject = function (oSlide, bNoCheck, pos) {
 			if (Array.isArray(aSlideComments)) {
 				for (var i = aSlideComments.length - 1; i > -1; --i) {
 					var sId = aSlideComments[i].Id;
-					oSlide.removeComment(sId, true);
+					if (isMoved)
+						this.Api.sync_RemoveComment(sId);
+					else
+						oSlide.removeComment(sId, true);
 				}
 			}
 			this.noteSlideOrderBeforeChange();
@@ -10089,7 +10099,7 @@ CPresentation.prototype.moveSlides = function (slidesIndexes, pos) {
 	var insert_pos = pos;
 	var removed_slides = [];
 	for (var i = slidesIndexes.length - 1; i > -1; --i) {
-		removed_slides.push(this.removeSlide(slidesIndexes[i]));
+		removed_slides.push(this.removeSlide(slidesIndexes[i], false, true));
 	}
 	removed_slides.reverse();
 	for (i = 0; i < removed_slides.length; ++i) {
@@ -10237,6 +10247,10 @@ CPresentation.prototype.moveSlidesPrevPos = function () {
 CPresentation.prototype.IsSelectionLocked = function (nCheckType, oAdditionalData, isDontLockInFastMode, isIgnoreCanEditFlag) {
 	return this.Document_Is_SelectionLocked(nCheckType, oAdditionalData, isIgnoreCanEditFlag, undefined, isDontLockInFastMode);
 };
+CPresentation.prototype.isLockCheckSkipped = function () {
+	// The changes of a script are checked together at its end
+	return this.isScriptRunning || this.IsEmpty();
+};
 CPresentation.prototype.Document_Is_SelectionLocked = function (CheckType, AdditionalData, isIgnoreCanEditFlag, aAdditionaObjects, DontLockInFastMode) {
 	if (!this.CanEdit() && true !== isIgnoreCanEditFlag)
 		return true;
@@ -10245,7 +10259,7 @@ CPresentation.prototype.Document_Is_SelectionLocked = function (CheckType, Addit
 		return true;
 
 
-	if (this.IsEmpty())
+	if (this.isLockCheckSkipped())
 		return false;
 	if (AscCommon.changestype_Document_SectPr === CheckType) {
 		return true;
