@@ -172,6 +172,15 @@ function(window, undefined) {
 		}
 	}
 
+	/**
+	 * A point that got the colors it is shown with must not be inverted once more.
+	 */
+	function checkInvertedPoint(point, dPt) {
+		if (point.isInverted) {
+			dPt.setInvertIfNegative(false);
+		}
+	}
+
 	function CRect(x, y, w, h) {
 		this.x = x;
 		this.y = y;
@@ -4470,9 +4479,7 @@ function(window, undefined) {
 								}
 							}
 							if (!oDataPoint) {
-								oDataPoint = new AscFormat.CDPt();
-								oDataPoint.setIdx(pt.idx);
-								oSeries.addDPt(oDataPoint);
+								oDataPoint = oSeries.createDPt(pt.idx);
 							}
 							if (this.selection.markers) {
 								if (pt.compiledMarker) {
@@ -4493,6 +4500,7 @@ function(window, undefined) {
 								unifill2 = AscFormat.CorrectUniFill(unifill, pt.brush, this.getEditorType());
 								unifill2.convertToPPTXMods();
 								oDataPoint.spPr.setFill(unifill2);
+								checkInvertedPoint(pt, oDataPoint);
 							}
 							break;
 						}
@@ -4751,9 +4759,7 @@ function(window, undefined) {
 								}
 							}
 							if (!oDataPoint) {
-								oDataPoint = new AscFormat.CDPt();
-								oDataPoint.setIdx(pt.idx);
-								oSeries.addDPt(oDataPoint);
+								oDataPoint = oSeries.createDPt(pt.idx);
 							}
 							if (this.selection.markers) {
 								if (pt.compiledMarker) {
@@ -9053,11 +9059,10 @@ function(window, undefined) {
 									}
 								}
 								if (!oDataPoint) {
-									oDataPoint = new AscFormat.CDPt();
-									oDataPoint.setIdx(pt.idx);
-									seriesCopy[i].addDPt(oDataPoint);
+									oDataPoint = seriesCopy[i].createDPt(pt.idx);
 								}
 								fSaveChartObjectSourceFormatting(pt, oDataPoint, oTheme, oColorMap);
+								checkInvertedPoint(pt, oDataPoint);
 								if (pt.compiledMarker) {
 									var oMarker = pt.compiledMarker.createDuplicate();
 									oDataPoint.setMarker(oMarker);
@@ -10207,9 +10212,22 @@ function(window, undefined) {
 						}
 					}
 				}
+				this.invertNegativePoints();
 			}
 
 		}
+	};
+	CChartSpace.prototype.invertNegativePoints = function () {
+		const parents = this.getParentObjects();
+		const clrMapOvr = this.clrMapOvr;
+		const calculate = function (item) {
+			item.calculate(parents.theme, parents.slide, parents.layout, parents.master, {R: 0, G: 0, B: 0, A: 255}, clrMapOvr);
+		};
+		this.getAllSeries().forEach(function (series) {
+			if (series.getObjectType() === AscDFH.historyitem_type_BarSeries) {
+				series.invertNegativePoints(calculate);
+			}
+		});
 	};
 	CChartSpace.prototype.recalculateChartTitleEditMode = function (bWord) {
 		var old_pos_x, old_pos_y, old_pos_cx, old_pos_cy;
@@ -10995,7 +11013,7 @@ function(window, undefined) {
 		}
 		AscCommon.History.Create_NewPoint(0);
 		var oSeries;
-		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.getEmptySeries();
+		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.createEmptySeries();
 		oSeries.clearKeptExt();
 		oSeries.setName(sName);
 		oSeries.setValues(sValues);
@@ -11019,7 +11037,7 @@ function(window, undefined) {
 		}
 		AscCommon.History.Create_NewPoint(0);
 		var oSeries;
-		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.getEmptySeries();
+		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.createEmptySeries();
 		oSeries.clearKeptExt();
 		oSeries.setName(sName);
 		oSeries.setYValues(sYValues);
@@ -11170,7 +11188,7 @@ function(window, undefined) {
 					oSeries.clearKeptExt();
 					oLastSeries.parent.addSerSilent(oSeries);
 				} else {
-					oSeries = oLastChart.getEmptySeries();
+					oSeries = oLastChart.createEmptySeries();
 					oLastChart.addSerSilent(oSeries);
 				}
 				oSeries.setIdx(nRef);
@@ -11912,9 +11930,7 @@ function(window, undefined) {
 
 			oDataPoint = oSeries.dPt[nDataPoint];
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nDataPoint);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nDataPoint);
 				if (!oDataPoint.spPr) {
 					oDataPoint.setSpPr(new AscFormat.CSpPr());
 					oDataPoint.spPr.setParent(oDataPoint);
@@ -11946,9 +11962,7 @@ function(window, undefined) {
 
 			oDataPoint = oSeries.dPt[nDataPoint];
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nDataPoint);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nDataPoint);
 				if (!oDataPoint.spPr) {
 					oDataPoint.setSpPr(new AscFormat.CSpPr());
 					oDataPoint.spPr.setParent(oDataPoint);
@@ -12017,9 +12031,7 @@ function(window, undefined) {
 			}
 
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nMarker);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nMarker);
 			}
 
 			if (oPt.compiledMarker) {
@@ -12086,9 +12098,7 @@ function(window, undefined) {
 			}
 
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nMarker);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nMarker);
 			}
 
 			if (oPt.compiledMarker) {

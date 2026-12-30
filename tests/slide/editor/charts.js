@@ -454,6 +454,101 @@ $(function ()
 		assert.ok(fewer * tight * 1.05 < height, "Labels don't touch each other");
 	});
 
+	QUnit.test("Negative columns have the colors Office gives them", function (assert)
+	{
+		const RED = [255, 0, 0], BLUE = [0, 0, 255], WHITE = [255, 255, 255], BLACK = [0, 0, 0], GREEN = [0, 176, 80];
+		const Rgb = function (color) {return [color.RGBA.R, color.RGBA.G, color.RGBA.B];};
+		const Fill = function (rgb) {return AscFormat.CreateSolidFillRGB(rgb[0], rgb[1], rgb[2]);};
+		const apiChart = builderApi.CreateChart("bar", [[-10, -20, 30]], ["A"], ["x", "y", "z"], 4051300, 2347595);
+		apiSlide.AddObject(apiChart);
+		const chartSpace = apiChart.Chart;
+		const series = chartSpace.getAllSeries()[0];
+		assert.strictEqual(series.invertIfNegative, false, "New charts don't invert");
+		const GetPoints = function ()
+		{
+			chartSpace.recalculateSeriesColors();
+			return series.getNumPts();
+		};
+		const GetFills = function () {return GetPoints().map(function (point) {return Rgb(point.brush.fill.color);});};
+		const SetFill = function (fill)
+		{
+			const spPr = new AscFormat.CSpPr();
+			spPr.setFill(fill);
+			series.setSpPr(spPr);
+		};
+		SetFill(Fill(RED));
+		assert.deepEqual(GetFills(), [RED, RED, RED], "Turned off");
+		series.setInvertIfNegative(true);
+		assert.deepEqual(GetFills(), [WHITE, WHITE, RED], "Turned on");
+		assert.deepEqual(Rgb(GetPoints()[0].pen.Fill.fill.color), BLACK, "Line around a white column");
+		series.invertIfNegative = null;
+		assert.deepEqual(GetFills(), [WHITE, WHITE, RED], "Nothing said");
+		const getEditorId = Asc.editor.getEditorId;
+		Asc.editor.getEditorId = function () {return AscCommon.c_oEditorId.Spreadsheet;};
+		assert.deepEqual(GetFills(), [RED, RED, RED], "Nothing said in a workbook");
+		Asc.editor.getEditorId = getEditorId;
+
+		const line = new AscFormat.CLn();
+		line.setW(28575);
+		line.setFill(Fill(GREEN));
+		series.spPr.setLn(line);
+		const pen = GetPoints()[0].pen;
+		assert.deepEqual([Rgb(pen.Fill.fill.color), pen.w], [GREEN, 28575], "A line of the file stays");
+
+		series.addKeptExt('<c:ext><c14:invertSolidFillFmt><c14:spPr><a:solidFill><a:srgbClr val="00B050"/></a:solidFill></c14:spPr></c14:invertSolidFillFmt></c:ext>');
+		assert.deepEqual(GetFills(), [GREEN, GREEN, RED], "Color for negative values");
+		series.clearKeptExt();
+		series.addKeptExt('<c:ext><c14:invertSolidFillFmt><c14:spPr><a:solidFill><a:schemeClr val="tx1"><a:lumMod val="50000"/><a:lumOff val="50000"/></a:schemeClr></a:solidFill></c14:spPr></c14:invertSolidFillFmt></c:ext>');
+		const mods = series.getInvertedSolidFill().fill.color;
+		assert.deepEqual([mods.color.id, mods.Mods.Mods.map(function (mod) {return mod.name + mod.val;})], [15, ["lumMod50000", "lumOff50000"]], "Theme color for negative values");
+		series.clearKeptExt();
+
+		let dPt = series.createDPt(0);
+		assert.strictEqual(dPt.invertIfNegative, true, "A new point does what the series does");
+		dPt.invertIfNegative = false;
+		assert.deepEqual(GetFills(), [RED, WHITE, RED], "One point is not inverted");
+		series.setInvertIfNegative(false);
+		dPt.invertIfNegative = null;
+		assert.deepEqual(GetFills(), [WHITE, RED, RED], "A point about which nothing is said is inverted");
+		series.removeAllDPts();
+		dPt = series.createDPt(0);
+		assert.strictEqual(dPt.invertIfNegative, false, "A new point of a series that is not inverted");
+		assert.deepEqual(GetFills(), [RED, RED, RED], "The point keeps the color");
+		series.removeAllDPts();
+
+		series.setInvertIfNegative(true);
+		GetPoints();
+		chartSpace.selection.chart = series.parent.Id;
+		chartSpace.selection.series = series.idx;
+		chartSpace.selection.datPoint = 0;
+		chartSpace.changeLine(AscFormat.CreatePenFromParams(Fill(BLUE), undefined, undefined, undefined, undefined, 1));
+		dPt = series.getDptByIdx(0);
+		assert.ok(dPt.spPr.ln && !dPt.spPr.Fill, "A new line doesn't write the inverted fill to the file");
+		assert.deepEqual(GetFills(), [WHITE, WHITE, RED], "The column stays inverted");
+		chartSpace.changeFill(Fill(GREEN));
+		assert.strictEqual(dPt.invertIfNegative, false, "A column that got a color is not inverted");
+		assert.deepEqual(GetFills(), [GREEN, WHITE, RED], "The column has the new color");
+		chartSpace.selection.chart = null;
+		chartSpace.selection.series = null;
+		chartSpace.selection.datPoint = null;
+		series.removeAllDPts();
+		SetFill(AscFormat.CreatePatternFillUniFill(0, AscFormat.CreateUniColorRGB(255, 0, 0), AscFormat.CreateUniColorRGB(0, 0, 255)));
+		const GetPattern = function (point) {return [Rgb(point.brush.fill.bgClr), Rgb(point.brush.fill.fgClr)];};
+		const patterns = GetPoints().map(GetPattern);
+		assert.deepEqual([patterns[0], patterns[2]], [[BLUE, RED], [RED, BLUE]], "The colors of a pattern change places");
+	});
+
+	QUnit.test("Columns made of lines are not inverted", function (assert)
+	{
+		const chartSpace = AddApiChart("lineNormal", 2).Chart;
+		assert.ok(chartSpace.changeChartType(Asc.c_oAscChartTypeSettings.barNormal) !== false, "Change the type");
+		chartSpace.getAllSeries().forEach(function (series)
+		{
+			assert.ok(series instanceof AscFormat.CBarSeries, "Column");
+			assert.strictEqual(series.invertIfNegative, false, "Not inverted");
+		});
+	});
+
 	QUnit.test("Legend position", function (assert)
 	{
 		const apiChart = AddApiChart("bar", 2);

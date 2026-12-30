@@ -907,6 +907,7 @@ CSparklineView.prototype.initFromSparkline = function(oSparkline, oSparklineGrou
 
                 var oDPt = new AscFormat.CDPt();
                 oDPt.idx = nIdx;
+                oDPt.invertIfNegative = false;
                 oDPt.spPr = new AscFormat.CSpPr();
                 if(oExcelColor ) {
                     oDPt.spPr.Fill = CreateUniFillFromExcelColor(oExcelColor);

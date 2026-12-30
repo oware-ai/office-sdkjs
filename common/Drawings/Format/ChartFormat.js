@@ -4736,6 +4736,42 @@
     CSeriesBase.prototype.getDataStyleEntry = function(oChartStyle) {
         return oChartStyle.getDataEntry(this);
     };
+	/**
+	 * Says if negative values of a series or a point have inverted colors. When the file says nothing about it,
+	 * Word and PowerPoint invert them and Excel doesn't.
+	 */
+	function isInvertIfNegative(item) {
+		if (AscFormat.isRealBool(item.invertIfNegative)) {
+			return item.invertIfNegative;
+		}
+		return Asc.editor.getEditorId() !== AscCommon.c_oEditorId.Spreadsheet;
+	}
+	/**
+	 * Adds the settings of one data point.
+	 */
+	CSeriesBase.prototype.createDPt = function (idx) {
+		const dPt = new CDPt();
+		dPt.setIdx(idx);
+		if (this.getObjectType() === AscDFH.historyitem_type_BarSeries) {
+			// a point doesn't look at what the series says
+			dPt.setInvertIfNegative(isInvertIfNegative(this));
+		}
+		this.addDPt(dPt);
+		return dPt;
+	};
+	/**
+	 * Series and points that didn't have this setting before have to turn it off, see isInvertIfNegative.
+	 */
+	CSeriesBase.prototype.checkInvertIfNegative = function () {
+		if (this.getObjectType() !== AscDFH.historyitem_type_BarSeries) {
+			return;
+		}
+		[this].concat(this.dPt).forEach(function (item) {
+			if (!AscFormat.isRealBool(item.invertIfNegative)) {
+				item.setInvertIfNegative(false);
+			}
+		});
+	};
     CSeriesBase.prototype.getDptByIdx = function(idx) {
         if(Array.isArray(this.dPt)) {
             for(var i = 0; i < this.dPt.length; ++i) {
@@ -4806,32 +4842,21 @@
                 }
                 this.removeAllDPts();
                 for(nDPt = 0; nDPt < nDPtCount; ++nDPt) {
-                    oDPt = new CDPt();
-                    oDPt.setIdx(nDPt);
-                    this.addDPt(oDPt);
+                    oDPt = this.createDPt(nDPt);
                     if(this.marker) {
                         oMarker = this.marker.createDuplicate();
                         oDPt.setMarker(oMarker);
                         oMarker.applyChartStyle(oChartStyle, oColors, oAdditionalData, bReset);
                     }
                     oDPt.applyStyleEntry(oDataStyleEntry, aColors, nDPt, bReset);
-                    for (let oldPtIdx = 0; oldPtIdx < aOldDpt.length; ++oldPtIdx) {
-                        if (aOldDpt[oldPtIdx].idx === nDPt) {
-                            if (aOldDpt[oldPtIdx].explosion !== null) {
-                                oDPt.setExplosion(aOldDpt[oldPtIdx].explosion);
-                                break;
-                            }
-                        }
-                    }
+                    oDPt.copyKeptSettings(aOldDpt);
                 }
             }
             else {
                 for(nDPt = 0; nDPt < nDPtCount; ++nDPt) {
                     oDPt = this.getDptByIdx(nDPt);
                     if(!oDPt) {
-                        oDPt = new CDPt();
-                        oDPt.setIdx(nDPt);
-                        this.addDPt(oDPt);
+                        oDPt = this.createDPt(nDPt);
                         if(this.marker) {
                             oMarker = this.marker.createDuplicate();
                             oDPt.setMarker(oMarker);
@@ -6001,6 +6026,9 @@
         for(nSeries = 0; nSeries < aSeries.length; ++nSeries) {
             oSeries = new AscFormat.CBarSeries();
             aSeries[nSeries].fillObject(oSeries);
+            if (aSeries[nSeries].getObjectType() !== AscDFH.historyitem_type_BarSeries) {
+                oSeries.checkInvertIfNegative();
+            }
             oBarChart.addSer(oSeries);
 	        oSeries.checkSeriesAfterChangeType();
         }
@@ -7529,6 +7557,9 @@
                 if(bCanMove) {
                     oNewSeries = oChart.getEmptySeries();
                     oSeries.fillObject(oNewSeries);
+                    if (oSeries.getObjectType() !== AscDFH.historyitem_type_BarSeries) {
+                        oNewSeries.checkInvertIfNegative();
+                    }
                     this.removeSeries(this.getSeriesArrayIdx(oSeries));
                     oChart.addSer(oNewSeries);
 	                oNewSeries.checkSeriesAfterChangeType(nType);
@@ -7833,6 +7864,11 @@
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_BarChart_SetShape, this.shape, pr));
         this.shape = pr;
     };
+	CChartBase.prototype.createEmptySeries = function () {
+		const series = this.getEmptySeries();
+		series.checkInvertIfNegative();
+		return series;
+	};
     CBarChart.prototype.getEmptySeries = function() {
         return new CBarSeries();
     };
@@ -9834,6 +9870,81 @@
         this.dPt.push(pr);
         this.setParentToChild(pr);
     };
+	/**
+	 * The color the file gives for negative columns with a solid fill. Office keeps it in an extension of the series.
+	 * @returns {?CUniFill}
+	 */
+	CBarSeries.prototype.getInvertedSolidFill = function () {
+		const ext = this.getKeptExt().filter(function (xml) {return xml.indexOf("invertSolidFillFmt") !== -1;})[0];
+		const match = ext && /<(?:\w+:)?(srgbClr|schemeClr|sysClr)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?\1>)/.exec(ext);
+		if (!match) {
+			return null;
+		}
+		const value = (/\blastClr="([0-9A-Fa-f]{6})"/.exec(match[2]) || /\bval="(\w+)"/.exec(match[2]) || [])[1];
+		const uniColor = new AscFormat.CUniColor();
+		if (match[1] === "schemeClr") {
+			uniColor.setColor(new AscFormat.CSchemeColor());
+			uniColor.color.setId(AscFormat.ClrMap.prototype.SchemeClr_GetBYTECode(value));
+		} else {
+			if (!/^[0-9A-Fa-f]{6}$/.test(value)) {
+				return null;
+			}
+			const rgb = parseInt(value, 16);
+			uniColor.setColor(new AscFormat.CRGBColor());
+			uniColor.color.setColor(rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF);
+		}
+		const mods = new AscFormat.CColorModifiers();
+		(match[3] || "").replace(/<(?:\w+:)?(\w+)\s+val="(-?\d+)"/g, function (text, name, val) {
+			mods.addMod(name, parseInt(val, 10));
+			return text;
+		});
+		uniColor.setMods(mods);
+		return AscFormat.CreateUniFillByUniColor(uniColor);
+	};
+	/**
+	 * Gives negative columns the colors Office gives them. A point with settings of its own doesn't look at the series.
+	 * @param {function(CUniFill|CLn)} calculate - calculates the colors of a fill or a line
+	 */
+	CBarSeries.prototype.invertNegativePoints = function (calculate) {
+		const points = this.getNumPts();
+		for (let i = 0; i < points.length; ++i) {
+			const point = points[i];
+			const dPt = this.getDptByIdx(point.idx);
+			const fill = point.brush && point.brush.fill;
+			point.isInverted = !!fill && point.val < 0 && isInvertIfNegative(dPt || this);
+			if (point.isInverted) {
+				AscFormat.ExecuteNoHistory(this.invertPoint, this, [point, dPt, calculate]);
+			}
+		}
+	};
+	CBarSeries.prototype.invertPoint = function (point, dPt, calculate) {
+		const fill = point.brush.fill;
+		if (fill instanceof AscFormat.CSolidFill) {
+			const ownFill = this.getInvertedSolidFill();
+			point.brush = ownFill || AscFormat.CreateSolidFillRGB(255, 255, 255);
+			const ownLine = dPt && dPt.spPr && dPt.spPr.ln && dPt.spPr.ln.Fill ? dPt.spPr.ln : this.spPr && this.spPr.ln;
+			const lineFill = ownLine && ownLine.Fill && ownLine.Fill.fill;
+			if (!ownFill && (!lineFill || lineFill instanceof AscFormat.CNoFill)) {
+				// a white column without a line would not be seen
+				point.pen = new AscFormat.CLn();
+				point.pen.setW(9525);
+				point.pen.setFill(AscFormat.CreateSolidFillRGB(0, 0, 0));
+				calculate(point.pen);
+			}
+		} else if (fill instanceof AscFormat.CPattFill) {
+			point.brush = point.brush.createDuplicate();
+			point.brush.fill.fgClr = fill.bgClr;
+			point.brush.fill.bgClr = fill.fgClr;
+		} else if (fill instanceof AscFormat.CGradFill) {
+			point.brush = point.brush.createDuplicate();
+			point.brush.fill.colors.reverse().forEach(function (stop) {
+				stop.pos = 100000 - stop.pos;
+			});
+		} else {
+			return;
+		}
+		calculate(point.brush);
+	};
     CBarSeries.prototype.setInvertIfNegative = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsBool(this, AscDFH.historyitem_BarSeries_SetInvertIfNegative, this.invertIfNegative, pr));
         this.invertIfNegative = pr;
@@ -10528,6 +10639,23 @@
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsBool(this, AscDFH.historyitem_DPt_SetBubble3D, this.bubble3D, pr));
         this.bubble3D = pr;
     };
+	/**
+	 * Takes over the settings that a new chart style doesn't change.
+	 * @param {CDPt[]} oldPoints - the points of the series before the change
+	 */
+	CDPt.prototype.copyKeptSettings = function (oldPoints) {
+		const idx = this.idx;
+		const oldPoint = oldPoints.filter(function (point) {return point.idx === idx;})[0];
+		if (!oldPoint) {
+			return;
+		}
+		if (AscFormat.isRealBool(oldPoint.invertIfNegative)) {
+			this.setInvertIfNegative(oldPoint.invertIfNegative);
+		}
+		if (oldPoint.explosion !== null) {
+			this.setExplosion(oldPoint.explosion);
+		}
+	};
     CDPt.prototype.setExplosion = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_DPt_SetExplosion, this.explosion, pr));
         this.explosion = pr;
