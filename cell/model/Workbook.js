@@ -16336,9 +16336,10 @@
 			cell.ws.workbook.dependencyFormulas.addToBuildDependencyCell(cell);
 			if (caProps) {
 				if (caProps.oldValue != null) {
+					cell.setTypeInternal(CellValueType.Bool === caProps.oldValueType ? CellValueType.Bool : CellValueType.Number);
 					cell.setValueNumberInternal(caProps.oldValue);
 				} else if (caProps.oldValueText != null) {
-					cell.setTypeInternal(CellValueType.String);
+					cell.setTypeInternal(CellValueType.Error === caProps.oldValueType ? CellValueType.Error : CellValueType.String);
 					cell.setValueTextInternal(caProps.oldValueText);
 				}
 			}
@@ -16966,7 +16967,8 @@
 				vm: Val.vm,
 				aca: Val.aca,
 				oldValue: Val.value.number,
-				oldValueText: Val.value.text
+				oldValueText: Val.value.text,
+				oldValueType: Val.value.type
 			};
 			this.setFormula(Val.formula, null, Val.formulaRef, caProps);
 		} else if (null != Val.value) {
@@ -18708,6 +18710,8 @@
 		}
 		return formulaToWrite && null != formulaToWrite.vm ? formulaToWrite.vm : this.getRichValue();
 	};
+	const XLSB_ERRORS = new Map([["#NULL!", 0x00], ["#DIV/0!", 0x07], ["#VALUE!", 0x0F], ["#REF!", 0x17], ["#NAME?", 0x1D],
+		["#NUM!", 0x24], ["#N/A", 0x2A], ["#GETTING_DATA", 0x2B]]);
 	Cell.prototype.toXLSB = function(stream, nXfsId, formulaToWrite, oSharedStrings) {
 		var len = 4 + 4 + 2;
 		var type = AscCommonExcel.XLSB.rt_CELL_BLANK;
@@ -18807,30 +18811,8 @@
 				break;
 			case AscCommonExcel.XLSB.rt_CELL_ERROR:
 			case AscCommonExcel.XLSB.rt_FMLA_ERROR:
-				if ("#NULL!" == this.text) {
-					stream.WriteByte(0x00);
-				}
-				else if ("#DIV/0!" == this.text) {
-					stream.WriteByte(0x07);
-				}
-				else if ("#VALUE!" == this.text) {
-					stream.WriteByte(0x0F);
-				}
-				else if ("#REF!" == this.text) {
-					stream.WriteByte(0x17);
-				}
-				else if ("#NAME?" == this.text) {
-					stream.WriteByte(0x1D);
-				}
-				else if ("#NUM!" == this.text) {
-					stream.WriteByte(0x24);
-				}
-				else if ("#N/A" == this.text) {
-					stream.WriteByte(0x2A);
-				}
-				else {
-					stream.WriteByte(0x2B);
-				}
+				// Newer errors (#SPILL!, #CALC!) are saved as #VALUE!, the metadata has the rest
+				stream.WriteByte(XLSB_ERRORS.has(this.text) ? XLSB_ERRORS.get(this.text) : 0x0F);
 				break;
 			case AscCommonExcel.XLSB.rt_CELL_BOOL:
 			case AscCommonExcel.XLSB.rt_FMLA_BOOL:

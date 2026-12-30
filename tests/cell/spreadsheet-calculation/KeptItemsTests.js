@@ -395,6 +395,30 @@ $(function () {
 		assert.strictEqual(outline, false, "Border");
 	});
 
+	QUnit.test("Results of functions that aren't known keep their type", function (assert) {
+		const type = AscCommon.CellValueType;
+		const set = function (value) {
+			const ws = prepare([]);
+			const wb = ws.workbook;
+			AscCommonExcel.lockCustomFunctionRecalculate(true, function () {
+				ws._getCell(0, 0, function (cell) {
+					const result = new AscCommonExcel.CCellValue();
+					cell.setValueData(new AscCommonExcel.UndoRedoData_CellValueData("OTHER(1)", Object.assign(result, value)));
+				});
+			});
+			let saved;
+			openWorkbook(new AscCommonExcel.BinaryFileWriter(wb).Write()).getWorksheet(0)._getCell(0, 0, function (cell) {
+				saved = [cell.type, cell.text || cell.number];
+			});
+			return saved;
+		};
+		assert.deepEqual(set({type : type.Error, text : "#NAME?"}), [type.Error, "#NAME?"]);
+		assert.deepEqual(set({type : type.Error, text : "#SPILL!"}), [type.Error, "#VALUE!"], "Newer errors are saved like this");
+		assert.deepEqual(set({type : type.String, text : "text"}), [type.String, "text"]);
+		assert.deepEqual(set({type : type.Bool, number : 1}), [type.Bool, 1]);
+		assert.deepEqual(set({type : type.Number, number : 7}), [type.Number, 7]);
+	});
+
 	QUnit.test("Filters and sorting survive JSON", function (assert) {
 		const json = window["AscJsonConverter"];
 		const writer = new json.WriterToJSON();
