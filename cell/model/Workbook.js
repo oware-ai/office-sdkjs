@@ -5899,36 +5899,16 @@
 		var oData = this.getChartSheetRenameData(oWorksheet, sOldName);
 		this.changeSheetNameInRefs(oData.refs, sOldName, sNewName);
 	};
-	Workbook.prototype.handleChartsOnMoveRange = function (oRangeFrom, oRangeTo, isInsertCol) {
+	Workbook.prototype.handleChartsOnMoveRange = function (oRangeFrom, oRangeTo) {
 		if(!AscCommon.History.CanAddChanges()) {
 			return;
 		}
-		var aRefsToResize = [];
 		var aRefsToReplace = [];
 		var aId = [];
 		const fDrawingCallback = function(oDrawing) {
 			if(oDrawing.getObjectType() === AscDFH.historyitem_type_ChartSpace) {
 				var nPrevLength = aRefsToReplace.length;
-				let delta;
-				let range;
-				if (isInsertCol) {
-					delta = oRangeTo.bbox.c2 - oRangeTo.bbox.c1 - 1;
-					range = oRangeFrom.clone()
-					range.bbox.c2 = oRangeFrom.bbox.c1 + delta;
-				} else {
-					delta = oRangeTo.bbox.r2 - oRangeTo.bbox.r1 - 1;
-					range = oRangeFrom.clone()
-					range.bbox.r2 = oRangeFrom.bbox.r1 + delta;
-				}
 				oDrawing.collectRefsInsideRange(oRangeFrom, aRefsToReplace);
-				if (typeof isInsertCol != "undefined") {
-					oDrawing.collectRefsInsideRangeForInsertColRow(range, aRefsToResize, isInsertCol);
-				}
-				for(var nRef = 0; nRef < aRefsToResize.length; ++nRef) {
-					if (aRefsToReplace.filter(function(val){return val.Id === aRefsToResize[nRef].Id}).length === 0)
-						aRefsToReplace.push({ ref: aRefsToResize[nRef], resize: true, Id: aRefsToResize[nRef].Id })
-				}
-
 				if(aRefsToReplace.length > nPrevLength) {
 					aId.push(oDrawing.Get_Id());
 				}
@@ -5939,15 +5919,32 @@
 		this.checkObjectsLock(aId, function(bNoLock) {
 			if(bNoLock) {
 				for(var nRef = 0; nRef < aRefsToReplace.length; ++nRef) {
-					if (aRefsToReplace[nRef].resize)
-						aRefsToReplace[nRef].ref.handleOnMoveRange(oRangeFrom, oRangeTo, true);
-					else
-						aRefsToReplace[nRef].handleOnMoveRange(oRangeFrom, oRangeTo, false);
+					aRefsToReplace[nRef].handleOnMoveRange(oRangeFrom, oRangeTo);
 				}
 				if(Asc.editor && Asc.editor.wb) {
 					Asc.editor.wb.recalculateDrawingObjects(null, false);
 				}
 			}
+		});
+	};
+	/**
+	 * Charts keep showing the same cells after others were inserted or deleted. Like all that follows, this takes no locks
+	 * @param {AscCommonExcel.Worksheet} worksheet
+	 * @param {Asc.Range} bbox - the cells inserted or deleted
+	 * @param {AscCommon.CellBase} offset - how far the cells after them move
+	 */
+	Workbook.prototype.shiftChartsData = function (worksheet, bbox, offset) {
+		if (this.bUndoChanges || this.bRedoChanges || !AscCommon.History.CanAddChanges())
+			return;
+		const shiftChart = function (drawing) {
+			if (drawing.getObjectType() === AscDFH.historyitem_type_ChartSpace)
+				drawing.getDataRefs().shift(worksheet, bbox, offset);
+		};
+		const workbook = this;
+		AscCommon.History.addFollowing(function () {
+			workbook.handleDrawings(shiftChart);
+			if (workbook.oApi && workbook.oApi.frameManager)
+				workbook.oApi.frameManager.handleMainDiagram(shiftChart);
 		});
 	};
 	Workbook.prototype.convertEquationToMath = function (oEquation, isAll) {
@@ -8623,6 +8620,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes && renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_RemoveRows, this.getId(), new Asc.Range(0, start, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(true, start, stop));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 
@@ -8718,6 +8716,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_AddRows, this.getId(), new Asc.Range(0, index, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(true, index, index + count - 1));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
 		this.autoFilters.fillCalculatedColumns(null, index, index + count - 1, 0, gc_nMaxCol0);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
@@ -8811,6 +8810,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_RemoveCols, this.getId(), new Asc.Range(start, 0, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(false, start, stop));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -8902,6 +8902,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_AddCols, this.getId(), new Asc.Range(index, 0, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(false, index, index + count - 1));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -10267,6 +10268,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsLeft, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -10312,6 +10314,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsTop, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -10377,6 +10380,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsRight, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
@@ -10446,6 +10450,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsBottom, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 		// for now moved over only the addition of the last row (in this case the order of recording into history must be exactly this)
 		// TODO maybe the handling for formatted tables and autoshapes should be fully moved here
@@ -19131,12 +19136,6 @@
 	Range.prototype.containsRange=function(oRange){
 		if(this.worksheet === oRange.worksheet) {
 			return this.bbox.containsRange(oRange.bbox);
-		}
-		return false;
-	};
-	Range.prototype.isIntersectForInsertColRow=function(oRange, isInsertCol){
-		if(this.worksheet === oRange.worksheet) {
-			return this.bbox.isIntersectForInsertColRow(oRange.bbox, isInsertCol);
 		}
 		return false;
 	};

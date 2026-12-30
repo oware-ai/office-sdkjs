@@ -17869,8 +17869,27 @@ function isAllowPasteLink(pastedWb) {
     WorksheetView.prototype._isLockedCells = function (range, subType, callback) {
         var sheetId = this.model.getId();
         var isIntersection = false;
-        var newCallback = callback;
-        var t = this;
+        const editing = this.collaborativeEditing;
+        const lockedRanges = [];
+        const isCounted = [c_oAscLockTypeElemSubType.InsertColumns, c_oAscLockTypeElemSubType.InsertRows,
+            c_oAscLockTypeElemSubType.DeleteColumns, c_oAscLockTypeElemSubType.DeleteRows].includes(subType);
+        // Rows and columns that are added or deleted move the locks of others
+        const countRange = function (range) {
+            const cols = range.c2 - range.c1 + 1, rows = range.r2 - range.r1 + 1;
+            if (c_oAscLockTypeElemSubType.InsertColumns === subType) {
+                editing.addColsRange(sheetId, range.clone(true));
+                editing.addCols(sheetId, range.c1, cols);
+            } else if (c_oAscLockTypeElemSubType.InsertRows === subType) {
+                editing.addRowsRange(sheetId, range.clone(true));
+                editing.addRows(sheetId, range.r1, rows);
+            } else if (c_oAscLockTypeElemSubType.DeleteColumns === subType) {
+                editing.removeColsRange(sheetId, range.clone(true));
+                editing.removeCols(sheetId, range.c1, cols);
+            } else if (c_oAscLockTypeElemSubType.DeleteRows === subType) {
+                editing.removeRowsRange(sheetId, range.clone(true));
+                editing.removeRows(sheetId, range.r1, rows);
+            }
+        };
 
         // The rows and columns that a script adds or deletes are counted when it ends
         if (this.collaborativeEditing.isScript)
@@ -17896,57 +17915,17 @@ function isAllowPasteLink(pastedWb) {
 				arrLocks.push(this.collaborativeEditing.getLockInfo(c_oAscLockTypeElem.Range, subType, sheetId,
 					new AscCommonExcel.asc_CCollaborativeRange(ar.c1, ar.r1, ar.c2, ar.r2)));
 
-				if (c_oAscLockTypeElemSubType.InsertColumns === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.addColsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.addCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-						}
-						callback(isSuccess);
-					};
-				} else if (c_oAscLockTypeElemSubType.InsertRows === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.addRowsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.addRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-						}
-						callback(isSuccess);
-					};
-				} else if (c_oAscLockTypeElemSubType.DeleteColumns === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.removeColsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.removeCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-						}
-						callback(isSuccess);
-					};
-				} else if (c_oAscLockTypeElemSubType.DeleteRows === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.removeRowsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.removeRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-						}
-						callback(isSuccess);
-					};
-				}
+				lockedRanges.push(ar);
             } else {
-                if (c_oAscLockTypeElemSubType.InsertColumns === subType) {
-                    t.collaborativeEditing.addColsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.addCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-                } else if (c_oAscLockTypeElemSubType.InsertRows === subType) {
-                    t.collaborativeEditing.addRowsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.addRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-                } else if (c_oAscLockTypeElemSubType.DeleteColumns === subType) {
-                    t.collaborativeEditing.removeColsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.removeCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-                } else if (c_oAscLockTypeElemSubType.DeleteRows === subType) {
-                    t.collaborativeEditing.removeRowsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.removeRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-                }
+                countRange(ar);
             }
         }
 
-		return this.collaborativeEditing.lock(arrLocks, newCallback);
+		return this.collaborativeEditing.lock(arrLocks, isCounted && lockedRanges.length ? function (isSuccess) {
+			if (isSuccess)
+				lockedRanges.forEach(countRange);
+			callback(isSuccess);
+		} : callback);
     };
 
     WorksheetView.prototype._onChangeSheetViewSettings = function (type) {
@@ -18035,6 +18014,12 @@ function isAllowPasteLink(pastedWb) {
 		var isError;
 		let isUpdateDefaultWidth = false;
 
+		const moveDrawings = function (info) {
+			[info.updateRange].concat(info.nextRanges || []).forEach(function (updateRange) {
+				t.objectRender.updateDrawingObject(info.bInsert, info.operType, updateRange);
+			});
+		};
+
 		var onChangeWorksheetCallback = function (isSuccess) {
 			if (false === isSuccess) {
 				callback && callback(false);
@@ -18064,8 +18049,7 @@ function isAllowPasteLink(pastedWb) {
 					t.objectRender.updateSizeDrawingObjects(updateDrawingObjectsInfo);
 				}
 				if (null !== updateDrawingObjectsInfo2) {
-					t.objectRender.updateDrawingObject(updateDrawingObjectsInfo2.bInsert,
-						updateDrawingObjectsInfo2.operType, updateDrawingObjectsInfo2.updateRange);
+					moveDrawings(updateDrawingObjectsInfo2);
 				}
 				t.model.onUpdateRanges(arrChangedRanges);
 
@@ -18175,7 +18159,7 @@ function isAllowPasteLink(pastedWb) {
 		var changeFreezePane;
 		var _checkFreezePaneOffset = function (_type, _range, callback, bInsert) {
 			var isArrayRange = Array.isArray(_range);
-			var nLength = isArrayRange ? range.length : 1;
+			var nLength = isArrayRange ? _range.length : 1;
 			// if we are dealing with multi-ranges, they arrive here already unique and sorted in reverse order
 			// therefore the shifts are added up
 			for (var i = 0; i < nLength; i++) {
@@ -18183,9 +18167,9 @@ function isAllowPasteLink(pastedWb) {
 				var _changeFreezePane = t._getFreezePaneOffset(_type, curRange, bInsert);
 				if (!changeFreezePane) {
 					changeFreezePane = _changeFreezePane;
-				} else if (_changeFreezePane && (_changeFreezePane.row || _changeFreezePane.col)) {
-					changeFreezePane.col += _changeFreezePane.col;
-					changeFreezePane.row += _changeFreezePane.row;
+				} else if (_changeFreezePane) {
+					changeFreezePane.col += _changeFreezePane.col - t.topLeftFrozenCell.getCol0();
+					changeFreezePane.row += _changeFreezePane.row - t.topLeftFrozenCell.getRow0();
 				}
 			}
 
@@ -18489,9 +18473,6 @@ function isAllowPasteLink(pastedWb) {
 							return;
 						}
 
-						var oRangeFrom = new AscCommonExcel.Range(t.model, arn.r1, arn.c1, arn.r2, AscCommon.gc_nMaxCol0);
-                		var oRangeTo = new AscCommonExcel.Range(t.model, arn.r1, arn.c1 + count, arn.r2, arn.c2 + count);
-
 						functionModelAction = function () {
 							History.Create_NewPoint();
 							History.StartTransaction();
@@ -18506,9 +18487,6 @@ function isAllowPasteLink(pastedWb) {
 							if (changeFreezePane) {
 								t._updateFreezePane(changeFreezePane.col, changeFreezePane.row, true);
 							}
-							oRangeTo.bbox.r2 = oRangeTo.bbox.r1;
-							oRangeTo.bbox.c2 = oRangeTo.bbox.c1 + count;
-							Asc.editor.wbModel.handleChartsOnMoveRange(oRangeFrom, oRangeTo, true);
 							History.EndTransaction();
 							t.workbook.Api.onWorksheetChange({r1: 0, c1: checkRange.c1, r2: AscCommon.gc_nMaxRow0, c2: checkRange.c2});
 						};
@@ -18535,9 +18513,6 @@ function isAllowPasteLink(pastedWb) {
 							return;
 						}
 
-						var oRangeFrom = new AscCommonExcel.Range(t.model, arn.r1, arn.c1, AscCommon.gc_nMaxRow0, arn.c2);
-                		var oRangeTo = new AscCommonExcel.Range(t.model, arn.r1 + count, arn.c1, arn.r2 + count, arn.c2);
-
 						functionModelAction = function () {
 							oRecalcType = AscCommonExcel.recalcType.full;
 							reinitRanges = true;
@@ -18550,9 +18525,6 @@ function isAllowPasteLink(pastedWb) {
 							if (changeFreezePane) {
 								t._updateFreezePane(changeFreezePane.col, changeFreezePane.row, true);
 							}
-							oRangeTo.bbox.r2 = oRangeTo.bbox.r1 + count;
-							oRangeTo.bbox.c2 = oRangeTo.bbox.c1;
-							Asc.editor.wbModel.handleChartsOnMoveRange(oRangeFrom, oRangeTo, false);
 							t.workbook.Api.onWorksheetChange({r1: checkRange.r1, c1 : 0, r2: checkRange.r2, c2: AscCommon.gc_nMaxCol0});
 						};
 
@@ -18732,14 +18704,14 @@ function isAllowPasteLink(pastedWb) {
 
 							doMultiRanges( function (start, end, updateRange) {
 								t.cellCommentator.updateCommentsDependencies(false, val, updateRange);
-								t.shiftCellWatches(false, val, arn);
+								t.shiftCellWatches(false, val, updateRange);
 								t.model.shiftDataValidation(false, val, updateRange, true);
 								t.model.autoFilters.isEmptyAutoFilters(updateRange, c_oAscDeleteOptions.DeleteColumns);
 								t.model.removeCols(updateRange.c1, updateRange.c2);
-								if (updateDrawingObjectsInfo2 && updateDrawingObjectsInfo2.updateRange) {
-									updateDrawingObjectsInfo2.updateRange.union(updateRange);
+								if (updateDrawingObjectsInfo2) {
+									updateDrawingObjectsInfo2.nextRanges.push(updateRange);
 								} else {
-									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange};
+									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange, nextRanges: []};
 								}
 								t.workbook.Api.onWorksheetChange({r1: 0, c1: checkRange.c1, r2: AscCommon.gc_nMaxRow0, c2: checkRange.c2});
 							}, null, null, true);
@@ -18815,7 +18787,7 @@ function isAllowPasteLink(pastedWb) {
 							doMultiRanges( function (start, end, updateRange) {
 								checkRange = t.model.autoFilters.checkDeleteAllRowsFormatTable(updateRange, true);
 								t.cellCommentator.updateCommentsDependencies(false, val, checkRange);
-								t.shiftCellWatches(false, val, arn);
+								t.shiftCellWatches(false, val, checkRange);
 								t.model.shiftDataValidation(false, val, checkRange, true);
 								t.model.autoFilters.isEmptyAutoFilters(updateRange, c_oAscDeleteOptions.DeleteRows);
 
@@ -18823,10 +18795,10 @@ function isAllowPasteLink(pastedWb) {
 								t.model.removeRows(checkRange.r1, checkRange.r2, bExcludeHiddenRows);
 
 								t._updateSlicers(updateRange);
-								if (updateDrawingObjectsInfo2 && updateDrawingObjectsInfo2.updateRange) {
-									updateDrawingObjectsInfo2.updateRange.union(updateRange);
+								if (updateDrawingObjectsInfo2) {
+									updateDrawingObjectsInfo2.nextRanges.push(updateRange);
 								} else {
-									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange};
+									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange, nextRanges: []};
 								}
 								t.workbook.Api.onWorksheetChange({r1: checkRange.r1, c1 : 0, r2: checkRange.r2, c2: AscCommon.gc_nMaxCol0});
 							});
@@ -18839,9 +18811,8 @@ function isAllowPasteLink(pastedWb) {
 							History.EndTransaction();
 						};
 
-						arrChangedRanges.push(lockRange);
-						_checkFreezePaneOffset(val, lockRange, function () {
-							t._isLockedCells(lockRange, c_oAscLockTypeElemSubType.DeleteRows,
+						_checkFreezePaneOffset(val, arrChangedRanges, function () {
+							t._isLockedCells(arrChangedRanges, c_oAscLockTypeElemSubType.DeleteRows,
 								onChangeWorksheetCallback);
 						});
 						break;
@@ -22877,7 +22848,7 @@ function isAllowPasteLink(pastedWb) {
 
                 var preDeleteAction = function () {
                     t.cellCommentator.updateCommentsDependencies(false, type, arn);
-					t.shiftCellWatches(false, val, arn);
+					t.shiftCellWatches(false, type, arn);
 					t.model.shiftDataValidation(false, type, arn, true);
                 };
 

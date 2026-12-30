@@ -11756,6 +11756,55 @@
 		}
 	});*/
 
+	/** Is it whole rows, whole columns or only cells that move? The same numbers stand for inserting and deleting */
+	function getShiftType(bbox, isVertical) {
+		const type = bbox.getType();
+		if (isVertical)
+			return Asc.c_oAscSelectionType.RangeRow === type ? Asc.c_oAscInsertOptions.InsertRows : Asc.c_oAscInsertOptions.InsertCellsAndShiftDown;
+		return Asc.c_oAscSelectionType.RangeCol === type ? Asc.c_oAscInsertOptions.InsertColumns : Asc.c_oAscInsertOptions.InsertCellsAndShiftRight;
+	}
+
+	/** Moves what lies over the cells of a sheet after cells were inserted or deleted, as is done by hand */
+	function shiftOverCells(view, isInsert, type, bbox, pane) {
+		if (view.objectRender && view.model.Drawings.length) {
+			view._initCellsArea(AscCommonExcel.recalcType.full);
+			view.objectRender.updateDrawingObject(isInsert, type, bbox);
+		}
+		if (pane)
+			view._updateFreezePane(pane.col, pane.row, true);
+	}
+
+	function insertCells(range, isVertical, displayName) {
+		const bbox = range.bbox.clone();
+		const type = getShiftType(bbox, isVertical);
+		const view = Asc.editor.wb.getWorksheet(range.worksheet.getIndex());
+		const pane = view._getFreezePaneOffset(type, bbox, true);
+		if (!(isVertical ? range.addCellsShiftBottom(displayName) : range.addCellsShiftRight(displayName)))
+			return;
+
+		AscCommon.History.addFollowing(function () {
+			view.cellCommentator.updateCommentsDependencies(true, type, bbox);
+			view.shiftCellWatches(true, type, bbox);
+			view.model.shiftDataValidation(true, type, bbox, true);
+			shiftOverCells(view, true, type, bbox, pane);
+		});
+	}
+
+	function deleteCells(range, isVertical) {
+		const bbox = range.bbox.clone();
+		const type = getShiftType(bbox, isVertical);
+		const view = Asc.editor.wb.getWorksheet(range.worksheet.getIndex());
+		const pane = view._getFreezePaneOffset(type, bbox, false);
+		const beforeDelete = function () {
+			view.cellCommentator.updateCommentsDependencies(false, type, bbox);
+			view.shiftCellWatches(false, type, bbox);
+			view.model.shiftDataValidation(false, type, bbox, true);
+			view._cleanCache(isVertical ? new Asc.Range(bbox.c1, bbox.r1, bbox.c2, AscCommon.gc_nMaxRow0) : new Asc.Range(bbox.c1, bbox.r1, AscCommon.gc_nMaxCol0, bbox.r2));
+		};
+		if (isVertical ? range.deleteCellsShiftUp(beforeDelete) : range.deleteCellsShiftLeft(beforeDelete))
+			AscCommon.History.addFollowing(shiftOverCells.bind(null, view, false, type, bbox, pane));
+	}
+
 	/**
 	 * Deletes the Range object.
 	 * @memberof ApiRange
@@ -11764,19 +11813,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiRange/Methods/Delete.js
 	 */
 	ApiRange.prototype.Delete = function (shift) {
-		let preDeleteAction = function() {
-			cellCommentator.updateCommentsDependencies(false, val, checkRange);
-			wsView.shiftCellWatches(false, val, bbox);
-			wsView.model.shiftDataValidation(false, val, checkRange, true);
-			wsView._cleanCache(lockRange);
-		};
-		let val;
-		let ws = this.GetWorksheet().worksheet;
-		let wsView = Asc['editor'].wb.getWorksheet(ws.getIndex());
-		let cellCommentator = wsView.cellCommentator;
 		let bbox = this.range.bbox;
-		let checkRange = bbox.clone();
-		let lockRange;
 		if (shift && shift.toLocaleLowerCase) {
 			shift = shift.toLocaleLowerCase();
 		} else {
@@ -11789,15 +11826,7 @@
 			throwException(new Error('Cannot modify protected sheet'));
 			return null;
 		}
-		if (shift === "up") {
-			val = Asc.c_oAscDeleteOptions.DeleteCellsAndShiftTop;
-			lockRange = ws.getRange3(bbox.r1, bbox.c1, bbox.r2, AscCommon.gc_nMaxCol0);
-			this.range.deleteCellsShiftUp(preDeleteAction);
-		} else {
-			val = Asc.c_oAscDeleteOptions.DeleteCellsAndShiftLeft;
-			lockRange = ws.getRange3(bbox.r1, bbox.c1, AscCommon.gc_nMaxRow0, AscCommon.c2);
-			this.range.deleteCellsShiftLeft(preDeleteAction);
-		}
+		deleteCells(this.range, shift === "up");
 	};
 
 	/**
@@ -11821,10 +11850,7 @@
 			throwException(new Error('Cannot modify protected sheet'));
 			return null;
 		}
-		if (shift == "down")
-			this.range.addCellsShiftBottom();
-		else
-			this.range.addCellsShiftRight()
+		insertCells(this.range, shift === "down");
 	};
 
 	/**
@@ -29450,7 +29476,7 @@
 			range = ws.getRange3(ref.r1, colIndex, ref.r2, colIndex);
 			displayName = undefined;
 		}
-		range.addCellsShiftRight(displayName);
+		insertCells(range, false, displayName);
 		if (bFirstColumn) {
 			var redrawArr = ws.autoFilters.insertFirstTableColumn(tablePart.DisplayName, range.bbox);
 			ws.autoFilters.redrawStylesTables(redrawArr);
@@ -29757,7 +29783,7 @@
 			return;
 		}
 		var range = ws.getRange3(bbox.r1, bbox.c1, bbox.r2, bbox.c2);
-		range.deleteCellsShiftLeft();
+		deleteCells(range, false);
 	};
 
 	// -------------------------------------------------------------------------
@@ -29842,7 +29868,7 @@
 			range            = ws.getRange3(insertRowIdx, ref.c1, insertRowIdx, ref.c2);
 			displayName      = undefined;
 		}
-		range.addCellsShiftBottom(displayName);
+		insertCells(range, true, displayName);
 		return new ApiListRow(nPosition, this);
 	};
 
@@ -29933,7 +29959,7 @@
 		var absRow   = startRow + (this.index - 1);
 		var ws = this.listObject.ws.worksheet;
 		var range = ws.getRange3(absRow, ref.c1, absRow, ref.c2);
-		range.deleteCellsShiftUp();
+		deleteCells(range, true);
 	};
 
 	// -------------------------------------------------------------------------

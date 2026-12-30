@@ -979,6 +979,12 @@
 		this.formula2 = newVal;
 	};
 	CDataValidation.prototype.shift = function (bInsert, type, updateRange) {
+		// Whole rows and columns move, however few of their cells are selected
+		if (type === c_oAscInsertOptions.InsertRows) {
+			updateRange = new Asc.Range(0, updateRange.r1, AscCommon.gc_nMaxCol0, updateRange.r2);
+		} else if (type === c_oAscInsertOptions.InsertColumns) {
+			updateRange = new Asc.Range(updateRange.c1, 0, updateRange.c2, AscCommon.gc_nMaxRow0);
+		}
 
 		var _setDiff = function (_range) {
 			var _newRanges, offset, tempRange, intersection, otherPart, diff;

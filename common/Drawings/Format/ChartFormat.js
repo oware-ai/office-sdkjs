@@ -12539,9 +12539,19 @@
         oDataRefs.setRef(this);
         return oDataRefs;
     };
-    CChartRefBase.prototype.handleOnMoveRange = function(oRangeFrom, oRangeTo, isResize) {
+	/** The formula, which newer charts keep in an object of its own */
+	CChartRefBase.prototype.getFormulaText = function () {
+		return this.f && "string" !== typeof this.f ? this.f.content : this.f;
+	};
+	CChartRefBase.prototype.setFormulaText = function (text) {
+		if (this.f && "string" !== typeof this.f)
+			this.f.setContent(text);
+		else
+			this.setF(text);
+	};
+    CChartRefBase.prototype.handleOnMoveRange = function(oRangeFrom, oRangeTo) {
         var oDataRefs = this.getDataRefs();
-        oDataRefs.move(oRangeFrom, oRangeTo, isResize);
+        oDataRefs.move(oRangeFrom, oRangeTo);
         var sFormula = oDataRefs.getFormula();
         if(typeof sFormula === "string" && sFormula.length > 0) {
             this.setF(sFormula);
@@ -18515,17 +18525,6 @@
         }
         return false;
     };
-    CDataRefs.prototype.hasIntersectionForInsertColRow = function(oRange, isInsertCol) {
-        if(this.aRefs.length === 0) {
-            return false;
-        }
-        for(var nRange = 0; nRange < this.aRefs.length; ++nRange) {
-            if(!this.aRefs[nRange].isIntersectForInsertColRow(oRange, isInsertCol)) {
-                return false;
-            }
-        }
-        return true;
-    };
     CDataRefs.prototype.isInside = function(oRange) {
         if(this.aRefs.length === 0) {
             return false;
@@ -18555,23 +18554,50 @@
             }
         }
     };
-    CDataRefs.prototype.move = function(oRangeFrom, oRangeTo, isResize) {
+	/**
+	 * Is this how the reference is written, or does the text name a table or a range that follows its cells by itself?
+	 * @param {string} text
+	 * @returns {boolean}
+	 */
+	CDataRefs.prototype.isWrittenAs = function (text) {
+		const plain = function (formula) {
+			return formula.replace(/^=/, "").replace(/[$'()\s]/g, "").toLowerCase();
+		};
+		return plain(this.getFormula()) === plain(text);
+	};
+	/**
+	 * Follows cells that were inserted or deleted
+	 * @param {AscCommonExcel.Worksheet} worksheet
+	 * @param {Asc.Range} bbox - the cells inserted or deleted
+	 * @param {AscCommon.CellBase} offset - how far the cells after them move
+	 */
+	CDataRefs.prototype.shift = function (worksheet, bbox, offset) {
+		const text = this.ref && this.ref.getFormulaText();
+		if (!text || !this.aRefs.length || !this.isWrittenAs(text))
+			return;
+		let isChanged = false;
+		const left = this.aRefs.filter(function (ref) {
+			if (ref.worksheet !== worksheet || !bbox.isIntersectForShift(ref.bbox, offset))
+				return true;
+			isChanged = true;
+			return ref.bbox.forShift(bbox, offset);
+		});
+		if (!isChanged)
+			return;
+		this.aRefs = left;
+		const formula = left.length ? this.getFormula() : AscCommon.parserHelp.getEscapeSheetName(worksheet.getName()) + "!#REF!";
+		this.ref.setFormulaText(left.length > 1 ? "(" + formula + ")" : formula);
+	};
+    CDataRefs.prototype.move = function(oRangeFrom, oRangeTo) {
         var nDiffR = oRangeTo.bbox.r1 - oRangeFrom.bbox.r1;
         var nDiffC = oRangeTo.bbox.c1 - oRangeFrom.bbox.c1;
-        var nDIffCRange = oRangeTo.bbox.c2 - oRangeTo.bbox.c1;
-        var nDIffRRange = oRangeTo.bbox.r2 - oRangeTo.bbox.r1;
         for(var nRef = 0; nRef < this.aRefs.length; ++nRef) {
             var oRef = this.aRefs[nRef];
             if(oRef.worksheet === oRangeFrom.worksheet) {
                 oRef.bbox.r2 += nDiffR;
                 oRef.bbox.c2 += nDiffC;
-                if (isResize) {
-                    oRef.bbox.r1 += nDiffR - nDIffRRange;
-                    oRef.bbox.c1 += nDiffC - nDIffCRange;
-                } else {
-                    oRef.bbox.r1 += nDiffR;
-                    oRef.bbox.c1 += nDiffC;
-                }
+                oRef.bbox.r1 += nDiffR;
+                oRef.bbox.c1 += nDiffC;
             }
         }
     };
@@ -18588,13 +18614,6 @@
     CDataRefs.prototype.collectRefsInsideRange = function(oRange, aRefs) {
         if(this.ref) {
             if(this.isInside(oRange)) {
-                aRefs.push(this.ref);
-            }
-        }
-    };
-    CDataRefs.prototype.collectRefsIntersectsForInsertColRow = function(oRange, aRefs, isInsertCol) {
-        if(this.ref) {
-            if(this.hasIntersectionForInsertColRow(oRange, isInsertCol)) {
                 aRefs.push(this.ref);
             }
         }
@@ -18847,15 +18866,6 @@
 			this.errBarsPlus[nIdx].collectInsideAndIntersectionRefs(aRanges, aCollectedRefs);
 		}
 	};
-    CSeriesDataRefs.prototype.collectIntersectionRefsForInsertColRow = function(oRange, aCollectedRefs, isInsertCol) {
-        this.val.collectRefsIntersectsForInsertColRow(oRange, aCollectedRefs, isInsertCol);
-        for(let nIdx = 0; nIdx < this.errBarsMinus.length; ++nIdx) {
-            this.errBarsMinus[nIdx].collectRefsIntersectsForInsertColRow(oRange, aCollectedRefs, isInsertCol);
-        }
-        for(let nIdx = 0; nIdx < this.errBarsPlus.length; ++nIdx) {
-            this.errBarsPlus[nIdx].collectRefsIntersectsForInsertColRow(oRange, aCollectedRefs, isInsertCol);
-        }
-    };
     CSeriesDataRefs.prototype.getAscSeries = function() {
         var oSeria = new AscFormat.asc_CChartSeria();
         oSeria.Val.Formula = this.val.getFormula();
@@ -19746,11 +19756,19 @@
             this.labelsRefs[nLblRef].collectRefsInsideRange(oRange, aRefs);
         }
     };
-    CChartDataRefs.prototype.collectRefsInsideRangeForInsertColRow = function(oRange, aRefs, isInsertCol) {
-        for(var nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
-            this.seriesRefs[nSeries].collectIntersectionRefsForInsertColRow(oRange, aRefs, isInsertCol);
-        }
-    };
+	/** Follows cells that were inserted or deleted, see CDataRefs.shift */
+	CChartDataRefs.prototype.shift = function (worksheet, bbox, offset) {
+		const shiftRefs = function (refs) {
+			refs.shift(worksheet, bbox, offset);
+		};
+		this.seriesRefs.forEach(function (series) {
+			[series.val, series.cat, series.tx].concat(series.errBarsMinus, series.errBarsPlus).forEach(shiftRefs);
+			const labels = series.series && series.series.datalabelsRange;
+			if (labels)
+				shiftRefs(labels.getDataRefs());
+		});
+		this.labelsRefs.forEach(shiftRefs);
+	};
     CChartDataRefs.prototype.collectIntersectionRefs = function(aRanges, aCollectedRefs) {
         if(!Array.isArray(aRanges) || aRanges.length === 0) {
             return;
