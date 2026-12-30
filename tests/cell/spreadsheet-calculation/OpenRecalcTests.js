@@ -1347,5 +1347,11 @@ $(function () {
 		assert.strictEqual(ws.getAllRow().getOutlineLevel(), 2, "Rows");
 		assert.strictEqual(ws.oSheetFormatPr.nOutlineLevelCol, 1, "Columns");
 		assert.deepEqual(ws.getMaxOutlineLevels(), {row: 2, col: 1}, "Same after opening");
+
+		const inserted = reopen(function (wb, ws) {
+			ws.setGroupCol(false, 1, 2);
+			ws.insertColsBefore(1, 2);
+		});
+		assert.strictEqual(inserted.getWorksheet(0).oSheetFormatPr.nOutlineLevelCol, 1, "Saved after inserting columns");
 	});
 });

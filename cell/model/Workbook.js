@@ -9590,8 +9590,9 @@
 		this.getRange3(0, 0, AscCommon.gc_nMaxRow0, 0)._foreachRowNoEmpty(function (row) {
 			res.row = Math.max(res.row, row.getOutlineLevel());
 		});
-		this.aCols.concat(this.oAllCol || []).forEach(function (col) {
-			res.col = Math.max(res.col, col.getOutlineLevel());
+		// Inserted columns are empty here
+		this.aCols.concat(this.oAllCol).forEach(function (col) {
+			res.col = Math.max(res.col, col ? col.getOutlineLevel() : 0);
 		});
 		return res;
 	};
