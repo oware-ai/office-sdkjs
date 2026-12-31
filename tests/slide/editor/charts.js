@@ -486,6 +486,67 @@ $(function ()
 		assert.ok(fewer * tight * 1.05 < height, "Labels don't touch each other");
 	});
 
+	QUnit.test("Steps of a horizontal axis are the ones Office uses", function (assert)
+	{
+		const POINT = 25.4 / 72;
+		const chartSpace = AddApiChart("horizontalBar", 1).Chart;
+		const axis = chartSpace.chart.plotArea.axId.filter(function (item) {return item instanceof AscFormat.CValAx;})[0];
+		chartSpace.recalculate();
+		const drawer = chartSpace.chartObj;
+		chartSpace.chart.legend = null;
+		// category labels of 22 points and digits of half the text size
+		const GetSteps = function (min, max, width, size, step)
+		{
+			chartSpace.extX = width * POINT;
+			chartSpace.getAxisLabelFontSize = function () {return size;};
+			chartSpace.getAxisLabelWidth = function (item, values)
+			{
+				return POINT * (item !== axis ? 22 : 0.553 * size * Math.max.apply(null, values.map(function (value) {return String(value).length;})));
+			};
+			drawer.plotAreaWidth = (width - 27) * POINT;
+			const values = drawer._getArrayDataValues(step, min, max, null, null);
+			const result = drawer._correctDataValuesFromSize({
+				arrayValues : values, step : step, axisMin : min, axisMax : max, manualMin : null, manualMax : null, axis : axis
+			}, chartSpace);
+			return [result[1] - result[0], result[0], result[result.length - 1]];
+		};
+		// all measured in Office
+		assert.deepEqual(GetSteps(0, 15.75, 98, 10, 2), [20, 0, 20], "98 pt");
+		assert.deepEqual(GetSteps(0, 15.75, 150, 10, 2), [10, 0, 20], "150 pt");
+		assert.deepEqual(GetSteps(0, 15.75, 250, 10, 2), [5, 0, 20], "250 pt");
+		assert.deepEqual(GetSteps(0, 15.75, 400, 10, 2), [2, 0, 16], "400 pt");
+		assert.deepEqual(GetSteps(0, 15.75, 250, 18, 2), [10, 0, 20], "250 pt, larger text");
+		assert.deepEqual(GetSteps(-13.35, 16.35, 118, 10, 5), [20, -20, 20], "Both signs, 118 pt");
+		assert.deepEqual(GetSteps(-13.35, 16.35, 173, 10, 5), [10, -20, 20], "Both signs, 173 pt");
+		assert.deepEqual(GetSteps(-13.35, 16.35, 299, 10, 5), [5, -15, 20], "Both signs, 299 pt");
+		assert.deepEqual(GetSteps(0, 15750000, 210, 10, 2000000), [10000000, 0, 20000000], "Every second long label is left out");
+		assert.deepEqual(GetSteps(0, 15750000, 300, 10, 2000000), [5000000, 0, 20000000], "Long labels");
+	});
+
+	QUnit.test("Colors vary if the file says nothing about it", function (assert)
+	{
+		const GetColors = function (type, count, varyColors)
+		{
+			const chartSpace = AddApiChart(type, count).Chart;
+			const chart = chartSpace.chart.plotArea.charts[0];
+			chart.varyColors = varyColors;
+			chart.series[0].setSpPr(null);
+			chartSpace.recalculateSeriesColors();
+			const colors = chart.series[0].getNumPts().map(function (point)
+			{
+				const brush = point.brush || point.compiledMarker && point.compiledMarker.brush;
+				const color = brush.fill.color.RGBA;
+				return [color.R, color.G, color.B].join();
+			});
+			return new Set(colors).size;
+		};
+		assert.ok(GetColors("bar", 1, null) > 1, "Columns");
+		assert.ok(GetColors("pie", 1, null) > 1, "Pie");
+		assert.strictEqual(GetColors("bar", 1, false), 1, "Turned off");
+		assert.strictEqual(GetColors("bar", 2, null), 1, "Several series");
+		assert.strictEqual(new AscFormat.CStockChart().isVaryColors(), false, "Stock charts don't have the setting");
+	});
+
 	QUnit.test("Negative columns have the colors Office gives them", function (assert)
 	{
 		const RED = [255, 0, 0], BLUE = [0, 0, 255], WHITE = [255, 255, 255], BLACK = [0, 0, 0], GREEN = [0, 176, 80];

@@ -5651,6 +5651,37 @@ function(window, undefined) {
 			return content.GetSummaryHeight() + (addDistance ? labels.getLabelsOffset() : 0);
 		}, this, []);
 	};
+	/**
+	 * Width of the widest label of an axis, 0 when the axis doesn't show labels
+	 * @param {CAxisBase} axis
+	 * @param {number[]} [values] - the values to show on a value axis
+	 */
+	CChartSpace.prototype.getAxisLabelWidth = function (axis, values) {
+		if (!axis || axis.bDelete || axis.tickLblPos === Asc.c_oAscTickLabelsPos.TICK_LABEL_POSITION_NONE) {
+			return 0;
+		}
+		return AscFormat.ExecuteNoHistory(function () {
+			const scale = axis.scale;
+			axis.scale = values || scale;
+			const strings = this.getLabelsForAxis(axis);
+			axis.scale = scale;
+			const longest = strings.reduce(function (result, string) {
+				return typeof string === "string" && string.length > result.length ? string : result;
+			}, "");
+			return longest ? Math.max(0, new CLabelsBox([longest], axis, this).maxMinWidth) : 0;
+		}, this, []);
+	};
+	/**
+	 * The text size of the labels of an axis in points
+	 * @param {CAxisBase} axis
+	 */
+	CChartSpace.prototype.getAxisLabelFontSize = function (axis) {
+		return AscFormat.ExecuteNoHistory(function () {
+			const label = new CLabelsBox(["0"], axis, this).aLabels[0];
+			const content = label && label.tx && label.tx.rich && label.tx.rich.content;
+			return content ? content.Content[0].Get_FirstTextPr2().FontSize : 10;
+		}, this, []);
+	};
 	CChartSpace.prototype.getDefaultLineStyle = function () {
 		if (CHART_STYLE_FORM.none === this.getStyleForm()) {
 			return CHART_STYLE_MANAGER.getLineStyleWithoutChartStyle();
@@ -7818,6 +7849,18 @@ function(window, undefined) {
 	CChartSpace.prototype.hitInTextRect = function () {
 		return false;
 	};
+	/**
+	 * If the legend lists the points of the only series: they have different colors or formats of their own
+	 */
+	function isLegendOfPoints(chart, series) {
+		if (series.length !== 1) {
+			return false;
+		}
+		if (chart.isVaryColors && chart.isVaryColors()) {
+			return true;
+		}
+		return Array.isArray(series[0].dPt) && series[0].dPt.some(function (dPt) { return dPt.spPr; });
+	}
 	CChartSpace.prototype.recalculateLegend = function () {
 		if (this.chart && this.chart.legend) {
 			let aCharts = this.isChartEx() ? [this.chart.plotArea.plotAreaRegion] : this.chart.plotArea.charts;
@@ -7905,11 +7948,7 @@ function(window, undefined) {
 			const bSurfaceChart = oFirstChart && (oFirstChart.getObjectType() === AscDFH.historyitem_type_SurfaceChart);
 			const bRadarChart = oFirstChart && (oFirstChart.getObjectType() === AscDFH.historyitem_type_RadarChart);
 
-			// Check if single series has custom point formatting (dPt with spPr)
-			const bHasCustomDPt = series.length === 1 && Array.isArray(series[0].dPt) &&
-				series[0].dPt.some(function(dPt) { return dPt.spPr; });
-
-			let bSeriesLegend = aCharts.length > 1 || (bNoPieChart && (!((oFirstChart.varyColors || bHasCustomDPt) && series.length === 1) || bSurfaceChart || bRadarChart));
+			let bSeriesLegend = aCharts.length > 1 || (bNoPieChart && (!isLegendOfPoints(oFirstChart, series) || bSurfaceChart || bRadarChart));
 			if (bSeriesLegend) {
 				if (bSurfaceChart) {
 					this.legendLength = this.chart.plotArea.charts[0].compiledBandFormats.length;

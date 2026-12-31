@@ -4730,8 +4730,7 @@
         if(this.getObjectType() === AscDFH.historyitem_type_RadarSeries) {
             return false;
         }
-        const bVaryFlag = (this.parent.varyColors === true);
-        return bVaryFlag;
+        return this.parent.isVaryColors();
     };
     CSeriesBase.prototype.getDataStyleEntry = function(oChartStyle) {
         return oChartStyle.getDataEntry(this);
@@ -7276,11 +7275,22 @@
         }
     };
     /**
+     * A file that doesn't say anything about it means that the colors vary
+     */
+    CChartBase.prototype.isVaryColors = function() {
+        if(this.varyColors !== null) {
+            return this.varyColors === true;
+        }
+        // these two can't have the setting
+        const nType = this.getObjectType();
+        return nType !== AscDFH.historyitem_type_StockChart && nType !== AscDFH.historyitem_type_SurfaceChart;
+    };
+    /**
      * If each point has its own color. Bars, lines and points only have that if they are the only series of the
      * whole chart, also when the other series belong to a chart of another type.
      */
     CChartBase.prototype.isColoredByPoint = function() {
-        if(!this.varyColors) {
+        if(!this.isVaryColors()) {
             return false;
         }
         const nType = this.getObjectType();

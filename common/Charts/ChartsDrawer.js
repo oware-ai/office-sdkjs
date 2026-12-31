@@ -2347,7 +2347,7 @@ CChartsDrawer.prototype =
 				manualMax: manualMax,
 				axis: axis
 			};
-			arrayValues = this._correctDataValuesFromHeight(props, chartSpace);
+			arrayValues = this._correctDataValuesFromSize(props, chartSpace);
 		}
 
 		// TODO for 3d charts. review!
@@ -2469,8 +2469,7 @@ CChartsDrawer.prototype =
 	 * How many steps fit on a vertical axis before its labels touch each other
 	 */
 	_getMaxStepCount: function (axis, chartSpace) {
-		const isHorizontal = axis.axPos === window['AscFormat'].AX_POS_B || axis.axPos === window['AscFormat'].AX_POS_T;
-		const labelHeight = isHorizontal || !this.plotAreaHeight ? 0 : chartSpace.getAxisLabelHeight(axis);
+		const labelHeight = this._isHorizontalAxis(axis) || !this.plotAreaHeight ? 0 : chartSpace.getAxisLabelHeight(axis);
 		if (labelHeight <= 0) {
 			return Infinity;
 		}
@@ -2483,6 +2482,95 @@ CChartsDrawer.prototype =
 			height -= isRadar ? 2 * outerLabels : outerLabels + labelHeight / 2;
 		}
 		return (isRadar ? height / 2 : height) / labelHeight;
+	},
+
+	_isHorizontalAxis: function (axis) {
+		return axis.axPos === window['AscFormat'].AX_POS_B || axis.axPos === window['AscFormat'].AX_POS_T;
+	},
+
+	_correctDataValuesFromSize: function (props, chartSpace) {
+		if (this._isHorizontalAxis(props.axis) && !chartSpace.isChartEx() && this.plotAreaWidth > 0) {
+			return this._correctDataValuesFromWidth(props, chartSpace);
+		}
+		return this._correctDataValuesFromHeight(props, chartSpace);
+	},
+
+	/**
+	 * Values of a horizontal axis with the steps Office uses. The step is the smallest round number that divides the
+	 * range of the data into no more parts than there is room for.
+	 */
+	_correctDataValuesFromWidth: function (props, chartSpace) {
+		const t = this;
+		const axis = props.axis;
+		if (!props.step || axis.bDelete) {
+			return props.arrayValues;
+		}
+		const getValues = function (step) {
+			return t._getArrayDataValues(step, props.axisMin, props.axisMax, props.manualMin, props.manualMax);
+		};
+		const maxCount = this._getMaxHorizontalStepCount(axis, chartSpace, props.arrayValues);
+		const range = props.axisMax - props.axisMin;
+		let step = props.step;
+		let values = props.arrayValues;
+		while (step * maxCount < range * (1 - 1e-9)) {
+			step = this._getLargerStep(step);
+			values = getValues(step) || values;
+		}
+
+		const labelsOverlap = this._getHorizontalOverlapCheck(axis, chartSpace);
+		while (values.length > 2 && labelsOverlap(values)) {
+			// every second label is left out, if the axis ends with a label then
+			const doubled = getValues(2 * step);
+			const isSameRange = doubled && doubled[0] === values[0] && doubled[doubled.length - 1] === values[values.length - 1];
+			step = isSameRange ? 2 * step : this._getLargerStep(step);
+			const newValues = isSameRange ? doubled : getValues(step);
+			if (!newValues) {
+				break;
+			}
+			values = newValues;
+		}
+		return values;
+	},
+
+	_getLargerStep: function (step) {
+		const firstDegree = this._getFirstDegree(step);
+		const result = this._getNextStep(firstDegree.val) * firstDegree.numPow;
+		return result > step ? result : 2 * step;
+	},
+
+	/**
+	 * How many steps have room on a horizontal axis. It depends on the text size and the width of the chart
+	 * without the legend, not on the labels of the other axis.
+	 */
+	_getMaxHorizontalStepCount: function (axis, chartSpace, values) {
+		const pointToMM = 25.4 / 72;
+		let width = this.plotAreaWidth;
+		if (!chartSpace.chart.plotArea.layout) {
+			const legend = chartSpace.chart.legend;
+			const positions = c_oAscChartLegendShowSettings;
+			const isBeside = legend && !legend.overlay && legend.legendPos !== positions.top && legend.legendPos !== positions.bottom;
+			width = chartSpace.extX - (isBeside ? legend.extX : 0) - 24 * pointToMM;
+		}
+		const stepWidth = Math.max((4 * chartSpace.getAxisLabelFontSize(axis) + 1.5) * pointToMM, 1.2 * chartSpace.getAxisLabelWidth(axis, values));
+		return Math.max(1, Math.floor(width / stepWidth));
+	},
+
+	/**
+	 * Returns a function that says if the labels of these values would overlap on a horizontal axis
+	 */
+	_getHorizontalOverlapCheck: function (axis, chartSpace) {
+		const layout = chartSpace.chart.plotArea.layout;
+		const isInner = layout && layout.layoutTarget === AscFormat.LAYOUT_TARGET_INNER;
+		const other = axis.crossAx;
+		const isValueAxis = other && other.getObjectType() === AscDFH.historyitem_type_ValAx;
+		const width = this.plotAreaWidth - (isInner ? 0 : chartSpace.getAxisLabelWidth(other, isValueAxis ? [other.min, other.max] : undefined));
+		return function (values) {
+			const count = values.length - 1;
+			const getWidth = function (index) {return chartSpace.getAxisLabelWidth(axis, [values[index]]);};
+			const last = getWidth(count);
+			const needed = Math.max(last + getWidth(count - 1), getWidth(0) + getWidth(1)) / 2;
+			return needed * count > width - (isInner ? 0 : last / 2);
+		};
 	},
 
 	_getNextStep: function (step) {
@@ -2816,6 +2904,7 @@ CChartsDrawer.prototype =
 		this.calcProp.pxToMM = 1 / AscCommon.g_dKoef_pix_to_mm;
 		if (predefinedRect) {
 			this.plotAreaHeight = predefinedRect.h;
+			this.plotAreaWidth = predefinedRect.w;
 		}
 
 		this.calcProp.pathH = 1000000000;
@@ -12180,7 +12269,7 @@ drawHBarChart.prototype = {
 		var shadeValue1 = 35000;
 		var t = this;
 
-		if (brushFill.fill.lin && null !== brushFill.fill.lin.angle) {
+		if (brushFill.fill.lin) {
 			var getCSolidColor = function (color, colorMod) {
 				var duplicateBrush = brushFill.createDuplicate();
 				var tempColor = new AscFormat.CUniFill();
