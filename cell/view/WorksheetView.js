@@ -469,6 +469,7 @@ function isAllowPasteLink(pastedWb) {
 		this.defaultColWidthChars = 0;
 		this.defaultColWidthPx = 0;
 		this.defaultRowHeightPx = 0;
+		this.defaultRowHeightPt = AscCommonExcel.oDefaultMetrics.RowHeight;
 		this.defaultRowDescender = 0;
 		this.defaultSpaceWidth = 0;
 		this.headersLeft = 0;
@@ -620,8 +621,9 @@ function isAllowPasteLink(pastedWb) {
 
 		this.maxRowHeightPx = AscCommonExcel.convertPtToPx(Asc.c_oAscMaxRowHeight);
 		this.defaultRowDescender = this.stringRender.lines[0].d;
-		AscCommonExcel.oDefaultMetrics.RowHeight = Math.min(Asc.c_oAscMaxRowHeight,
-			this.model.getDefaultHeight() || AscCommonExcel.convertPxToPt(this.headersHeightByFont));
+		this.defaultRowHeightPt = Math.min(Asc.c_oAscMaxRowHeight,
+			this.model.getDefaultHeight() || this.model.getDefaultHeightByFont(AscCommonExcel.convertPxToPt(this.headersHeightByFont)));
+		AscCommonExcel.oDefaultMetrics.RowHeight = this.defaultRowHeightPt;
 		this.defaultRowHeightPx = AscCommonExcel.convertPtToPx(AscCommonExcel.oDefaultMetrics.RowHeight);
 
 		var tmSpace = this._roundTextMetrics(this.stringRender.measureString(" "));
@@ -1068,7 +1070,7 @@ function isAllowPasteLink(pastedWb) {
 
 		var tm = this._roundTextMetrics(this.stringRender.measureString("A"));
 		var headersHeightByFont = tm.height;
-		this.defaultRowHeightForPrintPt = Math.min(Asc.c_oAscMaxRowHeight, this.model.getDefaultHeight() || AscCommonExcel.convertPxToPt(headersHeightByFont));
+		this.defaultRowHeightForPrintPt = Math.min(Asc.c_oAscMaxRowHeight, this.model.getDefaultHeight() || this.model.getDefaultHeightByFont(AscCommonExcel.convertPxToPt(headersHeightByFont)));
 
 		if (needReplacePpi) {
 			this.drawingCtx.ppiY = truePPIY;
@@ -1420,7 +1422,7 @@ function isAllowPasteLink(pastedWb) {
 				}
 			}
 		});
-		return (h < 0) ? AscCommonExcel.oDefaultMetrics.RowHeight : h;
+		return (h < 0) ? this.defaultRowHeightPt : h;
 	};
     WorksheetView.prototype._getRowDescender = function (i) {
         return (i < this.rows.length) ? this.rows[i].descender : this.defaultRowDescender;
@@ -2955,7 +2957,7 @@ function isAllowPasteLink(pastedWb) {
 
 		var isDefaultHeight;
 		if (hR < 0) {
-			hR = AscCommonExcel.oDefaultMetrics.RowHeight;
+			hR = this.defaultRowHeightPt;
 			isDefaultHeight = true;
 		}
 		r = this.rows[i] = new CacheRow();
@@ -3305,7 +3307,7 @@ function isAllowPasteLink(pastedWb) {
 		let printTitlesHeight = pageOptions.printTitlesHeight;
 		let printTitlesWidth = pageOptions.printTitlesWidth;
 		let _titleRange;
-		if (null !== printTitlesHeight) {
+		if (printTitlesHeight) {
 			AscCommonExcel.executeInR1C1Mode(AscCommonExcel.g_R1C1Mode, function () {
 				_titleRange = AscCommonExcel.g_oRangeCache.getAscRange(printTitlesHeight);
 			});
@@ -3317,7 +3319,7 @@ function isAllowPasteLink(pastedWb) {
 				tRow2 = undefined;
 			}
 		}
-		if (null !== printTitlesWidth) {
+		if (printTitlesWidth) {
 			AscCommonExcel.executeInR1C1Mode(AscCommonExcel.g_R1C1Mode, function () {
 				_titleRange = AscCommonExcel.g_oRangeCache.getAscRange(printTitlesWidth);
 			});
@@ -23684,7 +23686,9 @@ function isAllowPasteLink(pastedWb) {
 		}
 
 		pageOptions.asc_setOptions(obj);
-		this._changePrintTitles(obj.printTitlesWidth, obj.printTitlesHeight);
+		if (undefined !== obj.printTitlesWidth || undefined !== obj.printTitlesHeight) {
+			this._changePrintTitles(obj.printTitlesWidth, obj.printTitlesHeight);
+		}
 
 		// can come only from the preview
 		if (pageSetupObj.headerFooter) {

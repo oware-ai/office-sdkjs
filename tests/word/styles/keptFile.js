@@ -739,6 +739,42 @@ $(function ()
 		assert.deepEqual(get(), ["-", "-", "-", "-", "-"], "The links end there");
 	});
 
+	QUnit.test("Switches of a table of contents that we don't support", function (assert)
+	{
+		const change = function(instruction)
+		{
+			const toc = new CFieldInstructionParser().GetInstructionClass(instruction);
+			const pr = new Asc.CTableOfContentsPr();
+			pr.put_Hyperlink(toc.IsHyperlinks());
+			pr.put_OutlineRange(1, 2);
+			toc.SetPr(pr);
+			return toc.ToString();
+		};
+		assert.strictEqual(change('TOC \\o "1-3" \\h \\z \\u'), 'TOC \\o "1-2" \\h \\z \\u ');
+		assert.strictEqual(change('TOC \\b "My part" \\f C \\o "1-3" \\* MERGEFORMAT'), 'TOC \\o "1-2" \\b "My part" \\f C \\* MERGEFORMAT ');
+		assert.strictEqual(change('TOC \\o "1-3"'), 'TOC \\o "1-2" ');
+	});
+
+	QUnit.test("Tooltip of a hyperlink", function (assert)
+	{
+		AscTest.ClearDocument();
+		const paragraph = AscTest.CreateParagraph();
+		logicDocument.PushToContent(paragraph);
+		["", "My text"].forEach(function (text, index)
+		{
+			const hyperlink = new ParaHyperlink();
+			hyperlink.SetValue("https://example.com/");
+			hyperlink.SetToolTip(text);
+			const run = new AscWord.Run(paragraph);
+			run.AddText("link");
+			hyperlink.Add_ToContent(0, run);
+			paragraph.AddToContent(index, hyperlink);
+		});
+		Reopen();
+		const links = logicDocument.GetAllHyperlinks ? logicDocument.GetAllHyperlinks() : logicDocument.GetElement(0).Content.filter(item => item instanceof ParaHyperlink);
+		assert.deepEqual(links.map(link => link.ToolTip || ""), ["", "My text"], "Only the text that somebody set is saved");
+	});
+
 	QUnit.test("Types and behaviors of a building block", function (assert)
 	{
 		const glossary = logicDocument.GetGlossaryDocument();

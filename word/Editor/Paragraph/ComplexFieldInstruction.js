@@ -258,6 +258,7 @@ function CFieldInstructionTOC()
 	this.ForceTabLeader   = undefined;
 	this.Caption          = undefined;
 	this.CaptionOnlyText  = undefined;
+	this.OtherSwitches    = []; // Switches that we don't support, but keep
 }
 
 CFieldInstructionTOC.prototype = Object.create(AscWord.FieldInstructionBase.prototype);
@@ -389,6 +390,10 @@ CFieldInstructionTOC.prototype.GetCaptionOnlyText = function()
 {
 	return this.CaptionOnlyText;
 };
+CFieldInstructionTOC.prototype.AddOtherSwitch = function(letter, args)
+{
+	this.OtherSwitches.push({letter : letter, args : args});
+};
 CFieldInstructionTOC.prototype.SetPr = function(oPr)
 {
 	if (!(oPr instanceof Asc.CTableOfContentsPr))
@@ -490,7 +495,7 @@ CFieldInstructionTOC.prototype.ToString = function()
 	if(this.Caption !== undefined)
 	{
 		sInstr += "\\c ";
-		if(typeof this.Caption === "string" && this.Caption.length > 0)
+		if(this.Caption)
 		{
 			sInstr += "\"" + this.Caption + "\"";
 		}
@@ -498,13 +503,21 @@ CFieldInstructionTOC.prototype.ToString = function()
 	if(this.CaptionOnlyText !== undefined)
 	{
 		sInstr += "\\a ";
-		if(typeof this.CaptionOnlyText === "string" && this.CaptionOnlyText.length > 0)
+		if(this.CaptionOnlyText)
 		{
 			sInstr += "\"" + this.CaptionOnlyText + "\"";
 		}
 	}
 
-	return sInstr;
+	if (this.OtherSwitches.length && !sInstr.endsWith(" "))
+		sInstr += " ";
+
+	return sInstr + this.private_GetOtherSwitches();
+};
+CFieldInstructionTOC.prototype.private_GetOtherSwitches = function()
+{
+	const getArg = arg => /^[^\s"]+$/.test(arg) ? arg : "\"" + arg + "\"";
+	return this.OtherSwitches.map(({letter, args}) => ["\\" + letter].concat(args.map(getArg)).join(" ") + " ").join("");
 };
 CFieldInstructionTOC.prototype.IsTableOfFigures = function ()
 {
@@ -1738,8 +1751,6 @@ CFieldInstructionParser.prototype.private_ReadPAGEREF = function()
 };
 CFieldInstructionParser.prototype.private_ReadTOC = function()
 {
-	// TODO: \a, \b, \c, \d, \f, \l, \s, \z, \u
-
 	this.Result = new CFieldInstructionTOC();
 	var arrArguments;
 
@@ -1820,11 +1831,20 @@ CFieldInstructionParser.prototype.private_ReadTOC = function()
 				if (arrArguments.length > 0 && (typeof arrArguments[0] === "string"))
 					this.Result.SetCaptionOnlyText(arrArguments[0]);
 			}
+			else
+			{
+				this.private_ReadOtherSwitchTOC(sType);
+			}
 		}
 	}
 
 	if (!isOutline && !isStyles)
 		this.Result.SetHeadingRange(1, 9);
+};
+CFieldInstructionParser.prototype.private_ReadOtherSwitchTOC = function(type)
+{
+	if (type && -1 !== "bdflsuz*".indexOf(type))
+		this.Result.AddOtherSwitch(type, this.private_ReadArguments());
 };
 CFieldInstructionParser.prototype.private_ReadASK = function()
 {

@@ -5969,7 +5969,8 @@ function BinaryDocumentTableWriter(memory, doc, oMapCommentId, oNumIdMap, copyPa
 			this.memory.WriteString2(sValue);
 		}
         //Tooltip
-		var sTooltip = oHyperlink.GetToolTip();
+		// Only the text that somebody set: GetToolTip shows the address if there is none
+		var sTooltip = oHyperlink.ToolTip;
         if (null != sTooltip && "" != sTooltip)
         {
             this.memory.WriteByte(c_oSer_HyperlinkType.Tooltip);

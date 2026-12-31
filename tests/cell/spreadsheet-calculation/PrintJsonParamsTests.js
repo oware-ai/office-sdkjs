@@ -129,6 +129,48 @@ $(function () {
 		assert.strictEqual(printed.asc_getFitToWidth(), 0, "scale in the json params: not fitted");
 	});
 
+	QUnit.module("Page options");
+
+	QUnit.test("Page options without print titles leave the titles of the sheet", function (assert) {
+		const ws = api.wbModel.getWorksheet(0), view = api.wb.getWorksheet(0);
+		const getTitles = function () {
+			const name = api.wbModel.getDefinesNames("Print_Titles", ws.getId());
+			return name ? name.ref.split("!")[1] : null;
+		};
+		ws.PagePrintOptions.printTitlesWidth = ws.PagePrintOptions.printTitlesHeight = undefined;
+		view._changePrintTitles(null, "$1:$2");
+		assert.strictEqual(getTitles(), "$1:$2", "the sheet has titles");
+		view.savePageOptions(api.asc_getPageOptions(0));
+		assert.strictEqual(getTitles(), "$1:$2", "options that never read the titles");
+
+		const options = api.asc_getPageOptions(0, true, true);
+		assert.strictEqual(options.asc_getPrintTitlesHeight(), "$1:$2", "the dialog gets the titles");
+		view.savePageOptions(options);
+		assert.strictEqual(getTitles(), "$1:$2", "unchanged options of the dialog");
+		options.asc_setPrintTitlesHeight(null);
+		view.savePageOptions(options);
+		assert.strictEqual(getTitles(), null, "the titles are removed in the dialog");
+		ws.PagePrintOptions.initPrintTitles();
+	});
+
+	QUnit.test("The default row height of the file is used if it fits the font", function (assert) {
+		const ws = api.wbModel.getWorksheet(0), view = api.wb.getWorksheet(0), format = ws.oSheetFormatPr;
+		const fileHeight = format.dFileRowHeight;
+		const getHeight = function (height) {
+			format.dFileRowHeight = height;
+			return ws.getDefaultHeightByFont(14.25);
+		};
+		assert.strictEqual(getHeight(null), 14.25, "measured with the font");
+		assert.strictEqual(getHeight(15), 15, "another program rounds to a pixel more");
+		assert.strictEqual(getHeight(30), 14.25, "a height that is not from this font");
+		format.dFileRowHeight = fileHeight;
+
+		const oldHeight = view.defaultRowHeightPt;
+		view.defaultRowHeightPt = 15;
+		assert.strictEqual(view._getRowHeightReal(500), 15, "a row without its own height");
+		view.defaultRowHeightPt = oldHeight;
+	});
+
 	QUnit.module("Print pages of a sheet with automatic row heights");
 
 	QUnit.test("Rows with an automatic height are measured before the pages are laid out", function (assert) {

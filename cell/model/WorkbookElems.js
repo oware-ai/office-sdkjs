@@ -14136,9 +14136,9 @@ function RangeDataManagerElem(bbox, data)
 
 		this.ws = ws;
 
-		// only for passing from the interface
-		this.printTitlesWidth = null;
-		this.printTitlesHeight = null;
+		// only for passing from the interface: undefined until initPrintTitles, null if the sheet has no titles
+		this.printTitlesWidth = undefined;
+		this.printTitlesHeight = undefined;
 
 		return this;
 	}

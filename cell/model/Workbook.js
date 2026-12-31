@@ -9344,6 +9344,16 @@
 			dRes = this.oSheetFormatPr.oAllRow.h;
 		return dRes;
 	};
+	/**
+	 * The height of a row with the default font. The file has the height that the program that saved it measured:
+	 * it is used if it differs no more from ours than by the way of rounding (2 px), otherwise it is not from this font
+	 * @param {number} height the height that we measured, in points
+	 * @returns {number}
+	 */
+	Worksheet.prototype.getDefaultHeightByFont = function (height) {
+		const fileHeight = this.oSheetFormatPr.dFileRowHeight;
+		return fileHeight && Math.abs(fileHeight - height) <= 1.5 ? fileHeight : height;
+	};
 	Worksheet.prototype.getRowHeight = function(index) {
 		var res;
 		this._getRowNoEmptyWithAll(index, function(row){
