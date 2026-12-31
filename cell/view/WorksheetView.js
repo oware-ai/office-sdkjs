@@ -8679,6 +8679,7 @@ function isAllowPasteLink(pastedWb) {
 
 	WorksheetView.prototype._getFreezePaneOffset = function (type, range, bInsert) {
 		if (this.topLeftFrozenCell) {
+			// The boundary is the first scrolling cell. Deleting it leaves the frozen cells intact.
 			var lastCol = this.topLeftFrozenCell.getCol0();
 			var lastRow = this.topLeftFrozenCell.getRow0();
 			var row, col;
@@ -8692,7 +8693,7 @@ function isAllowPasteLink(pastedWb) {
 						col = lastCol + diffCol;
 					}
 				} else {
-					if (range.c2 <= lastCol) {
+					if (range.c2 < lastCol) {
 						diffCol = range.c2 - range.c1 + 1;
 					} else if (lastCol >= range.c1) {
 						diffCol = lastCol - range.c1;
@@ -8716,7 +8717,7 @@ function isAllowPasteLink(pastedWb) {
 						row = lastRow + diffRow;
 					}
 				} else {
-					if (range.r2 <= lastRow) {
+					if (range.r2 < lastRow) {
 						diffRow = range.r2 - range.r1 + 1;
 					} else if (lastRow >= range.r1) {
 						diffRow = lastRow - range.r1;

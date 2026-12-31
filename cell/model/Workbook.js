@@ -3333,6 +3333,9 @@
 	function getRangeComparator(api) {
 		const editorLocale = api && Asc.g_oLcidIdToNameMap[api.tmpLCID];
 		const locale = editorLocale ? editorLocale.split("_")[0] : (window.navigator && window.navigator.language) || "en";
+		// Builder can run without ICU, including when sorting numeric columns.
+		if ("undefined" === typeof Intl || !Intl.Collator)
+			return stringCompare;
 		const compare = new Intl.Collator(locale).compare;
 		if (!/^is(-|$)/i.test(locale) || Intl.Collator.supportedLocalesOf(locale).length) {
 			return compare;

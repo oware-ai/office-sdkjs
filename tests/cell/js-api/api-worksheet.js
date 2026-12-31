@@ -325,6 +325,32 @@
 		assert.strictEqual(sheet.GetPrintGridlines(), false, "GetPrintGridlines returns false after SetPrintGridlines(false)");
 	});
 
+	QUnit.test("Deleting the first scrolling row or column keeps the frozen pane", function (assert) {
+		const view = {topLeftFrozenCell: new AscCommon.CellAddress(2, 2, 0)};
+		const offset = AscCommonExcel.WorksheetView.prototype._getFreezePaneOffset.bind(view);
+		const type = Asc.c_oAscDeleteOptions;
+		assert.notOk(offset(type.DeleteRows, {r1: 2, r2: 2}, false), "First row after frozen rows");
+		assert.notOk(offset(type.DeleteColumns, {c1: 2, c2: 2}, false), "First column after frozen columns");
+		assert.deepEqual(offset(type.DeleteRows, {r1: 1, r2: 2}, false), {row: 1, col: 2}, "Only one frozen row deleted");
+		assert.deepEqual(offset(type.DeleteColumns, {c1: 0, c2: 1}, false), {row: 2, col: 0}, "Both frozen columns deleted");
+	});
+
+	QUnit.test("Sort in Builder without Intl", function (assert) {
+		const sheet = AscTest.JsApi.GetActiveSheet();
+		const intl = window.Intl;
+		const range = sheet.GetRange("A1:A2");
+		try {
+			window.Intl = undefined;
+			sheet.GetRange("A1").SetValue("Beta");
+			sheet.GetRange("A2").SetValue("Alpha");
+			range.SetSort("A1", "xlAscending", null, null, null, null, "xlNo", "xlSortColumns");
+			assert.strictEqual(sheet.GetRange("A1").GetValue(), "Alpha");
+		} finally {
+			window.Intl = intl;
+			range.Clear();
+		}
+	});
+
 	function recordFreezePane(fn) {
 		const proto = AscCommonExcel.WorksheetView.prototype;
 		const freezePane = proto.freezePane;
