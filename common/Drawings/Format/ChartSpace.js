@@ -7861,6 +7861,17 @@ function(window, undefined) {
 		}
 		return Array.isArray(series[0].dPt) && series[0].dPt.some(function (dPt) { return dPt.spPr; });
 	}
+	function isChartOfLines(chart) {
+		switch (chart.getObjectType()) {
+			case AscDFH.historyitem_type_LineChart:
+			case AscDFH.historyitem_type_ScatterChart:
+				return true;
+			case AscDFH.historyitem_type_RadarChart:
+				return chart.radarStyle !== AscFormat.RADAR_STYLE_FILLED;
+			default:
+				return false;
+		}
+	}
 	CChartSpace.prototype.recalculateLegend = function () {
 		if (this.chart && this.chart.legend) {
 			let aCharts = this.isChartEx() ? [this.chart.plotArea.plotAreaRegion] : this.chart.plotArea.charts;
@@ -9872,7 +9883,7 @@ function(window, undefined) {
 								ser.compiledSeriesPen.merge(ser.spPr.ln);
 
 
-							if (!(oChart.getObjectType() === AscDFH.historyitem_type_LineChart || oChart.getObjectType() === AscDFH.historyitem_type_ScatterChart)) {
+							if (!isChartOfLines(oChart)) {
 								var base_fills = getArrayFillsFromBase(style.fill2, getMaxIdx(pts));
 								for (var i = 0; i < pts.length; ++i) {
 									var compiled_brush = new AscFormat.CUniFill();
@@ -10357,6 +10368,7 @@ function(window, undefined) {
 						pts = ser.getNumPts();
 						var series_marker = ser.marker;
 						var brushes = getArrayFillsFromBase(fill, getMaxIdx(pts));
+						var line_fills = getArrayFillsFromBase(line, getMaxIdx(pts));
 
 						for (var i = 0; i < pts.length; ++i) {
 							var d_pt = null;
@@ -10391,10 +10403,9 @@ function(window, undefined) {
 							} else {
 								compiled_marker.spPr.setFill(AscFormat.CreateNoFillUniFill());
 							}
-							compiled_marker.spPr.Fill.merge(pts[i].brush);
 							if (!compiled_marker.spPr.ln)
 								compiled_marker.spPr.setLn(new AscFormat.CLn());
-							compiled_marker.spPr.ln.merge(pts[i].pen);
+							compiled_marker.spPr.ln.setFill(line_fills[pts[i].idx]);
 							compiled_marker.merge(series_marker);
 
 							if (d_pt) {

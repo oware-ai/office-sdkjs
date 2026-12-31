@@ -523,6 +523,40 @@ $(function ()
 		assert.deepEqual(GetSteps(0, 15750000, 300, 10, 2000000), [5000000, 0, 20000000], "Long labels");
 	});
 
+	QUnit.test("Points with colors of their own are drawn completely", function (assert)
+	{
+		const GetChart = function (type, change)
+		{
+			const chartSpace = AddApiChart(type, 2).Chart;
+			const chart = chartSpace.chart.plotArea.charts[0];
+			while (chart.series.length > 1)
+				chart.removeSeries(1);
+			chart.series[0].setSpPr(null);
+			chart.series[0].setMarker(null);
+			chart.setVaryColors(null);
+			change(chart);
+			chartSpace.handleUpdateInternalChart();
+			chartSpace.recalculate();
+			return chartSpace;
+		};
+		const chartSpace = GetChart("scatter", function (chart) {chart.setScatterStyle(AscFormat.SCATTER_STYLE_LINE_MARKER);});
+		const series = chartSpace.chart.plotArea.charts[0].series[0];
+		assert.ok(series.xVal, "Has x values");
+		series.compiledSeriesMarker = null;
+		const value = chartSpace.chartObj._getScatterPointVal(series, 1);
+		assert.strictEqual(value.yPoint, series.getNumPts()[1], "Marker of the point is known");
+		series.getNumPts().forEach(function (point)
+		{
+			assert.deepEqual(point.compiledMarker.pen.Fill.fill.color.RGBA, point.compiledMarker.brush.fill.color.RGBA, "Outline of marker " + point.idx);
+		});
+
+		const drawer = chartSpace.chartObj;
+		const cache = {pts : ["a", "b", "c"]};
+		const radar = {getObjectType : function () {return AscDFH.historyitem_type_RadarSeries;}};
+		assert.deepEqual([1, 2, 3].map(function (index) {return drawer._getLinePoint(radar, cache, index);}), ["b", "c", "a"], "Lines of a radar chart");
+		assert.strictEqual(drawer._getLinePoint(series, cache, 3), undefined, "Other lines have an end");
+	});
+
 	QUnit.test("Colors vary if the file says nothing about it", function (assert)
 	{
 		const GetColors = function (type, count, varyColors)

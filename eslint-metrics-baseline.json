@@ -751,7 +751,7 @@
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculatePenBrush = function () {": 60,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculatePivotReferences = function () {": 46,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculatePlotAreaChartBrush = function () {": 22,
-		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateSeriesColors = function () {": 146,
+		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateSeriesColors = function () {": 145,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.recalculateUpDownBars = function () {": 70,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.remove = function () {": 25,
 		"common/Drawings/Format/ChartSpace.js | CChartSpace.prototype.updateLinks = function () {": 21,

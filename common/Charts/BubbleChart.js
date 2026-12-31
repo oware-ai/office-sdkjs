@@ -134,7 +134,9 @@
 		marker.setSymbol(AscFormat.SYMBOL_CIRCLE);
 		marker.setSize(defaults.size);
 		marker.setSpPr(new AscFormat.CSpPr());
-		marker.spPr.setFill(defaults.brush.createDuplicate());
+		// markers without a fill, like crosses, have the color in the line
+		const isLineOnly = defaults.brush.fill instanceof AscFormat.CNoFill && defaults.pen && defaults.pen.Fill;
+		marker.spPr.setFill((isLineOnly ? defaults.pen.Fill : defaults.brush).createDuplicate());
 		marker.spPr.setLn(new AscFormat.CLn());
 		marker.spPr.ln.setFill(AscFormat.CreateNoFillUniFill());
 

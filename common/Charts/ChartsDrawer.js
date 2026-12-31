@@ -2209,7 +2209,7 @@ CChartsDrawer.prototype =
 			if(xPoint) {
 				yVal = yPoint ? parseFloat(yPoint.val) : 0;
 				xVal = parseFloat(xPoint.val);
-				res = {x: xVal, y: yVal};
+				res = {x: xVal, y: yVal, xPoint: xPoint, yPoint: yPoint};
 			}
 		} else if(yNumCache) {
 			yPoint = yNumCache.getPtByIndex(idx);
@@ -3184,7 +3184,7 @@ CChartsDrawer.prototype =
 					if(byIdx) {
 						point = numCache.getPtByIndex(j + pointDiff);
 					} else {
-						point = numCache.pts[j + pointDiff];
+						point = this._getLinePoint(seria, numCache, j + pointDiff);
 					}
 
 					if (point && point.pen) {
@@ -3199,6 +3199,14 @@ CChartsDrawer.prototype =
 				}
 			}
 		}
+	},
+
+	/**
+	 * The point whose colors a line has. The last line of a radar chart leads back to the first point.
+	 */
+	_getLinePoint: function (seria, numCache, index) {
+		const isClosing = index === numCache.pts.length && seria.getObjectType() === AscDFH.historyitem_type_RadarSeries;
+		return numCache.pts[isClosing ? 0 : index];
 	},
 
 	drawPathsPoints: function (paths, series, bIsYVal) {
