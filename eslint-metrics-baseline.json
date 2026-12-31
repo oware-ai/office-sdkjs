@@ -1472,7 +1472,7 @@
 		"word/Editor/GraphicObjects/GraphicObjects.js | unGroupSelectedObjects: function()": 26,
 		"word/Editor/GraphicObjects/WrapManager.js | calculate: function(drawing)": 41,
 		"word/Editor/GraphicObjects/WrapManager.js | checkRanges: function(x0, y0, x1, y1, Y0sp, Y1Ssp, LeftField, RightField, hdrFtrRa, docContent, bMathWrap)": 62,
-		"word/Editor/GraphicObjects/WrapManager.js | getArrayWrapIntervals: function(x0, y0, x1, y1, LeftField, RightField, ret, bMathWrap)": 58,
+		"word/Editor/GraphicObjects/WrapManager.js | getArrayWrapIntervals: function(x0, y0, x1, y1, LeftField, RightField, ret, bMathWrap)": 41,
 		"word/Editor/GraphicObjects/WrapManager.js | getIntersection: function(y)": 21,
 		"word/Editor/HeaderFooter.js | Recalculate : function(Page_abs, SectPr)": 29,
 		"word/Editor/HeaderFooter.js | Selection_SetStart : function(X, Y, PageIndex, MouseEvent, bActivate)": 46,

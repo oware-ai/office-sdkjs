@@ -164,7 +164,7 @@ function ParaDrawing(W, H, GraphicObj, DrawingDocument, DocumentContent, Parent)
 	//--------------------------------------------------------
 	this.wrappingType = WRAPPING_TYPE_THROUGH;
 	this.useWrap      = true;
-	this.wrapText     = undefined; // sides with text (wrapText of the file), the layout always uses both sides
+	this.wrapText     = undefined; // sides with text (wrapText of the file): both, the largest, left or right
 
 	if (typeof CWrapPolygon !== "undefined")
 		this.wrappingPolygon = new CWrapPolygon(this);

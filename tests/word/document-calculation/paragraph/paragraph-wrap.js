@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 
 $(function () {
@@ -338,5 +343,65 @@ $(function () {
 		
 		AscTest.SetCompatibilityMode(AscCommon.document_compatibility_mode_Current);
 		
+	});
+
+	QUnit.test("Test text on one side of a drawing", function(assert)
+	{
+		// The values of wrapText in the file
+		const BOTH = 0, LARGEST = 1, LEFT = 2, RIGHT = 3;
+		const LEFT_FIELD  = L_FIELD;
+		const RIGHT_FIELD = PAGE_W - R_FIELD;
+		const text = "The quick brown fox jumps over the lazy dog";
+
+		// x0, x1: of the drawing in characters. Returns the parts of the first line that have text
+		function getRanges(x0, x1, side, type)
+		{
+			initDocument();
+			const p = logicDocument.GetElement(0);
+			AscTest.AddTextToParagraph(p, text);
+			const drawing = addFlowImageToParagraph(p, (x1 - x0) * charWidth, 50, x0 * charWidth, 40);
+			drawing.Set_WrappingType(type || WRAPPING_TYPE_SQUARE);
+			drawing.SetWrapText(side);
+			drawing.wrappingPolygon.setEdited(true);
+			drawing.wrappingPolygon.setArrRelPoints([{x : 0, y : 0}, {x : 0, y : 21600}, {x : 21600, y : 21600}, {x : 21600, y : 0}]);
+			AscTest.Recalculate();
+			const res = [];
+			for (let i = 0; i < p.getRangeCount(0); ++i)
+			{
+				const range = p.getRange(0, i);
+				if (range.XEnd - range.X > 0.001)
+					res.push([range.X, range.XEnd]);
+			}
+			return res;
+		}
+		function check(x0, x1, side, expected, message, type)
+		{
+			const ranges = getRanges(x0, x1, side, type);
+			assert.strictEqual(ranges.length, expected.length, message);
+			expected.forEach(function(range, index)
+			{
+				assert.close(ranges[index] && ranges[index][0], range[0], 0.001, message + ", start");
+				assert.close(ranges[index] && ranges[index][1], range[1], 0.001, message + ", end");
+			});
+		}
+		const left  = x => [LEFT_FIELD, x * charWidth];
+		const right = x => [x * charWidth, RIGHT_FIELD];
+
+		check(60, 75, BOTH, [left(60), right(75)], "Both sides");
+		check(60, 75, undefined, [left(60), right(75)], "Not in the file");
+		[WRAPPING_TYPE_SQUARE, WRAPPING_TYPE_TIGHT, WRAPPING_TYPE_THROUGH].forEach(function(type)
+		{
+			check(60, 75, LEFT, [left(60)], "Left, type " + type, type);
+			check(60, 75, RIGHT, [right(75)], "Right, type " + type, type);
+			check(60, 75, LARGEST, [right(75)], "Largest is right, type " + type, type);
+			check(80, 95, LARGEST, [left(80)], "Largest is left, type " + type, type);
+		});
+		check(60, 80, LARGEST, [right(80)], "Both are the same");
+		check(0, 10, RIGHT, [[LEFT_FIELD, RIGHT_FIELD]], "Outside of the text on the left");
+		check(130, 140, RIGHT, [[LEFT_FIELD, RIGHT_FIELD]], "Outside of the text on the right");
+
+		const free = getRanges(0, 10, BOTH);
+		const pushed = getRanges(20, 35, LEFT);
+		assert.deepEqual(pushed, free, "No room on the left: the whole line");
 	});
 });
