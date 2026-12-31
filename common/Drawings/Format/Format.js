@@ -8435,6 +8435,9 @@
 			if (oOther.name) {
 				this.setName(oOther.name);
 			}
+			if (oOther.isHidden != null) {
+				this.setIsHidden(oOther.isHidden);
+			}
 			if (oOther.descr) {
 				this.setDescr(oOther.descr);
 			}

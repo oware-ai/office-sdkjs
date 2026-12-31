@@ -183,6 +183,25 @@ $(function ()
 		assert.deepEqual(links[1].Kept.Values, {w4 : 0}, "Not the subdocument anymore");
 	});
 
+	QUnit.test("Subdocument flag before the address, as written by the converter", function (assert)
+	{
+		// The SDK writes the address first, so reopening its own output misses this case.
+		const item = (type, bytes) => [type, bytes.length, 0, 0, 0, ...bytes];
+		const address = Array.from("chapter.docx").flatMap(c => [c.charCodeAt(0), 0]);
+		const run = item(5, item(8, item(0, address)));
+		const link = item(10, [...item(7, [1]), ...item(1, address), ...item(0, run)]);
+		const paragraph = item(0, item(2, link));
+		// One document table at offset 6.
+		const data = new Uint8Array([1, 6, 6, 0, 0, 0, paragraph.length, 0, 0, 0, ...paragraph]);
+		WithZLib(function() {
+			new AscCommonWord.BinaryFileReader(logicDocument, {}).ReadFromStream(new AscCommon.FT_Stream2(data, data.length));
+		});
+		Reopen();
+		const result = logicDocument.GetElement(0).Content.find(item => item instanceof ParaHyperlink);
+		assert.strictEqual(result.GetValue(), "chapter.docx");
+		assert.strictEqual(result.Kept.Get("w7"), 1, "Still a subdocument after saving");
+	});
+
 	QUnit.test("Columns and place of bookmarks and moved text", function (assert)
 	{
 		g_oTableId.TurnOff(); // the classes of moved text use the table directly, not the one of the tests
@@ -715,6 +734,8 @@ $(function ()
 		AddTextBox(false);
 		inline.docPr.setIsHidden(true);
 		anchor.docPr.setIsHidden(true);
+		assert.ok(inline.Copy().IsHidden(), "Copying an inline drawing keeps it hidden");
+		assert.ok(anchor.Copy().IsHidden(), "Copying a floating drawing keeps it hidden");
 
 		for (let trip = 1; trip < 3; ++trip)
 		{

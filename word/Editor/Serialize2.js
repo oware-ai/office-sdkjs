@@ -12164,11 +12164,15 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 			paragraphContent.AddToContentToEnd(oMRun);
 		}
 		else if (c_oSerParType.Hyperlink == type) {
-		    var oNewHyperlink = new ParaHyperlink();
-		    oNewHyperlink.SetParagraph(paragraph);
-		    res = this.bcr.Read1(length, function (t, l) {
-		        return oThis.ReadHyperlink(t, l, oNewHyperlink, paragraphContent);
-		    });
+			const oNewHyperlink = new ParaHyperlink();
+			oNewHyperlink.SetParagraph(paragraph);
+			// The converter can put the subdocument flag before the address.
+			// SetValue clears metadata for a changed target, so attach it after reading all fields.
+			const properties = {};
+			res = this.bcr.Read1(length, function (t, l) {
+				return oThis.ReadHyperlink(t, l, oNewHyperlink, properties);
+			});
+			oNewHyperlink.SetKept(properties.Kept);
 			oNewHyperlink.Check_Content();
 			paragraphContent.AddToContentToEnd(oNewHyperlink);
 		}
@@ -12431,10 +12435,9 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
 		}
 		return res;
 	};
-    this.ReadHyperlink = function (type, length, oNewHyperlink, paragraphContent) {
+    this.ReadHyperlink = function (type, length, oNewHyperlink, properties) {
         var res = c_oSerConstants.ReadOk;
         var oThis = this;
-		let paragraph = paragraphContent.GetParagraph();
         if (c_oSer_HyperlinkType.Link === type) {
 			oNewHyperlink.SetValue(this.stream.GetString2LE(length));
         }
@@ -12449,7 +12452,7 @@ function Binary_DocumentTableReader(doc, oReadResult, openParams, stream, curNot
                 return oThis.ReadParagraphContent(t, l, oNewHyperlink);
             });
         }
-        else if (!AscWord.KeptValues.ReadItem(oNewHyperlink, KEPT_HYPERLINK_TYPES, this.stream, type, length))
+        else if (!AscWord.KeptValues.ReadItem(properties, KEPT_HYPERLINK_TYPES, this.stream, type, length))
             res = c_oSerConstants.ReadUnknown;
         return res;
     }
