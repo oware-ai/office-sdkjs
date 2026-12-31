@@ -3124,18 +3124,13 @@
 			if (this.brush.fill && this.brush.fill.type === Asc.c_oAscFill.FILL_TYPE_GRAD) {
 				var oGradFill = this.brush.fill;
 				if (!oGradFill.lin && !oGradFill.path) {
-					if (oStyleBrush &&
-						oStyleBrush.fill &&
-						oStyleBrush.fill.type === Asc.c_oAscFill.FILL_TYPE_GRAD &&
-						oStyleBrush.fill.lin) {
-						oLin = oStyleBrush.fill.lin.createDuplicate();
-					} else {
-						oLin = new AscFormat.GradLin();
-						oLin.setScale(false);
-						oLin.setAngle(0);
-						oGradFill.setLin(oLin);
-					}
+					oLin = new AscFormat.GradLin();
+					oLin.setScale(null);
+					oLin.setAngle(null);
 					oGradFill.setLin(oLin);
+				}
+				if (oGradFill.lin) {
+					oGradFill.lin.inherit(oStyleBrush && oStyleBrush.fill && oStyleBrush.fill.lin);
 				}
 			}
 		};

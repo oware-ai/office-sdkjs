@@ -2110,6 +2110,8 @@ function BinaryPPTYLoader()
     this.ReadGradLin = function()
     {
         var _lin = new AscFormat.GradLin();
+        _lin.setAngle(null);
+        _lin.setScale(null);
         var s = this.stream;
 
         var _rec_start = s.cur;

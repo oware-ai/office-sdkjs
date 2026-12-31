@@ -3413,8 +3413,8 @@ function CBinaryFileWriter()
                 {
                     oThis.StartRecord(1);
                     oThis.WriteUChar(g_nodeAttributeStart);
-                    oThis._WriteInt1(0, fill.lin.angle);
-                    oThis._WriteBool1(1, fill.lin.scale);
+                    oThis._WriteInt2(0, fill.lin.angle);
+                    oThis._WriteBool2(1, fill.lin.scale);
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }

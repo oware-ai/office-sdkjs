@@ -2008,7 +2008,7 @@ CShapeDrawer.prototype =
 
                 const nTransparent = this.UniFill.transparent;
                 let bUseGlobalAlpha = (null !== nTransparent && undefined !== nTransparent);
-                const aColors = _fill.colors;
+                const aColors = _fill.getDrawingStops();
                 const nClrCount = aColors.length;
                 if(_fill.path && AscCommon.AscBrowser.isMozilla && bUseGlobalAlpha)
                 {

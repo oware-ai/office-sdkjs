@@ -924,6 +924,111 @@ $(function ()
 		assert.deepEqual(copy.fill.path.getCircle(10, 10, 40, 50), {x : 10, y : 10, r : 50}, "From the corner to the opposite corner");
 	});
 
+	function CreateGradient(stops, lin)
+	{
+		const unifill = new AscFormat.CUniFill();
+		unifill.setFill(new AscFormat.CGradFill());
+		stops.forEach(function (values)
+		{
+			const stop = new AscFormat.CGs();
+			stop.setPos(values[0]);
+			stop.setColor(AscFormat.CreateUniColorRGB(values[1], values[2], values[3]));
+			stop.color.RGBA = {R : values[1], G : values[2], B : values[3], A : values[4] === undefined ? 255 : values[4]};
+			unifill.fill.addColor(stop);
+		});
+		unifill.fill.setLin(lin);
+		return unifill;
+	}
+
+	QUnit.test("Colors between the stops of a gradient", function (assert)
+	{
+		// The green value of the drawn stops at the given place
+		function GetValue(unifill, pos)
+		{
+			const stops = unifill.fill.getDrawingStops();
+			const index = Math.max(1, stops.findIndex(stop => stop.pos >= pos));
+			const [start, end] = [stops[index - 1], stops[index]];
+			const from = start.color.RGBA.G;
+			return Math.round(from + (end.color.RGBA.G - from) * (pos - start.pos) / (end.pos - start.pos));
+		}
+		const black = [0, 0, 0, 0];
+		const white = [100000, 255, 255, 255];
+		// Measured in PowerPoint, Word and Excel
+		[45, 87, 125, 157, 187, 209, 228, 242, 251].forEach(function (expected, index)
+		{
+			const pos = (index + 1) * 10000;
+			assert.ok(Math.abs(GetValue(CreateGradient([black, white]), pos) - expected) <= 3, "From black to white at " + pos);
+			const back = CreateGradient([[0, 255, 255, 255], [100000, 0, 0, 0]]);
+			assert.ok(Math.abs(GetValue(back, 100000 - pos) - expected) <= 3, "From white to black at " + (100000 - pos));
+		});
+
+		const unifill = CreateGradient([black, [100000, 255, 255, 255, 0]]);
+		assert.strictEqual(unifill.fill.getDrawingStops()[4].color.RGBA.A, 128, "Transparency is even");
+		assert.strictEqual(unifill.fill.colors.length, 2, "The gradient itself stays");
+
+		[
+			[[black, [50000, 128, 128, 128], white], "Three stops"],
+			[[[20000, 0, 0, 0], white], "Not from the edge"],
+			[[black, [80000, 255, 255, 255]], "Not to the edge"],
+			[[black, [100000, 0, 0, 0, 0]], "One color"]
+		].forEach(function (test)
+		{
+			assert.strictEqual(CreateGradient(test[0]).fill.getDrawingStops().length, test[0].length, test[1]);
+		});
+
+		unifill.fill.isCellFill = true;
+		assert.strictEqual(unifill.createDuplicate().fill.getDrawingStops().length, 2, "A cell in Excel");
+	});
+
+	QUnit.test("Gradient without an angle", function (assert)
+	{
+		function Create(angle, scale)
+		{
+			const lin = new AscFormat.GradLin();
+			lin.setAngle(angle);
+			lin.setScale(scale);
+			return CreateGradient([[0, 255, 0, 0], [100000, 255, 255, 0]], lin);
+		}
+		function SaveAndOpen(unifill)
+		{
+			const writer = new AscCommon.CBinaryFileWriter();
+			writer.WriteRecord1(0, unifill, writer.WriteUniFill);
+			const reader = new AscCommon.BinaryPPTYLoader();
+			reader.stream = new AscCommon.FileStream(writer.data, writer.pos);
+			reader.stream.GetUChar();
+			return reader.ReadUniFill().fill.lin;
+		}
+		assert.strictEqual(SaveAndOpen(Create(null, null)).angle, null, "The missing angle is not made up");
+		assert.strictEqual(SaveAndOpen(Create(null, null)).scale, null, "Nor is the scale");
+		assert.strictEqual(SaveAndOpen(Create(0, false)).angle, 0);
+		assert.strictEqual(SaveAndOpen(Create(0, false)).scale, false);
+
+		const slide = AddSlide();
+		const shape = AddTextShape(slide, "q");
+		const fills = shape.Get_Theme().themeElements.fmtScheme.fillStyleLst;
+		const old = fills[2];
+		fills[2] = Create(2700000, false);
+		function GetAngle(lin, styleIndex)
+		{
+			const style = AscFormat.CreateDefaultShapeStyle();
+			style.fillRef.setIdx(styleIndex);
+			shape.setStyle(style);
+			const fill = Create(0, false);
+			fill.fill.setLin(lin);
+			shape.spPr.setFill(fill);
+			shape.recalcStyle && shape.recalcStyle();
+			shape.recalcFill();
+			shape.recalculate();
+			return shape.brush.fill.lin.angle;
+		}
+		assert.strictEqual(GetAngle(Create(null, false).fill.lin, 3), 2700000, "From the gradient of the style");
+		assert.strictEqual(GetAngle(null, 3), 2700000, "Without a direction at all");
+		assert.strictEqual(shape.spPr.Fill.fill.lin, null, "The shape itself stays");
+		assert.strictEqual(GetAngle(Create(null, false).fill.lin, 0), 0, "The style has no gradient");
+		assert.strictEqual(GetAngle(Create(0, false).fill.lin, 3), 0, "The own angle counts");
+		fills[2] = old;
+	});
+
 	QUnit.test("Fonts of a theme for other scripts", function (assert)
 	{
 		const scheme = new AscFormat.FontScheme();

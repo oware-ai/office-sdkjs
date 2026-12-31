@@ -477,7 +477,7 @@
 			} else if (cellName === "FillGradientAngle") {
 				let themedFillIsGradient = getMedifiersResult && getMedifiersResult.fill instanceof AscFormat.CGradFill;
 				if (themedFillIsGradient && getMedifiersResult.fill.lin) {
-					result = getMedifiersResult.fill.lin.angle;
+					result = getMedifiersResult.fill.lin.getAngle();
 				} else {
 					return initialDefaultValue;
 				}

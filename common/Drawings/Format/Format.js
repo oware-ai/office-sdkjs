@@ -5889,6 +5889,7 @@
 			return ret;
 		};
 
+		// The angle and the scale are null when the file does not have them, see inherit
 		function GradLin() {
 			CBaseNoIdObject.call(this);
 			this.angle = 5400000;
@@ -5899,8 +5900,26 @@
 		GradLin.prototype.setAngle = function (angle) {
 			this.angle = angle;
 		};
+		GradLin.prototype.getAngle = function () {
+			return this.angle || 0;
+		};
+		GradLin.prototype.getScale = function () {
+			return !!this.scale;
+		};
 		GradLin.prototype.setScale = function (scale) {
 			this.scale = scale;
+		};
+		/**
+		 * Takes what is missing from the gradient of the style. Without one, the gradient goes from left to right
+		 * @param {?GradLin} lin
+		 */
+		GradLin.prototype.inherit = function (lin) {
+			if (this.angle === null) {
+				this.setAngle(lin ? lin.getAngle() : 0);
+			}
+			if (this.scale === null) {
+				this.setScale(!!lin && lin.getScale());
+			}
 		};
 		GradLin.prototype.Write_ToBinary = function (w) {
 			writeLong(w, this.angle);
@@ -5997,6 +6016,7 @@
 
 			this.rotateWithShape = null;
 			this.kept = undefined; // how the gradient is repeated, see KeptValues
+			this.isCellFill = false; // Excel blends the colors of cells evenly, see getDrawingStops
 		}
 
 		InitClass(CGradFill, CBaseFill, 0);
@@ -6140,7 +6160,47 @@
 				duplicate.rotateWithShape = this.rotateWithShape;
 
 			duplicate.kept = this.kept;
+			duplicate.isCellFill = this.isCellFill;
 			return duplicate;
+		};
+		/**
+		 * The stops for drawing. Office blends two colors from edge to edge lighter than halfway: black and white meet at
+		 * 187 and not at 128. It blends evenly when there are more stops, or when a stop is not at the edge
+		 * @return {{pos: number, color: CUniColor}[]}
+		 */
+		CGradFill.prototype.getDrawingStops = function () {
+			const colors = this.colors;
+			if (this.isCellFill || colors.length !== 2 || colors[0].pos !== 0 || colors[1].pos !== 100000) {
+				return colors.slice();
+			}
+			const start = colors[0].color.RGBA;
+			const end = colors[1].color.RGBA;
+			if (start.R === end.R && start.G === end.G && start.B === end.B) {
+				return colors.slice();
+			}
+
+			// The part of the lighter value at the given distance from the darker one
+			const getPart = function (distance) {
+				return distance * (1.94 - 0.94 * distance);
+			};
+			const blend = function (from, to, distance) {
+				return Math.round(to > from ? from + (to - from) * getPart(distance) : to + (from - to) * getPart(1 - distance));
+			};
+			const COUNT = 8;
+			const stops = [colors[0]];
+			for (let i = 1; i < COUNT; ++i) {
+				const distance = i / COUNT;
+				const color = new CUniColor();
+				color.RGBA = {
+					R: blend(start.R, end.R, distance),
+					G: blend(start.G, end.G, distance),
+					B: blend(start.B, end.B, distance),
+					A: Math.round(start.A + (end.A - start.A) * distance)
+				};
+				stops.push({pos: distance * 100000, color: color});
+			}
+			stops.push(colors[1]);
+			return stops;
 		};
 		CGradFill.prototype.compare = function (fill) {
 			if (fill == null || fill.type !== c_oAscFill.FILL_TYPE_GRAD) {
@@ -16773,8 +16833,8 @@
 
 					if (_fill.lin) {
 						ret.fill.GradType = c_oAscFillGradType.GRAD_LINEAR;
-						ret.fill.LinearAngle = _fill.lin.angle;
-						ret.fill.LinearScale = _fill.lin.scale;
+						ret.fill.LinearAngle = _fill.lin.getAngle();
+						ret.fill.LinearScale = _fill.lin.getScale();
 					} else if (_fill.path) {
 						ret.fill.GradType = c_oAscFillGradType.GRAD_PATH;
 						ret.fill.PathType = 0;

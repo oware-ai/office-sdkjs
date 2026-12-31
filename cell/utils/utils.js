@@ -353,6 +353,7 @@
 			} else if (fill.gradientFill) {
 				oUniFill = new AscFormat.CUniFill();
 				oUniFill.fill = new AscFormat.CGradFill();
+				oUniFill.fill.isCellFill = true;
 				if (fill.gradientFill.type === Asc.c_oAscFillGradType.GRAD_LINEAR) {
 					oUniFill.fill.lin = new AscFormat.GradLin();
 					oUniFill.fill.lin.angle = fill.gradientFill.degree * 60000;

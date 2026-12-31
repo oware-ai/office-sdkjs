@@ -1155,7 +1155,7 @@
 
 				let gradient = "";
 				if (unifill.fill.lin) // leinear
-					gradient = "\n\t\t\tApi.CreateLinearGradientFill([" + strColor + "\n\t\t\t], " + unifill.fill.lin.angle + ")";
+					gradient = "\n\t\t\tApi.CreateLinearGradientFill([" + strColor + "\n\t\t\t], " + unifill.fill.lin.getAngle() + ")";
 				else if (unifill.fill.path) // radial
 					gradient = "\n\t\t\tApi.CreateRadialGradientFill([" + strColor + "\n\t\t\t])";
 
@@ -1805,7 +1805,7 @@
 
 				let gradient = "";
 				if (unifill.fill.lin) // leinear
-					gradient = "\n\t\t\tApi.CreateLinearGradientFill([" + strColor + "\n\t\t\t], " + unifill.fill.lin.angle + ")";
+					gradient = "\n\t\t\tApi.CreateLinearGradientFill([" + strColor + "\n\t\t\t], " + unifill.fill.lin.getAngle() + ")";
 				else if (unifill.fill.path) // radial
 					gradient = "\n\t\t\tApi.CreateRadialGradientFill([" + strColor + "\n\t\t\t])";
 
@@ -2361,7 +2361,7 @@
 
 				let gradient = "";
 				if (unifill.fill.lin) // leinear
-					gradient = "\n\t\t\tApi.CreateLinearGradientFill([" + strColor + "\n\t\t\t], " + unifill.fill.lin.angle + ")";
+					gradient = "\n\t\t\tApi.CreateLinearGradientFill([" + strColor + "\n\t\t\t], " + unifill.fill.lin.getAngle() + ")";
 				else if (unifill.fill.path) // radial
 					gradient = "\n\t\t\tApi.CreateRadialGradientFill([" + strColor + "\n\t\t\t])";
 
