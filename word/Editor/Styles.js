@@ -8039,6 +8039,23 @@ CStyles.prototype =
             Styles.Style[StyleId] = this.Style[StyleId].Copy();
         }
 
+        // new CStyles() comes with its own default styles: keep only those this one lacks. Names are
+        // compared as UpdateDefaultStyleLinks does, without case and spaces.
+        let nameToId = new Map();
+        for (let styleId in this.Style)
+        {
+            nameToId.set(this.Style[styleId].GetName(true), styleId);
+        }
+        for (let styleId in Styles.Style)
+        {
+            let ownId = nameToId.get(Styles.Style[styleId].GetName(true));
+            if (this.Style[styleId] || !ownId)
+                continue;
+
+            delete Styles.Style[styleId];
+            Styles.RemapIdReferences(styleId, ownId);
+        }
+
         Styles.OnChangeDefaultTextPr();
 		Styles.UpdateDefaultStyleLinks();
         return Styles;
@@ -8468,6 +8485,8 @@ CStyles.prototype =
         {
             var Style = this.Style[Id];
             Style.Document_Get_AllFontNames(AllFonts);
+            if (Style.TextPr && Style.TextPr.RFonts.Ascii)
+                AscFonts.checkChosenSymbolFont(Style.TextPr.RFonts.Ascii.Name);
         }
 
         this.Default.TextPr.Document_Get_AllFontNames(AllFonts);
@@ -9543,6 +9562,10 @@ CDocumentColor.prototype =
         return true;
     }
 };
+CDocumentColor.FromObject = function(color)
+{
+	return new CDocumentColor(color.r, color.g, color.b, true === color.Auto);
+};
 CDocumentColor.prototype.isBlackAutoColor = function()
 {
 	return this.Check_BlackAutoColor();
@@ -10497,6 +10520,13 @@ AscWord.BorderType = {
 	zigZagStitch       : 266
 };
 
+// In the binary of a border
+const BORDER_FRAME_FLAG  = 0x1000;
+const BORDER_SHADOW_FLAG = 0x2000;
+const BORDER_LINE_FLAG   = 0x4000;
+// Lines and gaps by CLn.cmpd: double, thick and thin, thin and thick, triple
+const COMPOUND_LINES     = {0 : [1 / 3, 1 / 3, 1 / 3], 2 : [3 / 5, 1 / 5, 1 / 5], 3 : [1 / 5, 1 / 5, 3 / 5], 4 : [1 / 6, 1 / 6, 1 / 3, 1 / 6, 1 / 6]};
+
 // For compatibility
 var border_None   = AscWord.BorderType.none;
 var border_Single = AscWord.BorderType.single;
@@ -10509,6 +10539,13 @@ function CDocumentBorder()
 	this.Space   = 0;                      // This value is always taken into account, even when Value = none (so it is important that the default is 0)
 	this.Size    = 0.5 * g_dKoef_pt_to_mm; // The size is taken into account depending on Value
 	this.Value   = AscWord.BorderType.none;
+
+	// Value only says whether there is a border. This is the type in the file, if it is something else than none or
+	// single (see getValue)
+	this.Type   = undefined;
+	this.Frame  = undefined;
+	this.Shadow = undefined;
+	this.Line   = undefined; // Of tables in presentations: the line without its fill and width, see CLn.fillDocumentBorder
 }
 CDocumentBorder.FromObject = function(obj)
 {
@@ -10525,7 +10562,7 @@ CDocumentBorder.prototype =
         if ( undefined === this.Color )
             Border.Color = undefined;
         else
-            Border.Color.Set(this.Color.r, this.Color.g, this.Color.b);
+            Border.Color.Set(this.Color.r, this.Color.g, this.Color.b, this.Color.Auto);
 
         if(undefined === this.Unifill)
             Border.Unifill = undefined;
@@ -10556,6 +10593,7 @@ CDocumentBorder.prototype =
         else
             Border.Value = this.Value;
 
+        Border.CopyType(this);
         return Border;
     },
 
@@ -10581,7 +10619,7 @@ CDocumentBorder.prototype =
         if ( Math.abs( this.Space - Border.Space ) > 0.001 )
             return false;
 
-        if ( this.Value != Border.Value )
+        if ( this.Value != Border.Value || !this.IsEqualType(Border) )
             return false;
 
         return true;
@@ -10622,6 +10660,7 @@ CDocumentBorder.prototype =
         {
             var pen = Theme.getLnStyle(this.LineRef.idx, this.LineRef.Color);
 
+            pen.fillDocumentBorder(this);
             this.Unifill = pen.Fill;
             this.LineRef = undefined;
             this.Size = AscFormat.isRealNumber(pen.w) ? pen.w / 36000 : 12700 /36000;
@@ -10639,9 +10678,11 @@ CDocumentBorder.prototype =
         this.Value = Border.Value;
 
         if ( undefined != Border.Color )
-            this.Color = new CDocumentColor( Border.Color.r, Border.Color.g, Border.Color.b );
+            this.Color = new CDocumentColor( Border.Color.r, Border.Color.g, Border.Color.b, true === Border.Color.Auto );
         else
             this.Color = undefined;
+
+        this.CopyType(Border);
 
         if(undefined != Border.Unifill)
         {
@@ -10665,12 +10706,22 @@ CDocumentBorder.prototype =
     {
         // Double   : Size
         // Long     : Space
-        // Long     : Value
+        // Long     : Value, with the flags of the frame and the shadow
         // Variable : Color
+
+        let value = this.getValue();
+        if (this.Frame)
+            value |= BORDER_FRAME_FLAG;
+        if (this.Shadow)
+            value |= BORDER_SHADOW_FLAG;
+
+        const line = value > 0 ? this.Line : undefined;
+        if (line)
+            value |= BORDER_LINE_FLAG;
 
         Writer.WriteDouble( this.Size );
         Writer.WriteLong( this.Space );
-        Writer.WriteLong( this.Value );
+        Writer.WriteLong( value );
         this.Color.Write_ToBinary( Writer );
         if(this.Unifill)
         {
@@ -10690,19 +10741,29 @@ CDocumentBorder.prototype =
         {
             Writer.WriteBool(false);
         }
-
+        if (line)
+            line.Write_ToBinary(Writer);
     },
 
     Read_FromBinary : function(Reader)
     {
         // Double   : Size
         // Long     : Space
-        // Byte     : Value
+        // Long     : Value, with the flags of the frame and the shadow
         // Variable : Color
 
         this.Size  = Reader.GetDouble();
         this.Space = Reader.GetLong();
-        this.Value = Reader.GetLong();
+
+        let value = Reader.GetLong();
+        const isLine = value > 0 && !!(value & BORDER_LINE_FLAG);
+        if (value > 0)
+        {
+            this.Frame  = !!(value & BORDER_FRAME_FLAG) || undefined;
+            this.Shadow = !!(value & BORDER_SHADOW_FLAG) || undefined;
+            value &= ~(BORDER_FRAME_FLAG | BORDER_SHADOW_FLAG | BORDER_LINE_FLAG);
+        }
+        this.setValue(value);
         this.Color.Read_FromBinary( Reader );
         if(Reader.GetBool())
         {
@@ -10713,6 +10774,11 @@ CDocumentBorder.prototype =
         {
             this.LineRef = new AscFormat.StyleRef();
             this.LineRef.Read_FromBinary(Reader);
+        }
+        if (isLine)
+        {
+            this.Line = new AscFormat.CLn();
+            this.Line.Read_FromBinary(Reader);
         }
     }
 };
@@ -10751,15 +10817,34 @@ CDocumentBorder.prototype.getSpaceInPoint = function(val)
 };
 CDocumentBorder.prototype.setValue = function(value)
 {
-	// For now we work only with such types
 	if (value === AscWord.BorderType.nil || value === AscWord.BorderType.none)
 		this.Value = AscWord.BorderType.none;
 	else
 		this.Value = AscWord.BorderType.single;
+
+	this.Type = value !== this.Value ? value : undefined;
 };
 CDocumentBorder.prototype.getValue = function()
 {
-	return this.Value;
+	if (undefined === this.Type || this.IsNone() !== (AscWord.BorderType.nil === this.Type))
+		return this.Value;
+
+	return this.Type;
+};
+CDocumentBorder.prototype.CopyType = function(border)
+{
+	this.Type   = border.Type;
+	this.Frame  = border.Frame;
+	this.Shadow = border.Shadow;
+	this.Line   = border.Line; // never changes
+};
+CDocumentBorder.prototype.IsEqualType = function(border)
+{
+	if (this.IsNone() && (border_None === border.Value || AscWord.BorderType.nil === border.Value))
+		return true;
+
+	return (this.Type === border.Type && this.Frame === border.Frame && this.Shadow === border.Shadow
+		&& (this.Line === border.Line || !!(this.Line && border.Line && this.Line.IsIdentical(border.Line))));
 };
 /**
  * Get the calculated line thickness depending on the type.
@@ -10770,7 +10855,156 @@ CDocumentBorder.prototype.GetWidth = function()
 	if (this.IsNone())
 		return 0;
 
-	return this.Size;
+	return this.GetLineWidth();
+};
+/**
+ * The same, but regardless of whether there is a border
+ * @returns {number}
+ */
+CDocumentBorder.prototype.GetLineWidth = function()
+{
+	const lines = this.GetLines();
+	return lines ? lines.reduce(function(sum, width) {return sum + width;}, 0) : this.Size;
+};
+/**
+ * Widths of the lines and the gaps between them, starting outside: line, gap, line ...
+ * @returns {?number[]} null for a border of one line
+ */
+CDocumentBorder.prototype.GetLines = function()
+{
+	if (this.Line)
+	{
+		const parts = COMPOUND_LINES[this.Line.cmpd];
+		return parts ? parts.map(part => part * this.Size) : null;
+	}
+	if (undefined === this.Type)
+		return null;
+
+	const type = AscWord.BorderType;
+	const size = this.Size;
+	const thin = 0.75 * g_dKoef_pt_to_mm;
+	const half = size / 2;
+	switch (this.Type)
+	{
+		case type.double:
+		case type.doubleWave:             return [size, size, size];
+		case type.triple:                 return [size, size, size, size, size];
+		case type.thinThickSmallGap:      return [size, thin, thin];
+		case type.thickThinSmallGap:      return [thin, thin, size];
+		case type.thinThickThinSmallGap:  return [thin, thin, size, thin, thin];
+		case type.thinThickMediumGap:     return [size, half, half];
+		case type.thickThinMediumGap:     return [half, half, size];
+		case type.thinThickThinMediumGap: return [half, half, size, half, half];
+		case type.thinThickLargeGap:      return [2 * thin, size, thin];
+		case type.thickThinLargeGap:      return [thin, size, 2 * thin];
+		case type.thinThickThinLargeGap:  return [thin, size, 2 * thin, size, thin];
+	}
+	return null;
+};
+/**
+ * Lengths of the dashes and the gaps between them
+ * @returns {?number[]} null for a solid border
+ */
+CDocumentBorder.prototype.GetDash = function()
+{
+	if (this.Line)
+	{
+		const pattern = this.Line.getDashPattern();
+		return pattern ? pattern.map(length => length * this.Size) : null;
+	}
+
+	const type = AscWord.BorderType;
+	let dash = null;
+	switch (this.Type)
+	{
+		case type.dotted:         dash = [1, 1]; break;
+		case type.dashed:         dash = [4, 4]; break;
+		case type.dashSmallGap:   dash = [4, 1]; break;
+		case type.dashDotStroked:
+		case type.dotDash:        dash = [4, 2, 1, 2]; break;
+		case type.dotDotDash:     dash = [4, 2, 1, 2, 1, 2]; break;
+		default:                  return null;
+	}
+
+	const unit = Math.max(this.Size, 0.5 * g_dKoef_pt_to_mm);
+	return dash.map(function(length) {return length * unit;});
+};
+/**
+ * @param graphics
+ * @param align {number} c_oAscLineDrawingRule: which side of the border is at y
+ * @param y {number}
+ * @param x0 {number}
+ * @param x1 {number}
+ * @param leftMW {number} what is added to x0
+ * @param rightMW {number} what is added to x1
+ * @param [options] {{isReverse : boolean, start : ?CDocumentBorder, end : ?CDocumentBorder}} isReverse is for a border
+ * whose outer side is the lower one. The lines of the border end at the lines of the same kind of borders start and end
+ */
+CDocumentBorder.prototype.DrawHorLine = function(graphics, align, y, x0, x1, leftMW, rightMW, options)
+{
+	this.private_DrawLines(graphics, align, y, options, function(pos, width, isSingle, start, end) {
+		if (isSingle)
+			graphics.drawHorLineExt(align, pos, x0, x1, width, leftMW, rightMW);
+		else // The middle, because the PDF export ignores the other rules for horizontal lines
+			graphics.drawHorLineExt(c_oAscLineDrawingRule.Center, pos + width / 2, x0, x1, width, leftMW + start, rightMW - end);
+	});
+};
+/**
+ * See DrawHorLine; isReverse is for a border whose outer side is the right one
+ */
+CDocumentBorder.prototype.DrawVerLine = function(graphics, align, x, y0, y1, options)
+{
+	this.private_DrawLines(graphics, align, x, options, function(pos, width, isSingle, start, end) {
+		graphics.drawVerLine(isSingle ? align : c_oAscLineDrawingRule.Left, pos, y0 + start, y1 - end, width);
+	});
+};
+/**
+ * @param {boolean} isPixels are the lines drawn in pixels?
+ * @returns {boolean} false for a solid border. Otherwise the dash has to be reset after the border is drawn
+ */
+CDocumentBorder.prototype.SetDash = function(graphics, isPixels)
+{
+	const dash = graphics.p_dash ? this.GetDash() : null;
+	if (!dash)
+		return false;
+
+	const coeff = isPixels && graphics.m_dDpiX ? graphics.m_dDpiX / g_dKoef_in_to_mm : 0;
+	graphics.p_dash(dash.map(function(length) {return coeff ? Math.max(1, Math.round(length * coeff)) : length;}));
+	return true;
+};
+CDocumentBorder.prototype.private_DrawLines = function(graphics, align, pos, options, drawLine)
+{
+	// Such lines are drawn in pixels on the screen
+	const dash = this.SetDash(graphics, graphics.m_oContext && AscCommon.global_MatrixTransformer.IsIdentity2(graphics.m_oTransform));
+
+	const lines = this.GetLines();
+	if (!lines)
+	{
+		drawLine(pos, this.Size, true, 0, 0);
+	}
+	else
+	{
+		const total = this.GetLineWidth();
+		if (c_oAscLineDrawingRule.Center === align)
+			pos -= total / 2;
+		else if (c_oAscLineDrawingRule.Bottom === align) // the same as Right
+			pos -= total;
+
+		const isReverse = !!(options && options.isReverse);
+		const isStart   = !!(options && options.start && this.IsEqualType(options.start) && this.Size === options.start.Size);
+		const isEnd     = !!(options && options.end && this.IsEqualType(options.end) && this.Size === options.end.Size);
+		let outside = 0;
+		for (let index = 0; index < lines.length; ++index)
+		{
+			const width = lines[index];
+			if (0 === index % 2)
+				drawLine(isReverse ? pos + total - outside - width : pos + outside, width, false, isStart ? outside : 0, isEnd ? outside : 0);
+			outside += width;
+		}
+	}
+
+	if (dash)
+		graphics.p_dash(null);
 };
 CDocumentBorder.prototype.SetSimpleColor = function(r, g, b)
 {
@@ -10784,7 +11018,7 @@ CDocumentBorder.prototype.GetColor = function(oParagraph)
 };
 CDocumentBorder.prototype.IsEqual = function(oBorder)
 {
-	if (!oBorder || this.Value !== oBorder.Value)
+	if (!oBorder || this.Value !== oBorder.Value || !this.IsEqualType(oBorder))
 		return false;
 
 	if (this.IsNone())
@@ -10962,6 +11196,8 @@ function CTablePr()
     this.TableLayout           = undefined;
     this.TableDescription      = undefined;
     this.TableCaption          = undefined;
+    this.BidiVisual            = undefined;
+    this.Kept                  = undefined; // What the editor doesn't use, see AscWord.KeptValues
     this.PrChange              = undefined;
     this.ReviewInfo            = undefined;
 }
@@ -11019,6 +11255,8 @@ CTablePr.prototype.Copy = function(bCopyPrChange)
 
 	TablePr.TableDescription = this.TableDescription;
 	TablePr.TableCaption     = this.TableCaption;
+	TablePr.BidiVisual       = this.BidiVisual;
+	TablePr.Kept             = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -11091,6 +11329,9 @@ CTablePr.prototype.Merge = function(TablePr)
 
 	if (undefined !== TablePr.TableCaption)
 		this.TableCaption = TablePr.TableCaption;
+	if (undefined !== TablePr.BidiVisual)
+		this.BidiVisual = TablePr.BidiVisual;
+	this.Kept = AscWord.KeptValues.Merge(this.Kept, TablePr.Kept);
 };
 CTablePr.prototype.Is_Equal = function(TablePr)
 {
@@ -11110,7 +11351,9 @@ CTablePr.prototype.Is_Equal = function(TablePr)
 		|| this.TableCellSpacing !== TablePr.TableCellSpacing
 		|| this.TableInd !== TablePr.TableInd
 		|| true !== IsEqualStyleObjects(this.TableW, TablePr.TableW)
-		|| this.TableLayout !== TablePr.TableLayout)
+		|| this.TableLayout !== TablePr.TableLayout
+		|| this.BidiVisual !== TablePr.BidiVisual
+		|| !AscWord.KeptValues.IsEqual(this.Kept, TablePr.Kept))
 		return false;
 
 	return true;
@@ -11259,6 +11502,8 @@ CTablePr.prototype.Set_FromObject = function(TablePr)
 
 	this.TableDescription = TablePr.TableDescription;
 	this.TableCaption     = TablePr.TableCaption;
+	this.BidiVisual       = TablePr.BidiVisual;
+	this.Kept             = TablePr.Kept instanceof AscWord.KeptValues ? TablePr.Kept : undefined;
 };
 CTablePr.prototype.Check_PresentationPr = function(Theme)
 {
@@ -11432,6 +11677,8 @@ CTablePr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 1048576;
 	}
 
+	Flags |= this.private_WriteBidiAndKept(Writer);
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -11550,6 +11797,30 @@ CTablePr.prototype.Read_FromBinary = function(Reader)
 		this.PrChange.ReadFromBinary(Reader);
 		this.ReviewInfo.ReadFromBinary(Reader);
 	}
+	this.private_ReadBidiAndKept(Reader, Flags);
+};
+CTablePr.prototype.private_WriteBidiAndKept = function(Writer)
+{
+	var Flags = 0;
+	if (undefined !== this.BidiVisual)
+	{
+		Writer.WriteBool(this.BidiVisual);
+		Flags |= 2097152;
+	}
+	if (this.Kept)
+	{
+		this.Kept.Write_ToBinary(Writer);
+		Flags |= 4194304;
+	}
+	return Flags;
+};
+CTablePr.prototype.private_ReadBidiAndKept = function(Reader, Flags)
+{
+	if (2097152 & Flags)
+		this.BidiVisual = Reader.GetBool();
+
+	if (4194304 & Flags)
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CTablePr.prototype.WriteToBinary = function(oWriter)
 {
@@ -11647,6 +11918,7 @@ function CTableRowPr()
     this.WBefore          = undefined;
     this.TableHeader      = undefined;
     this.PrChange         = undefined;
+    this.Kept             = undefined; // What the editor doesn't use, see AscWord.KeptValues
     this.ReviewInfo       = undefined;
 }
 
@@ -11670,6 +11942,7 @@ CTableRowPr.prototype.Copy = function(bCopyPrChange)
 		RowPr.WBefore = this.WBefore.Copy();
 
 	RowPr.TableHeader = this.TableHeader;
+	RowPr.Kept        = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -11707,6 +11980,8 @@ CTableRowPr.prototype.Merge = function(RowPr)
 
 	if (undefined !== RowPr.TableHeader)
 		this.TableHeader = RowPr.TableHeader;
+
+	this.Kept = AscWord.KeptValues.Merge(this.Kept, RowPr.Kept);
 };
 CTableRowPr.prototype.Is_Equal = function(RowPr)
 {
@@ -11718,7 +11993,8 @@ CTableRowPr.prototype.Is_Equal = function(RowPr)
 		|| true !== IsEqualStyleObjects(this.Height, RowPr.Height)
 		|| true !== IsEqualStyleObjects(this.WAfter, RowPr.WAfter)
 		|| true !== IsEqualStyleObjects(this.WBefore, RowPr.WBefore)
-		|| this.TableHeader !== RowPr.TableHeader)
+		|| this.TableHeader !== RowPr.TableHeader
+		|| !AscWord.KeptValues.IsEqual(this.Kept, RowPr.Kept))
 		return false;
 
 	return true;
@@ -11735,6 +12011,7 @@ CTableRowPr.prototype.InitDefault = function(nCompatibilityMode)
 	this.WBefore          = new CTableMeasurement(tblwidth_Auto, 0);
 	this.TableHeader      = false;
 	this.PrChange         = undefined;
+	this.Kept             = undefined;
 	this.ReviewInfo       = undefined;
 };
 CTableRowPr.prototype.Set_FromObject = function(RowPr)
@@ -11761,6 +12038,7 @@ CTableRowPr.prototype.Set_FromObject = function(RowPr)
 		this.WBefore = undefined;
 
 	this.TableHeader = RowPr.TableHeader;
+	this.Kept        = RowPr.Kept;
 };
 CTableRowPr.prototype.Write_ToBinary = function(Writer)
 {
@@ -11836,6 +12114,12 @@ CTableRowPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 512;
 	}
 
+	if (this.Kept)
+	{
+		this.Kept.Write_ToBinary(Writer);
+		Flags |= 1024;
+	}
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -11894,6 +12178,9 @@ CTableRowPr.prototype.Read_FromBinary = function(Reader)
 		this.PrChange.ReadFromBinary(Reader);
 		this.ReviewInfo.ReadFromBinary(Reader);
 	}
+
+	if (1024 & Flags)
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CTableRowPr.prototype.WriteToBinary = function(oWriter)
 {
@@ -11937,7 +12224,11 @@ function CTableCellPr()
         Bottom : undefined,
         Left   : undefined,
         Right  : undefined,
-        Top    : undefined
+        Top    : undefined,
+        InsideH : undefined,
+        InsideV : undefined,
+        TL2BR  : undefined, // diagonal from top left to bottom right (w:tl2br)
+        TR2BL  : undefined  // diagonal from top right to bottom left (w:tr2bl)
     };
     this.TableCellW       = undefined;
     this.VAlign           = undefined;
@@ -11945,6 +12236,7 @@ function CTableCellPr()
     this.TextDirection    = undefined;
     this.NoWrap           = undefined;
     this.HMerge           = undefined;
+    this.Kept             = undefined; // What the editor doesn't use, see AscWord.KeptValues
     this.PrChange         = undefined;
     this.ReviewInfo       = undefined;
 }
@@ -11983,6 +12275,17 @@ CTableCellPr.prototype.Copy = function(bCopyPrChange)
 	if (undefined != this.TableCellBorders.Top)
 		CellPr.TableCellBorders.Top = this.TableCellBorders.Top.Copy();
 
+	if (undefined != this.TableCellBorders.InsideH)
+		CellPr.TableCellBorders.InsideH = this.TableCellBorders.InsideH.Copy();
+
+	if (undefined != this.TableCellBorders.InsideV)
+		CellPr.TableCellBorders.InsideV = this.TableCellBorders.InsideV.Copy();
+	if (undefined != this.TableCellBorders.TL2BR)
+		CellPr.TableCellBorders.TL2BR = this.TableCellBorders.TL2BR.Copy();
+
+	if (undefined != this.TableCellBorders.TR2BL)
+		CellPr.TableCellBorders.TR2BL = this.TableCellBorders.TR2BL.Copy();
+
 	if (undefined != this.TableCellW)
 		CellPr.TableCellW = this.TableCellW.Copy();
 
@@ -11991,6 +12294,7 @@ CTableCellPr.prototype.Copy = function(bCopyPrChange)
 	CellPr.TextDirection = this.TextDirection;
 	CellPr.NoWrap        = this.NoWrap;
 	CellPr.HMerge        = this.HMerge;
+	CellPr.Kept          = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -12034,6 +12338,13 @@ CTableCellPr.prototype.Merge = function(CellPr)
 	if (undefined != CellPr.TableCellBorders.Top)
 		this.TableCellBorders.Top = CellPr.TableCellBorders.Top.Copy();
 
+	if (undefined != CellPr.TableCellBorders.InsideH)
+		this.TableCellBorders.InsideH = CellPr.TableCellBorders.InsideH.Copy();
+
+	if (undefined != CellPr.TableCellBorders.InsideV)
+		this.TableCellBorders.InsideV = CellPr.TableCellBorders.InsideV.Copy();
+	this.private_MergeDiagonalBorders(CellPr);
+
 	if (undefined != CellPr.TableCellW)
 		this.TableCellW = CellPr.TableCellW.Copy();
 
@@ -12051,6 +12362,44 @@ CTableCellPr.prototype.Merge = function(CellPr)
 
 	if (undefined != CellPr.HMerge)
 		this.HMerge = CellPr.HMerge;
+
+	this.Kept = AscWord.KeptValues.Merge(this.Kept, CellPr.Kept);
+};
+/**
+ * Merge the settings of a part of a table style (the first row, a band...)
+ * The inner borders of the part are the borders between its cells, so the borders of the cell
+ * depend on the sides where the next cell belongs to the same part
+ * @param {CTableCellPr} CellPr
+ * @param {{Left: boolean, Right: boolean, Top: boolean, Bottom: boolean}} inner
+ */
+CTableCellPr.prototype.MergeTableStylePart = function(CellPr, inner)
+{
+	let borders = CellPr.TableCellBorders;
+	if (undefined == borders.InsideH && undefined == borders.InsideV)
+	{
+		this.Merge(CellPr);
+		return;
+	}
+
+	let cellPr = CellPr.Copy();
+	let result = cellPr.TableCellBorders;
+	if (undefined != borders.InsideV)
+	{
+		if (inner.Left)
+			result.Left = borders.InsideV;
+		if (inner.Right)
+			result.Right = borders.InsideV;
+	}
+	if (undefined != borders.InsideH)
+	{
+		if (inner.Top)
+			result.Top = borders.InsideH;
+		if (inner.Bottom)
+			result.Bottom = borders.InsideH;
+	}
+	result.InsideH = undefined;
+	result.InsideV = undefined;
+	this.Merge(cellPr);
 };
 CTableCellPr.prototype.Is_Equal = function(CellPr)
 {
@@ -12074,12 +12423,15 @@ CTableCellPr.prototype.Is_Equal = function(CellPr)
 		|| true !== IsEqualStyleObjects(this.TableCellBorders.Left, CellPr.TableCellBorders.Left)
 		|| true !== IsEqualStyleObjects(this.TableCellBorders.Right, CellPr.TableCellBorders.Right)
 		|| true !== IsEqualStyleObjects(this.TableCellBorders.Top, CellPr.TableCellBorders.Top)
+		|| true !== IsEqualStyleObjects(this.TableCellBorders.InsideH, CellPr.TableCellBorders.InsideH)
+		|| true !== IsEqualStyleObjects(this.TableCellBorders.InsideV, CellPr.TableCellBorders.InsideV)
+		|| true !== this.private_IsEqualBorders(CellPr)
 		|| true !== IsEqualStyleObjects(this.TableCellW, CellPr.TableCellW)
 		|| this.VAlign !== CellPr.VAlign
 		|| this.VMerge !== CellPr.VMerge
 		|| this.TextDirection !== CellPr.TextDirection
 		|| this.NoWrap !== CellPr.NoWrap
-		|| this.HMerge !== CellPr.HMerge)
+		|| !this.private_IsEqualMergeAndKept(CellPr))
 		return false;
 
 	return true;
@@ -12093,12 +12445,17 @@ CTableCellPr.prototype.InitDefault = function(nCompatibilityMode)
 	this.TableCellBorders.Left   = undefined;
 	this.TableCellBorders.Right  = undefined;
 	this.TableCellBorders.Top    = undefined;
+	this.TableCellBorders.InsideH = undefined;
+	this.TableCellBorders.InsideV = undefined;
+	this.TableCellBorders.TL2BR  = undefined;
+	this.TableCellBorders.TR2BL  = undefined;
 	this.TableCellW              = new CTableMeasurement(tblwidth_Auto, 0);
 	this.VAlign                  = vertalignjc_Top;
 	this.VMerge                  = vmerge_Restart;
 	this.TextDirection           = textdirection_LRTB;
 	this.NoWrap                  = false;
 	this.HMerge                  = vmerge_Restart;
+	this.Kept                    = undefined;
 	this.PrChange                = undefined;
 	this.ReviewInfo              = undefined;
 };
@@ -12176,6 +12533,37 @@ CTableCellPr.prototype.Set_FromObject = function(CellPr)
 		}
 		else
 			this.TableCellBorders.Top = undefined;
+
+		if (undefined != CellPr.TableCellBorders.InsideH)
+		{
+			this.TableCellBorders.InsideH = new CDocumentBorder();
+			this.TableCellBorders.InsideH.Set_FromObject(CellPr.TableCellBorders.InsideH);
+		}
+		else
+			this.TableCellBorders.InsideH = undefined;
+
+		if (undefined != CellPr.TableCellBorders.InsideV)
+		{
+			this.TableCellBorders.InsideV = new CDocumentBorder();
+			this.TableCellBorders.InsideV.Set_FromObject(CellPr.TableCellBorders.InsideV);
+		}
+		else
+			this.TableCellBorders.InsideV = undefined;
+		if (undefined != CellPr.TableCellBorders.TL2BR)
+		{
+			this.TableCellBorders.TL2BR = new CDocumentBorder();
+			this.TableCellBorders.TL2BR.Set_FromObject(CellPr.TableCellBorders.TL2BR);
+		}
+		else
+			this.TableCellBorders.TL2BR = undefined;
+
+		if (undefined != CellPr.TableCellBorders.TR2BL)
+		{
+			this.TableCellBorders.TR2BL = new CDocumentBorder();
+			this.TableCellBorders.TR2BL.Set_FromObject(CellPr.TableCellBorders.TR2BL);
+		}
+		else
+			this.TableCellBorders.TR2BL = undefined;
 	}
 	else
 	{
@@ -12183,6 +12571,10 @@ CTableCellPr.prototype.Set_FromObject = function(CellPr)
 		this.TableCellBorders.Left   = undefined;
 		this.TableCellBorders.Right  = undefined;
 		this.TableCellBorders.Top    = undefined;
+		this.TableCellBorders.InsideH = undefined;
+		this.TableCellBorders.InsideV = undefined;
+		this.TableCellBorders.TL2BR  = undefined;
+		this.TableCellBorders.TR2BL  = undefined;
 	}
 
 	if (undefined != CellPr.TableCellW)
@@ -12196,6 +12588,7 @@ CTableCellPr.prototype.Set_FromObject = function(CellPr)
 	this.TextDirection = CellPr.TextDirection;
 	this.NoWrap        = CellPr.NoWrap;
 	this.HMerge        = CellPr.HMerge;
+	this.Kept          = CellPr.Kept;
 
 };
 CTableCellPr.prototype.Check_PresentationPr = function(Theme)
@@ -12220,6 +12613,10 @@ CTableCellPr.prototype.Check_PresentationPr = function(Theme)
 	{
 		this.TableCellBorders.Top.Check_PresentationPr(Theme);
 	}
+	if (this.TableCellBorders.TL2BR)
+		this.TableCellBorders.TL2BR.Check_PresentationPr(Theme);
+	if (this.TableCellBorders.TR2BL)
+		this.TableCellBorders.TR2BL.Check_PresentationPr(Theme);
 };
 CTableCellPr.prototype.Write_ToBinary = function(Writer)
 {
@@ -12342,6 +12739,21 @@ CTableCellPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 262144;
 	}
 
+	if (undefined != this.TableCellBorders.InsideH)
+	{
+		this.TableCellBorders.InsideH.Write_ToBinary(Writer);
+		Flags |= 2097152;
+	}
+
+	if (undefined != this.TableCellBorders.InsideV)
+	{
+		this.TableCellBorders.InsideV.Write_ToBinary(Writer);
+		Flags |= 4194304;
+	}
+	Flags |= this.private_WriteDiagonalBorders(Writer);
+
+	Flags |= this.private_WriteKept(Writer);
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -12443,6 +12855,89 @@ CTableCellPr.prototype.Read_FromBinary = function(Reader)
 		this.PrChange.ReadFromBinary(Reader);
 		this.ReviewInfo.ReadFromBinary(Reader);
 	}
+
+	if (2097152 & Flags)
+	{
+		this.TableCellBorders.InsideH = new CDocumentBorder();
+		this.TableCellBorders.InsideH.Read_FromBinary(Reader);
+	}
+
+	if (4194304 & Flags)
+	{
+		this.TableCellBorders.InsideV = new CDocumentBorder();
+		this.TableCellBorders.InsideV.Read_FromBinary(Reader);
+	}
+
+	this.private_ReadDiagonalBorders(Reader, Flags);
+
+	this.private_ReadKept(Reader, Flags);
+};
+CTableCellPr.prototype.private_IsEqualMergeAndKept = function(CellPr)
+{
+	return (this.HMerge === CellPr.HMerge && AscWord.KeptValues.IsEqual(this.Kept, CellPr.Kept));
+};
+CTableCellPr.prototype.private_WriteKept = function(Writer)
+{
+	if (!this.Kept)
+		return 0;
+
+	this.Kept.Write_ToBinary(Writer);
+	return 8388608;
+};
+CTableCellPr.prototype.private_ReadKept = function(Reader, Flags)
+{
+	if (8388608 & Flags)
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
+};
+CTableCellPr.prototype.private_MergeDiagonalBorders = function(CellPr)
+{
+	if (undefined != CellPr.TableCellBorders.TL2BR)
+		this.TableCellBorders.TL2BR = CellPr.TableCellBorders.TL2BR.Copy();
+
+	if (undefined != CellPr.TableCellBorders.TR2BL)
+		this.TableCellBorders.TR2BL = CellPr.TableCellBorders.TR2BL.Copy();
+};
+CTableCellPr.prototype.private_IsEqualBorders = function(CellPr)
+{
+	return (true === IsEqualStyleObjects(this.TableCellBorders.Bottom, CellPr.TableCellBorders.Bottom)
+		&& true === IsEqualStyleObjects(this.TableCellBorders.Left, CellPr.TableCellBorders.Left)
+		&& true === IsEqualStyleObjects(this.TableCellBorders.Right, CellPr.TableCellBorders.Right)
+		&& true === IsEqualStyleObjects(this.TableCellBorders.Top, CellPr.TableCellBorders.Top)
+		&& true === IsEqualStyleObjects(this.TableCellBorders.TL2BR, CellPr.TableCellBorders.TL2BR)
+		&& true === IsEqualStyleObjects(this.TableCellBorders.TR2BL, CellPr.TableCellBorders.TR2BL));
+};
+/**
+ * @returns {number} the flags of the written borders (see Write_ToBinary)
+ */
+CTableCellPr.prototype.private_WriteDiagonalBorders = function(Writer)
+{
+	var Flags = 0;
+	if (undefined !== this.TableCellBorders.TL2BR)
+	{
+		this.TableCellBorders.TL2BR.Write_ToBinary(Writer);
+		Flags |= 524288;
+	}
+
+	if (undefined !== this.TableCellBorders.TR2BL)
+	{
+		this.TableCellBorders.TR2BL.Write_ToBinary(Writer);
+		Flags |= 1048576;
+	}
+	return Flags;
+};
+CTableCellPr.prototype.private_ReadDiagonalBorders = function(Reader, Flags)
+{
+	if (524288 & Flags)
+	{
+		this.TableCellBorders.TL2BR = new CDocumentBorder();
+		this.TableCellBorders.TL2BR.Read_FromBinary(Reader);
+	}
+
+	if (1048576 & Flags)
+	{
+		this.TableCellBorders.TR2BL = new CDocumentBorder();
+		this.TableCellBorders.TR2BL.Read_FromBinary(Reader);
+	}
 };
 CTableCellPr.prototype.WriteToBinary = function(oWriter)
 {
@@ -12461,6 +12956,10 @@ CTableCellPr.prototype.Is_Empty = function()
 		|| undefined !== this.TableCellBorders.Left
 		|| undefined !== this.TableCellBorders.Right
 		|| undefined !== this.TableCellBorders.Top
+		|| undefined !== this.TableCellBorders.InsideH
+		|| undefined !== this.TableCellBorders.InsideV
+		|| undefined !== this.TableCellBorders.TL2BR
+		|| undefined !== this.TableCellBorders.TR2BL
 		|| undefined !== this.TableCellW
 		|| undefined !== this.VAlign
 		|| undefined !== this.VMerge
@@ -13101,6 +13600,7 @@ function CTextPr()
     this.Shd        = undefined;
     this.Vanish     = undefined;
 	this.Ligatures  = undefined;
+	this.Kept       = undefined; // Values of the file that the editor doesn't use
 
     this.TextOutline    = undefined;
     this.TextFill       = undefined;
@@ -13143,6 +13643,7 @@ CTextPr.prototype.Clear = function()
 	this.Shd            = undefined;
 	this.Vanish         = undefined;
 	this.Ligatures      = undefined;
+	this.Kept           = undefined;
 	this.TextOutline    = undefined;
 	this.TextFill       = undefined;
 	this.HighlightColor = undefined;
@@ -13208,6 +13709,7 @@ CTextPr.prototype.Copy = function(bCopyPrChange, oPr)
 
 	TextPr.Vanish    = this.Vanish;
 	TextPr.Ligatures = this.Ligatures;
+	TextPr.Kept      = this.Kept;
 
 	if (true === bCopyPrChange && undefined !== this.PrChange)
 	{
@@ -13247,6 +13749,7 @@ CTextPr.prototype.createDuplicateForSmartArt = function(oPr)
 
 	TextPr.Vanish    = this.Vanish;
 	TextPr.Ligatures = this.Ligatures;
+	TextPr.Kept      = this.Kept;
 
 	if (oPr.custT) {
 		TextPr.FontSize = this.FontSize;
@@ -13399,6 +13902,9 @@ CTextPr.prototype.Merge = function(TextPr)
 
 	if (undefined !== TextPr.Ligatures && null !== TextPr.Ligatures)
 		this.Ligatures = TextPr.Ligatures;
+
+	if (TextPr.Kept)
+		this.Kept = AscWord.KeptValues.Merge(this.Kept, TextPr.Kept);
 
 	if (TextPr.TextOutline)
 		this.TextOutline = TextPr.TextOutline.createDuplicate();
@@ -13578,6 +14084,11 @@ CTextPr.prototype.Apply = function(textPr)
 		this.Ligatures = undefined;
 	else if (undefined !== textPr.Ligatures)
 		this.Ligatures = textPr.Ligatures;
+
+	if (null === textPr.Kept)
+		this.Kept = undefined;
+	else if (textPr.Kept)
+		this.Kept = AscWord.KeptValues.Merge(this.Kept, textPr.Kept);
 	
 	if (null === textPr.FontScale)
 		this.FontScale = undefined;
@@ -13695,6 +14206,7 @@ CTextPr.prototype.Set_FromObject = function(TextPr, isUndefinedToNull)
 
 	this.Vanish         = CheckUndefinedToNull(isUndefinedToNull, TextPr.Vanish);
 	this.Ligatures      = CheckUndefinedToNull(isUndefinedToNull, TextPr.Ligatures);
+	this.Kept           = CheckUndefinedToNull(isUndefinedToNull, TextPr.Kept instanceof AscWord.KeptValues ? TextPr.Kept : undefined);
 	this.Unifill        = CheckUndefinedToNull(isUndefinedToNull, TextPr.Unifill);
 	this.FontRef        = CheckUndefinedToNull(isUndefinedToNull, TextPr.FontRef);
 	this.TextFill       = CheckUndefinedToNull(isUndefinedToNull, TextPr.TextFill);
@@ -13811,6 +14323,8 @@ CTextPr.prototype.Compare = function(TextPr)
 
 	if (undefined !== this.Ligatures && this.Ligatures !== TextPr.Ligatures)
 		this.Ligatures = undefined;
+
+	this.Kept = AscWord.KeptValues.GetCommon(this.Kept, TextPr.Kept);
 
 	if (undefined !== this.FontScale && this.FontScale !== TextPr.FontScale)
 		this.FontScale = undefined;
@@ -14189,9 +14703,12 @@ CTextPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= 1073741824;
 	}
 
-	if (undefined != this.Ligatures)
+	// This is the last free flag. The upper bits of the byte tell what it is written for
+	if (undefined != this.Ligatures || this.Kept)
 	{
-		Writer.WriteByte(this.Ligatures);
+		Writer.WriteByte((undefined != this.Ligatures ? this.Ligatures : 0x40) | (this.Kept ? 0x80 : 0));
+		if (this.Kept)
+			this.Kept.Write_ToBinary(Writer);
 		Flags |= (1 << 31);
 	}
 
@@ -14361,7 +14878,13 @@ CTextPr.prototype.Read_FromBinary = function(Reader)
 	}
 
 	if (Flags & (1 << 31))
-		this.Ligatures = Reader.GetByte();
+	{
+		const value = Reader.GetByte();
+		if (!(value & 0x40))
+			this.Ligatures = value & 0x3F;
+		if (value & 0x80)
+			this.Kept = AscWord.KeptValues.FromBinary(Reader);
+	}
 };
 CTextPr.prototype.Check_NeedRecalc = function()
 {
@@ -14626,6 +15149,9 @@ CTextPr.prototype.Is_Equal = function(TextPr)
 	if (this.Ligatures !== TextPr.Ligatures)
 		return false;
 
+	if (!AscWord.KeptValues.IsEqual(this.Kept, TextPr.Kept))
+		return false;
+
 	if (!IsEqualStyleObjects(this.Shd, TextPr.Shd))
 		return false;
 	if (undefined != TextPr.AscLine)
@@ -14676,6 +15202,7 @@ CTextPr.prototype.Is_Empty = function()
 		|| undefined !== this.Shd
 		|| undefined !== this.Vanish
 		|| undefined !== this.Ligatures
+		|| undefined !== this.Kept
 		|| undefined !== this.TextOutline
 		|| undefined !== this.TextFill
 		|| undefined !== this.HighlightColor)
@@ -14788,6 +15315,8 @@ CTextPr.prototype.GetDiff = function(oTextPr)
 
 	if (this.Ligatures !== oTextPr.Ligatures)
 		oResultTextPr.Ligatures = this.Ligatures;
+
+	oResultTextPr.Kept = AscWord.KeptValues.GetDiff(this.Kept, oTextPr.Kept);
 
 	if (this.Shd && !this.Shd.IsEqual(oTextPr.Shd))
 		oResultTextPr.Shd = this.Shd.Copy();
@@ -16265,6 +16794,7 @@ function CParaPr()
 	this.ReviewInfo        = undefined;
 
 	this.SuppressLineNumbers = undefined;
+	this.Kept                = undefined; // Values of the file that the editor doesn't use
 }
 
 CParaPr.fromObject = function(obj)
@@ -16372,6 +16902,8 @@ CParaPr.prototype.Copy = function(bCopyPrChange, oPr)
 
 	if (undefined !== this.SuppressLineNumbers)
 		ParaPr.SuppressLineNumbers = this.SuppressLineNumbers;
+
+	ParaPr.Kept = this.Kept;
 
 	return ParaPr;
 };
@@ -16547,6 +17079,9 @@ CParaPr.prototype.Merge = function(ParaPr)
 
 	if (undefined !== ParaPr.SuppressLineNumbers)
 		this.SuppressLineNumbers = ParaPr.SuppressLineNumbers;
+
+	if (ParaPr.Kept)
+		this.Kept = AscWord.KeptValues.Merge(this.Kept, ParaPr.Kept);
 };
 CParaPr.prototype.InitDefault = function(nCompatibilityMode)
 {
@@ -16715,6 +17250,9 @@ CParaPr.prototype.Set_FromObject = function(ParaPr)
 
 	if (undefined !== ParaPr.SuppressLineNumbers)
 		this.SuppressLineNumbers = ParaPr.SuppressLineNumbers;
+
+	if (ParaPr.Kept instanceof AscWord.KeptValues)
+		this.Kept = ParaPr.Kept;
 };
 CParaPr.prototype.SetFromObject = function(oPr)
 {
@@ -16849,6 +17387,8 @@ CParaPr.prototype.Compare = function(ParaPr)
 
 	if (this.SuppressLineNumbers === ParaPr.SuppressLineNumbers)
 		Result_ParaPr.SuppressLineNumbers = this.SuppressLineNumbers;
+
+	Result_ParaPr.Kept = AscWord.KeptValues.GetCommon(this.Kept, ParaPr.Kept);
 
 	return Result_ParaPr;
 };
@@ -17015,6 +17555,12 @@ CParaPr.prototype.Write_ToBinary = function(Writer)
 		Flags |= (1 << 25);
 	}
 
+	if (this.Kept)
+	{
+		this.Kept.Write_ToBinary(Writer);
+		Flags |= (1 << 26);
+	}
+
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
 	Writer.WriteLong(Flags);
@@ -17149,6 +17695,9 @@ CParaPr.prototype.Read_FromBinary = function(Reader)
 	
 	if (Flags & (1 << 25))
 		this.Bidi = Reader.GetBool();
+
+	if (Flags & (1 << 26))
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CParaPr.prototype.isEqual = function(ParaPrUOld,ParaPrNew)
 {
@@ -17197,6 +17746,7 @@ CParaPr.prototype.Is_Equal = function(ParaPr)
 		|| this.OutlineLvl !== ParaPr.OutlineLvl
 		|| this.SuppressLineNumbers !== ParaPr.SuppressLineNumbers
 		|| this.Bidi !== ParaPr.Bidi
+		|| !AscWord.KeptValues.IsEqual(this.Kept, ParaPr.Kept)
 	);
 };
 CParaPr.prototype.IsEqual = function(paraPr)
@@ -17277,6 +17827,8 @@ CParaPr.prototype.GetDiff = function(oParaPr)
 	
 	if (this.Bidi !== oParaPr.Bidi)
 		oResultParaPr.Bidi = this.Bidi;
+
+	oResultParaPr.Kept = AscWord.KeptValues.GetDiff(this.Kept, oParaPr.Kept);
 
 	return oResultParaPr;
 };
@@ -17410,6 +17962,7 @@ CParaPr.prototype.Is_Empty = function(oPr)
 		|| undefined !== this.OutlineLvl
 		|| undefined !== this.SuppressLineNumbers
 		|| undefined !== this.Bidi
+		|| undefined !== this.Kept
 	);
 };
 CParaPr.prototype.IsEmpty = function()

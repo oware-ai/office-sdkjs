@@ -53,6 +53,7 @@ function CNumberingLvl()
 	this.LvlText = [];
 	this.Legacy  = undefined;
 	this.IsLgl   = false;
+	this.Kept    = undefined;
 
 	this.private_CheckSymbols();
 }
@@ -831,6 +832,7 @@ CNumberingLvl.prototype.Copy = function()
 		oLvl.Legacy = this.Legacy.Copy();
 
 	oLvl.IsLgl = this.IsLgl;
+	oLvl.Kept  = this.Kept;
 
 	return oLvl;
 };

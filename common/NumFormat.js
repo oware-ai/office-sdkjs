@@ -94,7 +94,7 @@ var gc_nMaxDigCountView = 11;// Maximum number of digits in a cell
 var gc_nMaxMantissa = Math.pow(10, gc_nMaxDigCount);
 var gc_aTimeFormats = ['[$-F400]h:mm:ss AM/PM', 'h:mm;@', 'h:mm AM/PM;@', 'h:mm:ss;@', 'h:mm:ss AM/PM;@', 'mm:ss.0;@',
 	'[h]:mm:ss;@'];
-var gc_aFractionFormats = ['# ?/?', '# ??/??', '# ???/???', '# ?/2', '# ?/4', '# ?/8', '# ??/16', '# ?/10', '# ??/100'];
+var gc_aFractionFormats = ['#\\ ?/?', '#\\ ??/??', '#\\ ???/???', '#\\ ?/2', '#\\ ?/4', '#\\ ?/8', '#\\ ??/16', '#\\ ?/10', '#\\ ??/100'];
 //important for shortcuts
 var gc_oParseDateOverrideFormats = {
     "d-mmm": 1,
@@ -666,6 +666,7 @@ function NumFormat(bAddMinusIfNes)
     this.bScientific = false;
     this.bThousandSep = false;
     this.nThousandScale = 0;
+    this.isWordNumeric = false; // a number picture of a field (\#), where # is a digit or a space
     this.bTextFormat = false;
     this.bTimePeriod = false;
     this.bMillisec = false;
@@ -1714,6 +1715,15 @@ NumFormat.prototype =
 		}
         return {d: day, month: month, year: year, dayWeek: dayWeek, hour: h.val, min: min.val, sec: s.val, ms: ms.val, countDay: d.val };
 	},
+	/**
+	 * Whether an empty digit place in front of the number gets a group separator. Not for # in a sheet format,
+	 * which shows nothing, and not for # in a field picture, which shows a space: the separator only goes between
+	 * digits there.
+	 */
+	_canHoldGroupSeparator: function (item)
+	{
+		return numFormat_DigitNoDisp !== item.type && !(this.isWordNumeric && numFormat_DigitSpace === item.type);
+	},
 	_FormatNumber: function (number, exponent, format, nReadState, cultureInfo, opt_forceNull)
 	{
         var aRes = [];
@@ -1819,7 +1829,7 @@ NumFormat.prototype =
                                 aNewText.reverse();
                             item.val = aNewText.join("");
                         }
-                        else if(numFormat_DigitNoDisp != item.type)
+                        else if(this._canHoldGroupSeparator(item))
                         {
                             // we do not add a space only before numFormat_DigitNoDisp
                             if (nCurGroupSize == nIndex)
@@ -1973,6 +1983,7 @@ NumFormat.prototype =
 		} else if (NumFormatType.PDFFormDate === formatType) {
 			this.valid = this._parseFormatPDFDateTime();
 		} else if (NumFormatType.WordFieldNumeric === formatType) {
+			this.isWordNumeric = true;
 			this.valid = this._parseFormatWordNumeric("#");
 		} else {
 			this.valid = this._parseFormat("?", useLocaleFormat);
@@ -2832,6 +2843,27 @@ NumFormatCache.prototype =
 // cache of structures by the format string
 var oNumFormatCache = new NumFormatCache();
 
+// Characters that change the meaning of a format when they are not escaped
+var gc_oFormatCharRegExp = /[0#?%@.,*_;Ee+/[\]]/;
+
+function normalizeEscapedChar(c) {
+	return gc_oFormatCharRegExp.test(c) ? '\\' + c : c;
+}
+
+// Strip \x escaping and "text" quoting from a format string.
+// '#\ ?/?' and '#" "?/?' and '# ?/?' all normalize to '# ?/?'. '0\%' and '0"%"' stay different from '0%'.
+function stripFormatEscaping(s) {
+	var r = '';
+	for (var i = 0; i < s.length; i++) {
+		var c = s[i];
+		if ((c === '_' || c === '*') && i + 1 < s.length) { r += c + s[++i]; } // the next character is an argument, also when it is '\'
+		else if (c === '\\' && i + 1 < s.length) { r += normalizeEscapedChar(s[++i]); }
+		else if (c === '"') { for (++i; i < s.length && s[i] !== '"'; i++) { r += normalizeEscapedChar(s[i]); } }
+		else { r += c; }
+	}
+	return r;
+}
+
 function CellFormat(format, formatType, useLocaleFormat)
 {
     this.sFormat = format;
@@ -3291,12 +3323,18 @@ CellFormat.prototype =
 				c_oAscNumFormatType.Number, c_oAscNumFormatType.Fraction, c_oAscNumFormatType.Currency,
 				c_oAscNumFormatType.Accounting
 			];
+			var normalized = stripFormatEscaping(this.sFormat);
 			for (var i = 0; i < types.length; ++i) {
 				var type = types[i];
 				info.asc_setType(type);
 				var formats = getFormatCells(info);
-				if (-1 != formats.indexOf(this.sFormat)) {
-					nType = type;
+				for (var j = 0; j < formats.length; j++) {
+					if (stripFormatEscaping(formats[j]) === normalized) {
+						nType = type;
+						break;
+					}
+				}
+				if (nType !== c_oAscNumFormatType.Custom) {
 					break;
 				}
 			}

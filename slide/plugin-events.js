@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 /**
  * Event: onChangeCurrentSlide
  * @event Plugin#onChangeCurrentSlide
@@ -86,6 +91,39 @@
  * @param {number} data.slideIndex - The index of the new slide.
  * @param {number} data.previousSlideIndex - The index of the previous slide (-1 if it's the first slide).
  * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onSlideShowSlideChanged.js
+ */
+
+/**
+ * Event: onAddComment
+ * @event Plugin#onAddComment
+ * @memberof Plugin
+ * @typeofeditors ["CPE"]
+ * @alias onAddComment
+ * @description The function called when a comment is added, also with a slide that has comments.
+ * @param {comment} comment - Defines the comment object containing the comment data.
+ * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onAddComment.js
+ */
+
+/**
+ * Event: onChangeCommentData
+ * @event Plugin#onChangeCommentData
+ * @memberof Plugin
+ * @typeofeditors ["CPE"]
+ * @alias onChangeCommentData
+ * @description The function called when a comment is edited, answered, resolved or reopened.
+ * @param {comment} comment - Defines the comment object containing the comment data.
+ * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onChangeCommentData.js
+ */
+
+/**
+ * Event: onRemoveComment
+ * @event Plugin#onRemoveComment
+ * @memberof Plugin
+ * @typeofeditors ["CPE"]
+ * @alias onRemoveComment
+ * @description The function called when a comment is removed, also with the slide it is on.
+ * @param {comment} comment - Defines the object with the *Id* of the comment.
+ * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onRemoveComment.js
  */
 
 "use strict";

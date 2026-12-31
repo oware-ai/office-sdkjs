@@ -85,7 +85,9 @@ var c_oSerBorderType = {
 	ColorTheme: 4,
 	SpacePoint: 5,
 	Size8Point: 6,
-	ValueType: 7
+	ValueType: 7,
+	Frame: 200,
+	Shadow: 201
 };
 var c_oSerBordersType = {
     left: 0,
@@ -131,6 +133,8 @@ var c_oSerShdType = {
 		ColFirst: 3,
 		ColLast: 4
 	};
+	// The columns of a table that a bookmark covers and its place next to a content control. By length type, see KeptValues
+	const KEPT_BOOKMARK_TYPES = {2 : 1, 3 : 4, 4 : 4};
 
   var c_nodeAttribute = {
     nodeAttributeStart: 0xFA,
@@ -184,6 +188,13 @@ BinaryCommonWriter.prototype.WriteItemStart = function(type, fWrite)
 BinaryCommonWriter.prototype.WriteItemEnd = function(nStart)
 {
 	this.WriteItemWithLengthEnd(nStart);
+};
+// data: Uint8Array of an item that is only read by the converter
+BinaryCommonWriter.prototype.WriteKeptItems = function(type, data)
+{
+    var memory = this.memory;
+    if (data)
+        this.WriteItem(type, function(){memory.WriteBuffer(data, 0, data.length);});
 };
 BinaryCommonWriter.prototype.WriteItemWithLength = function(fWrite)
 {
@@ -245,6 +256,18 @@ BinaryCommonWriter.prototype.WriteBorder = function(border)
 		this.memory.WriteByte(c_oSerBorderType.ValueType);
 		this.memory.WriteByte(c_oSerPropLenType.Long);
 		this.memory.WriteLong(border.getValue());
+		if (border.Frame)
+		{
+			this.memory.WriteByte(c_oSerBorderType.Frame);
+			this.memory.WriteByte(c_oSerPropLenType.Byte);
+			this.memory.WriteByte(1);
+		}
+		if (border.Shadow)
+		{
+			this.memory.WriteByte(c_oSerBorderType.Shadow);
+			this.memory.WriteByte(c_oSerPropLenType.Byte);
+			this.memory.WriteByte(1);
+		}
     }
 };
 BinaryCommonWriter.prototype.WriteBorders = function(Borders)
@@ -271,6 +294,11 @@ BinaryCommonWriter.prototype.WriteBorders = function(Borders)
     //Between
     if(null != Borders.Between)
         this.WriteItem(c_oSerBordersType.between, function(){oThis.WriteBorder(Borders.Between);});
+    //Diagonals (table cells only)
+    if(null != Borders.TL2BR)
+        this.WriteItem(c_oSerBordersType.tl2br, function(){oThis.WriteBorder(Borders.TL2BR);});
+    if(null != Borders.TR2BL)
+        this.WriteItem(c_oSerBordersType.tr2bl, function(){oThis.WriteBorder(Borders.TR2BL);});
 };
 BinaryCommonWriter.prototype.WriteColor = function(type, color)
 {
@@ -440,6 +468,9 @@ BinaryCommonWriter.prototype.WriteBookmark = function(bookmark) {
 	if (bookmark.IsStart() && null !== bookmark.BookmarkName) {
 		this.memory.WriteByte(c_oSerBookmark.Name);
 		this.memory.WriteString2(bookmark.BookmarkName);
+	}
+	if (bookmark.Kept) {
+		AscWord.KeptValues.WriteItemsWithLength(bookmark.Kept, KEPT_BOOKMARK_TYPES, this.memory);
 	}
 };
 BinaryCommonWriter.prototype.mmToTwips = function(val) {
@@ -672,6 +703,8 @@ Binary_CommonReader.prototype.ReadBookmark = function(type, length, bookmark) {
 		bookmark.BookmarkId = this.stream.GetULongLE();
 	} else if (c_oSerBookmark.Name === type) {
 		bookmark.BookmarkName = this.stream.GetString2LE(length);
+	} else if (AscWord.KeptValues && AscWord.KeptValues.ReadItem(bookmark, KEPT_BOOKMARK_TYPES, this.stream, type, length)) {
+		res = c_oSerConstants.ReadOk;
 	} else {
 		res = c_oSerConstants.ReadUnknown;
 	}

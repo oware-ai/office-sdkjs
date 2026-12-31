@@ -1362,6 +1362,21 @@
 		});
 	};
 	/**
+	 * Bring back our own step that was undone last
+	 */
+	CCollaborativeEditingBase.prototype.Redo = function()
+	{
+		if (true === this.Get_GlobalLock())
+			return;
+
+		this.private_ReplayChanges(function()
+		{
+			let state   = this.PreUndo();
+			let changes = this.CoHistory.RedoOwnPoint();
+			this.PostUndo(state, changes);
+		});
+	};
+	/**
 	 * Runs fAction while recorded changes are replayed (other users' changes, collaborative undo). Code that
 	 * reacts to model changes with further changes of its own must not do so here: the replayed changes
 	 * already contain them.
@@ -1397,6 +1412,10 @@
 	CCollaborativeEditingBase.prototype.CanUndo = function()
 	{
 		return this.CoHistory.CanUndoOwn();
+	};
+	CCollaborativeEditingBase.prototype.CanRedo = function()
+	{
+		return this.CoHistory.CanRedoOwn();
 	};
 	CCollaborativeEditingBase.prototype.private_RecalculateDocument = function(oRecalcData)
 	{

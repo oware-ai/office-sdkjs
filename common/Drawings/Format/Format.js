@@ -1515,38 +1515,26 @@
 		}
 
 
-		function checkThemeFonts(oFontMap, font_scheme) {
-			if (oFontMap["+mj-lt"]) {
-				if (font_scheme.majorFont && typeof font_scheme.majorFont.latin === "string" && font_scheme.majorFont.latin.length > 0)
-					oFontMap[font_scheme.majorFont.latin] = 1;
-				delete oFontMap["+mj-lt"];
-			}
-			if (oFontMap["+mj-ea"]) {
-				if (font_scheme.majorFont && typeof font_scheme.majorFont.ea === "string" && font_scheme.majorFont.ea.length > 0)
-					oFontMap[font_scheme.majorFont.ea] = 1;
-				delete oFontMap["+mj-ea"];
-			}
-			if (oFontMap["+mj-cs"]) {
-				if (font_scheme.majorFont && typeof font_scheme.majorFont.cs === "string" && font_scheme.majorFont.cs.length > 0)
-					oFontMap[font_scheme.majorFont.cs] = 1;
-				delete oFontMap["+mj-cs"];
-			}
+		// Office picks a font for the language if a theme has an empty name, the editor takes this one
+		const EMPTY_THEME_FONT = "Arial";
 
-			if (oFontMap["+mn-lt"]) {
-				if (font_scheme.minorFont && typeof font_scheme.minorFont.latin === "string" && font_scheme.minorFont.latin.length > 0)
-					oFontMap[font_scheme.minorFont.latin] = 1;
-				delete oFontMap["+mn-lt"];
+		function checkThemeFonts(oFontMap, font_scheme) {
+			function check(key, collection, type) {
+				if (!oFontMap[key]) {
+					return;
+				}
+				const font = collection && collection[type];
+				if (typeof font === "string") {
+					oFontMap[font || EMPTY_THEME_FONT] = 1;
+				}
+				delete oFontMap[key];
 			}
-			if (oFontMap["+mn-ea"]) {
-				if (font_scheme.minorFont && typeof font_scheme.minorFont.ea === "string" && font_scheme.minorFont.ea.length > 0)
-					oFontMap[font_scheme.minorFont.ea] = 1;
-				delete oFontMap["+mn-ea"];
-			}
-			if (oFontMap["+mn-cs"]) {
-				if (font_scheme.minorFont && typeof font_scheme.minorFont.cs === "string" && font_scheme.minorFont.cs.length > 0)
-					oFontMap[font_scheme.minorFont.cs] = 1;
-				delete oFontMap["+mn-cs"];
-			}
+			check("+mj-lt", font_scheme.majorFont, "latin");
+			check("+mj-ea", font_scheme.majorFont, "ea");
+			check("+mj-cs", font_scheme.majorFont, "cs");
+			check("+mn-lt", font_scheme.minorFont, "latin");
+			check("+mn-ea", font_scheme.minorFont, "ea");
+			check("+mn-cs", font_scheme.minorFont, "cs");
 		}
 
 		function ExecuteNoHistory(f, oThis, args, notOffTableId) {
@@ -3521,6 +3509,9 @@
 			this.Effects = [];
 			this.type = c_oAscFillBlipType.STRETCH;
 			this.texture_id = null;
+
+			// The record of the file with what the editor doesn't use: extensions, compression, link. Base64
+			this.kept = null;
 		}
 		InitClass(CBlipFill, CBaseFill, 0);
 
@@ -3564,6 +3555,7 @@
 			for (var i = 0; i < this.Effects.length; ++i) {
 				this.Effects[i].Write_ToBinary(w);
 			}
+			writeString(w, this.kept);
 		};
 		CBlipFill.prototype.Read_FromBinary = function (r) {
 			// Attributes:
@@ -3607,6 +3599,7 @@
 					break;
 				this.Effects.push(effect);
 			}
+			this.kept = readString(r);
 		};
 		CBlipFill.prototype.Refresh_RecalcData = function () {
 		};
@@ -3626,11 +3619,16 @@
 			return AscDFH.historyitem_type_BlipFill;
 		};
 		CBlipFill.prototype.setRasterImageId = function (rasterImageId) {
-			this.RasterImageId = checkRasterImageId(rasterImageId);
+			const id = checkRasterImageId(rasterImageId);
+			if (id !== this.RasterImageId) {
+				this.kept = null; // it belongs to the picture of the file
+			}
+			this.RasterImageId = id;
 		};
 		CBlipFill.prototype.createDuplicate = function () {
 			var duplicate = new CBlipFill();
 			duplicate.RasterImageId = this.RasterImageId;
+			duplicate.kept = this.kept;
 
 			if (isRealObject(this.stretch)) {
 				duplicate.stretch = this.stretch.createDuplicate();
@@ -3847,6 +3845,83 @@
 				}
 			}
 		};
+		/**
+		 * Brightness and contrast (a:lum) as Office applies them: result = value * gain + offset, with values from 0 to 1
+		 * @returns {?{gain: number, offset: number}}
+		 */
+		CBlipFill.prototype.getLumTransform = function() {
+			const effect = this.Effects.find(function (item) {return item && EFFECT_TYPE_LUM === item.Type;});
+			const bright = effect ? effect.bright / 100000 : 0;
+			const contrast = effect ? Math.min(effect.contrast / 100000, 0.9999) : 0;
+			if (!bright && !contrast) {
+				return null;
+			}
+			const gain = contrast > 0 ? 1 / (1 - contrast) : 1 + contrast;
+			return {gain: gain, offset: 0.5 - 0.5 * gain + bright / 2};
+		};
+		CBlipFill.prototype.isGrayscale = function() {
+			return this.Effects.some(function (item) {return item && EFFECT_TYPE_GRAYSCL === item.Type;});
+		};
+		/**
+		 * The picture with its color effects, or null if it has none
+		 * @param {{Image: (HTMLImageElement|HTMLCanvasElement)}} imageData - entry of the image loader, keeps the result
+		 * @returns {?HTMLCanvasElement}
+		 */
+		CBlipFill.prototype.getEffectCanvas = function(imageData) {
+			const lum = this.getLumTransform();
+			const isGrayscale = this.isGrayscale();
+			const image = imageData.Image;
+			if ((!lum && !isGrayscale) || window["NATIVE_EDITOR_ENJINE"] || !image.width || !image.height) {
+				return null;
+			}
+			const key = [isGrayscale, lum && lum.gain, lum && lum.offset].join();
+			const cache = imageData.effectCanvas;
+			if (cache && cache.key === key && cache.image === image) {
+				return cache.canvas;
+			}
+			const canvas = document.createElement("canvas");
+			canvas.width = image.width;
+			canvas.height = image.height;
+			const ctx = canvas.getContext("2d");
+			let result = canvas;
+			try {
+				ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+				const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+				applyColorEffects(pixels.data, lum, isGrayscale);
+				ctx.putImageData(pixels, 0, 0);
+			} catch (err) {
+				// the browser doesn't give the pixels of a picture from another site
+				result = null;
+			}
+			imageData.effectCanvas = {key: key, image: image, canvas: result};
+			return result;
+		};
+		/**
+		 * PDF has no brightness for pictures. A faded picture (a watermark) looks the same on white if it is transparent.
+		 * @param {?number} transparent - from 0 to 255
+		 * @returns {?number}
+		 */
+		CBlipFill.prototype.getTransparentWithLum = function(transparent) {
+			const lum = this.getLumTransform();
+			if (!lum || lum.gain >= 1 || Math.abs(lum.gain + lum.offset - 1) > 0.02) {
+				return transparent;
+			}
+			return (AscFormat.isRealNumber(transparent) ? transparent : 255) * lum.gain;
+		};
+		function applyColorEffects(data, lum, isGrayscale) {
+			const table = new Uint8ClampedArray(256);
+			for (let i = 0; i < 256; ++i) {
+				table[i] = lum ? i * lum.gain + lum.offset * 255 : i;
+			}
+			for (let i = 0; i < data.length; i += 4) {
+				if (isGrayscale) {
+					data[i] = data[i + 1] = data[i + 2] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+				}
+				data[i] = table[data[i]];
+				data[i + 1] = table[data[i + 1]];
+				data[i + 2] = table[data[i + 2]];
+			}
+		}
 		CBlipFill.prototype.createDuplicateNoRaster = function(transparent) {
 			let sId = this.RasterImageId;
 			this.RasterImageId = null;
@@ -4308,30 +4383,30 @@
 		};
 		function CAlphaInv() {
 			CBaseNoIdObject.call(this);
-			this.unicolor = null;
+			this.color = null;
 		}
 
 		InitClass(CAlphaInv, CBaseNoIdObject, 0);
 		CAlphaInv.prototype.Type = EFFECT_TYPE_ALPHAINV;
 		CAlphaInv.prototype.Write_ToBinary = function (w) {
 			w.WriteLong(EFFECT_TYPE_ALPHAINV);
-			if (this.unicolor) {
+			if (this.color) {
 				w.WriteBool(true);
-				this.unicolor.Write_ToBinary(w);
+				this.color.Write_ToBinary(w);
 			} else {
 				w.WriteBool(false);
 			}
 		};
 		CAlphaInv.prototype.Read_FromBinary = function (r) {
 			if (r.GetBool()) {
-				this.unicolor = new CUniColor();
-				this.unicolor.Read_FromBinary(r);
+				this.color = new CUniColor();
+				this.color.Read_FromBinary(r);
 			}
 		};
 		CAlphaInv.prototype.createDuplicate = function () {
 			var oCopy = new CAlphaInv();
-			if (this.unicolor) {
-				oCopy.unicolor = this.unicolor.createDuplicate();
+			if (this.color) {
+				oCopy.color = this.color.createDuplicate();
 			}
 			return oCopy;
 		};
@@ -4339,7 +4414,7 @@
 			if (this.Type !== oEffect.Type) {
 				return false;
 			}
-			if (!(this.unicolor && oEffect.unicolor && this.unicolor.IsIdentical(oEffect.unicolor) || !this.unicolor && !oEffect.unicolor)) {
+			if (!(this.color && oEffect.color && this.color.IsIdentical(oEffect.color) || !this.color && !oEffect.color)) {
 				return false;
 			}
 			return true;
@@ -4421,6 +4496,7 @@
 			this.cont.Write_ToBinary(w);
 		};
 		CAlphaMod.prototype.Read_FromBinary = function (r) {
+			r.GetLong(); // type of the container, written by its Write_ToBinary
 			this.cont.Read_FromBinary(r);
 		};
 		CAlphaMod.prototype.createDuplicate = function () {
@@ -4579,6 +4655,7 @@
 		};
 		CBlend.prototype.Read_FromBinary = function (r) {
 			this.blend = readLong(r);
+			r.GetLong(); // type of the container, written by its Write_ToBinary
 			this.cont.Read_FromBinary(r);
 		};
 		CBlend.prototype.createDuplicate = function () {
@@ -5812,6 +5889,7 @@
 			return ret;
 		};
 
+		// The angle and the scale are null when the file does not have them, see inherit
 		function GradLin() {
 			CBaseNoIdObject.call(this);
 			this.angle = 5400000;
@@ -5822,8 +5900,26 @@
 		GradLin.prototype.setAngle = function (angle) {
 			this.angle = angle;
 		};
+		GradLin.prototype.getAngle = function () {
+			return this.angle || 0;
+		};
+		GradLin.prototype.getScale = function () {
+			return !!this.scale;
+		};
 		GradLin.prototype.setScale = function (scale) {
 			this.scale = scale;
+		};
+		/**
+		 * Takes what is missing from the gradient of the style. Without one, the gradient goes from left to right
+		 * @param {?GradLin} lin
+		 */
+		GradLin.prototype.inherit = function (lin) {
+			if (this.angle === null) {
+				this.setAngle(lin ? lin.getAngle() : 0);
+			}
+			if (this.scale === null) {
+				this.setScale(!!lin && lin.getScale());
+			}
 		};
 		GradLin.prototype.Write_ToBinary = function (w) {
 			writeLong(w, this.angle);
@@ -5881,15 +5977,33 @@
 		GradPath.prototype.IsIdentical = function (path) {
 			if (this.path !== path.path)
 				return false;
-			return true;
+			return this.rect ? this.rect.isEqual(path.rect) : !path.rect;
 		};
 		GradPath.prototype.createDuplicate = function () {
 			var duplicate = new GradPath();
 			duplicate.path = this.path;
+			if (this.rect)
+				duplicate.rect = this.rect.createDuplicate();
 			return duplicate;
 		};
 		GradPath.prototype.compare = function (path) {
 			return null;
+		};
+		/**
+		 * The circle of the last color, around the middle of the rect. A circle (path 0) goes through the farthest
+		 * corner. The other shapes are drawn as a circle too, it goes to the farthest side
+		 */
+		GradPath.prototype.getCircle = function (minX, minY, maxX, maxY) {
+			const width = maxX - minX;
+			const height = maxY - minY;
+			if (!this.rect) {
+				return {x: minX + width / 2, y: minY + height / 2, r: Math.max(width, height) / 2};
+			}
+			const x = minX + width * (this.rect.l + this.rect.r) / 200;
+			const y = minY + height * (this.rect.t + this.rect.b) / 200;
+			const dX = Math.max(Math.abs(x - minX), Math.abs(maxX - x));
+			const dY = Math.max(Math.abs(y - minY), Math.abs(maxY - y));
+			return {x: x, y: y, r: this.path === 0 ? Math.sqrt(dX * dX + dY * dY) : Math.max(dX, dY)};
 		};
 
 		function CGradFill() {
@@ -5901,6 +6015,8 @@
 			this.path = null;
 
 			this.rotateWithShape = null;
+			this.kept = undefined; // how the gradient is repeated, see KeptValues
+			this.isCellFill = false; // Excel blends the colors of cells evenly, see getDrawingStops
 		}
 
 		InitClass(CGradFill, CBaseFill, 0);
@@ -5916,6 +6032,7 @@
 			for (var i = 0; i < this.colors.length; ++i) {
 				_ret.colors.push(this.colors[i].saveSourceFormatting());
 			}
+			_ret.kept = this.kept;
 			return _ret;
 		};
 		CGradFill.prototype.check = function (theme, colorMap) {
@@ -5976,6 +6093,7 @@
 				this.path.Write_ToBinary(w);
 			}
 			writeBool(w, this.rotateWithShape);
+			AscWord.KeptValues.WriteOptional(this.kept, w);
 		};
 		CGradFill.prototype.Read_FromBinary = function (r) {
 			var len = r.GetLong();
@@ -5996,6 +6114,7 @@
 				this.path = null;
 			}
 			this.rotateWithShape = readBool(r);
+			this.kept = AscWord.KeptValues.ReadOptional(r);
 		};
 		CGradFill.prototype.IsIdentical = function (fill) {
 			if (fill == null) {
@@ -6023,7 +6142,7 @@
 				return false;
 			}
 
-			return true;
+			return AscWord.KeptValues.IsEqual(this.kept, fill.kept);
 		};
 		CGradFill.prototype.createDuplicate = function () {
 			var duplicate = new CGradFill();
@@ -6040,7 +6159,48 @@
 			if (this.rotateWithShape != null)
 				duplicate.rotateWithShape = this.rotateWithShape;
 
+			duplicate.kept = this.kept;
+			duplicate.isCellFill = this.isCellFill;
 			return duplicate;
+		};
+		/**
+		 * The stops for drawing. Office blends two colors from edge to edge lighter than halfway: black and white meet at
+		 * 187 and not at 128. It blends evenly when there are more stops, or when a stop is not at the edge
+		 * @return {{pos: number, color: CUniColor}[]}
+		 */
+		CGradFill.prototype.getDrawingStops = function () {
+			const colors = this.colors;
+			if (this.isCellFill || colors.length !== 2 || colors[0].pos !== 0 || colors[1].pos !== 100000) {
+				return colors.slice();
+			}
+			const start = colors[0].color.RGBA;
+			const end = colors[1].color.RGBA;
+			if (start.R === end.R && start.G === end.G && start.B === end.B) {
+				return colors.slice();
+			}
+
+			// The part of the lighter value at the given distance from the darker one
+			const getPart = function (distance) {
+				return distance * (1.94 - 0.94 * distance);
+			};
+			const blend = function (from, to, distance) {
+				return Math.round(to > from ? from + (to - from) * getPart(distance) : to + (from - to) * getPart(1 - distance));
+			};
+			const COUNT = 8;
+			const stops = [colors[0]];
+			for (let i = 1; i < COUNT; ++i) {
+				const distance = i / COUNT;
+				const color = new CUniColor();
+				color.RGBA = {
+					R: blend(start.R, end.R, distance),
+					G: blend(start.G, end.G, distance),
+					B: blend(start.B, end.B, distance),
+					A: Math.round(start.A + (end.A - start.A) * distance)
+				};
+				stops.push({pos: distance * 100000, color: color});
+			}
+			stops.push(colors[1]);
+			return stops;
 		};
 		CGradFill.prototype.compare = function (fill) {
 			if (fill == null || fill.type !== c_oAscFill.FILL_TYPE_GRAD) {
@@ -6072,6 +6232,7 @@
 			if(this.rotateWithShape === fill.rotateWithShape) {
 				_ret.rotateWithShape = this.rotateWithShape;
 			}
+			_ret.kept = AscWord.KeptValues.GetCommon(this.kept, fill.kept);
 			return _ret;
 		};
 		CGradFill.prototype.getColorsCount = function() {
@@ -7632,6 +7793,7 @@
 			CBaseNoIdObject.call(this);
 			this.Fill = null;//new CUniFill();
 			this.prstDash = null;
+			this.custDash = null; // dash, space, dash, space, ... in 1/1000 percent of the width, instead of a preset
 
 			this.Join = null;
 			this.headEnd = null;
@@ -7656,6 +7818,9 @@
 				_ret.prstDash = this.prstDash;
 			} else {
 				_ret.prstDash = undefined;
+			}
+			if (this.isEqualCustDash(line)) {
+				_ret.custDash = this.custDash;
 			}
 			if (this.Join === line.Join) {
 				_ret.Join = this.Join;
@@ -7691,6 +7856,9 @@
 
 			if (ln.prstDash != null) {
 				this.setPrstDash(ln.prstDash);
+			}
+			else if (ln.custDash) {
+				this.setCustDash(ln.custDash);
 			}
 
 			if (ln.Join != null) {
@@ -7742,6 +7910,7 @@
 			}
 
 			duplicate.prstDash = this.prstDash;
+			duplicate.custDash = this.custDash;
 			duplicate.Join = this.Join;
 			if (this.headEnd != null) {
 				duplicate.headEnd = this.headEnd.createDuplicate();
@@ -7761,7 +7930,7 @@
 			return ln && (this.Fill == null ? ln.Fill == null : this.Fill.IsIdentical(ln.Fill)) && (this.Join == null ? ln.Join == null : this.Join.IsIdentical(ln.Join))
 				&& (this.headEnd == null ? ln.headEnd == null : this.headEnd.IsIdentical(ln.headEnd))
 				&& (this.tailEnd == null ? ln.tailEnd == null : this.tailEnd.IsIdentical(ln.tailEnd)) &&
-				this.algn == ln.algn && this.cap == ln.cap && this.cmpd == ln.cmpd && this.w == ln.w && this.prstDash === ln.prstDash;
+				this.algn == ln.algn && this.cap == ln.cap && this.cmpd == ln.cmpd && this.w == ln.w && this.prstDash === ln.prstDash && this.isEqualCustDash(ln);
 		};
 		CLn.prototype.isEqual = function (ln) {
 			return this.IsIdentical(ln);
@@ -7771,6 +7940,31 @@
 		};
 		CLn.prototype.setPrstDash = function (prstDash) {
 			this.prstDash = prstDash;
+			this.custDash = null;
+		};
+		CLn.prototype.setCustDash = function (custDash) {
+			this.custDash = custDash && custDash.length > 1 ? custDash : null;
+			if (this.custDash)
+				this.prstDash = null;
+		};
+		CLn.prototype.isWithoutDash = function () {
+			return this.prstDash === null && !this.custDash;
+		};
+		CLn.prototype.isEqualCustDash = function (ln) {
+			return (this.custDash || []).join() === (ln.custDash || []).join();
+		};
+		/**
+		 * Lengths of dashes and spaces as parts of the width of the line
+		 * @returns {?number[]}
+		 */
+		CLn.prototype.getDashPattern = function () {
+			if (this.custDash) {
+				// Without any length, or with one nobody can see, it is a solid line
+				const pattern = this.custDash.map(function (length) { return length / 100000; });
+				return pattern.reduce(function (sum, length) { return sum + length; }, 0) < 0.1 ? null : pattern;
+			}
+			const preset = null != this.prstDash && AscCommon.DashPatternPresets[this.prstDash];
+			return preset ? preset.slice() : null;
 		};
 		CLn.prototype.setJoin = function (join) {
 			this.Join = join;
@@ -7820,6 +8014,9 @@
 			writeLong(w, this.cap);
 			writeLong(w, this.cmpd);
 			writeLong(w, this.w);
+			const custDash = this.custDash || [];
+			w.WriteLong(custDash.length);
+			custDash.forEach(function (length) { w.WriteLong(length); });
 		};
 		CLn.prototype.Read_FromBinary = function (r) {
 			if (r.GetBool()) {
@@ -7847,6 +8044,10 @@
 			this.cap = readLong(r);
 			this.cmpd = readLong(r);
 			this.w = readLong(r);
+			const custDash = [];
+			for (let count = r.GetLong(); count > 0; --count)
+				custDash.push(r.GetLong());
+			this.custDash = custDash.length ? custDash : null;
 		};
 		CLn.prototype.isNoFillLine = function () {
 			if (this.Fill) {
@@ -8089,14 +8290,24 @@
 			oBorder.Size = (this.w === null) ? 12700 : ((this.w) >> 0);
 			oBorder.Size /= 36000;
 			oBorder.Value = AscCommonWord.border_Single;
+
+			// Dashes, double lines and so on
+			const oLine = this.createDuplicate();
+			oLine.Fill = null;
+			oLine.w = null;
+			if (oLine.Join && oLine.Join.type === AscFormat.LineJoinType.Empty)
+				oLine.Join = null;
+			oBorder.Line = oLine.IsIdentical(new CLn()) ? undefined : oLine;
 		};
 		CLn.prototype.fromDocumentBorder = function(oBorder) {
+			this.cmpd = 1;
+			if (oBorder.Line)
+				this.merge(oBorder.Line);
 			this.Fill = oBorder.Unifill;
 			this.w = null;
 			if(AscFormat.isRealNumber(oBorder.Size)) {
 				this.w = oBorder.Size * 36000 >> 0;
 			}
-			this.cmpd = 1;
 		};
 		CLn.prototype.getWidthMM = function () {
 			const nEmu = AscFormat.isRealNumber(this.w) ? this.w : 12700;
@@ -8183,6 +8394,10 @@
 			if (this.hlinkHover) {
 				duplicate.setHlinkHover(this.hlinkHover.createDuplicate());
 			}
+			// Without the creationId: it is for one shape only
+			AscFormat.setKeptRecords(duplicate, this.keptRecords && this.keptRecords.filter(function(record) {
+				return 2 !== record.type;
+			}));
 			return duplicate;
 		};
 		CNvPr.prototype.setId = function (id) {
@@ -8219,6 +8434,9 @@
 			}
 			if (oOther.name) {
 				this.setName(oOther.name);
+			}
+			if (oOther.isHidden != null) {
+				this.setIsHidden(oOther.isHidden);
 			}
 			if (oOther.descr) {
 				this.setDescr(oOther.descr);
@@ -8326,6 +8544,7 @@
 			if (this.unimedia != null) {
 				duplicate.setUniMedia(this.unimedia.createDuplicate());
 			}
+			AscFormat.setKeptRecords(duplicate, this.keptRecords);
 			return duplicate;
 		};
 
@@ -9331,6 +9550,7 @@
 			this.parent = null;
 
 			this.effectProps = null;
+			this.keptRecords = undefined; // see KeepRecord in BinaryPPTYLoader
 		}
 
 		InitClass(CSpPr, CBaseFormatObject, AscDFH.historyitem_type_SpPr);
@@ -9382,6 +9602,7 @@
 			if (this.effectProps) {
 				duplicate.setEffectPr(this.effectProps.createDuplicate());
 			}
+			AscFormat.setKeptRecords(duplicate, this.keptRecords);
 			return duplicate;
 		};
 		CSpPr.prototype.createDuplicateForSmartArt = function () {
@@ -10003,6 +10224,7 @@
 			this.latin = null;
 			this.ea = null;
 			this.cs = null;
+			this.kept = null; // What the editor doesn't use, see AscWord.KeptValues
 			if (fontScheme) {
 				this.setFontScheme(fontScheme);
 			}
@@ -10013,6 +10235,9 @@
 		};
 		FontCollection.prototype.setFontScheme = function (fontScheme) {
 			this.fontScheme = fontScheme;
+		};
+		FontCollection.prototype.setKept = function (pr) {
+			this.kept = pr;
 		};
 		FontCollection.prototype.setLatin = function (pr) {
 			this.latin = pr;
@@ -10033,11 +10258,15 @@
 			writeString(w, this.latin);
 			writeString(w, this.ea);
 			writeString(w, this.cs);
+			w.WriteBool(!!this.kept);
+			if (this.kept)
+				this.kept.Write_ToBinary(w);
 		};
 		FontCollection.prototype.Read_FromBinary = function (r) {
 			this.latin = readString(r);
 			this.ea = readString(r);
 			this.cs = readString(r);
+			this.kept = r.GetBool() ? AscWord.KeptValues.FromBinary(r) : null;
 
 			if (this.fontScheme) {
 				this.fontScheme.checkFromFontCollection(this.latin, this, FONT_REGION_LT);
@@ -10088,6 +10317,10 @@
 			oCopy.minorFont.setLatin(this.minorFont.latin);
 			oCopy.minorFont.setEA(this.minorFont.ea);
 			oCopy.minorFont.setCS(this.minorFont.cs);
+
+			oCopy.setName(this.name);
+			oCopy.majorFont.setKept(this.majorFont.kept);
+			oCopy.minorFont.setKept(this.minorFont.kept);
 			return oCopy;
 		};
 		FontScheme.prototype.Refresh_RecalcData = function () {
@@ -10103,6 +10336,9 @@
 			this.name = readString(r);
 		};
 		FontScheme.prototype.checkFromFontCollection = function (font, fontCollection, region) {
+			if ("" === font) {
+				font = EMPTY_THEME_FONT;
+			}
 			if (fontCollection === this.majorFont) {
 				switch (region) {
 					case FONT_REGION_LT: {
@@ -10473,6 +10709,7 @@
 			for (var i = 0; i < this.extraClrSchemeLst.length; ++i) {
 				oTheme.addExtraClrSceme(this.extraClrSchemeLst[i].createDuplicate());
 			}
+			oTheme.keptParts = this.keptParts;
 			return oTheme;
 		};
 		CTheme.prototype.Document_Get_AllFontNames = function (AllFonts) {
@@ -11575,6 +11812,7 @@
 			this.wrap = null;
 			this.textFit = null;
 			this.prstTxWarp = null;
+			this.kept = undefined; // the text in space, see KeptValues
 			this.parent = null;
 		}
 
@@ -11825,6 +12063,7 @@
 			if (this.textFit) {
 				this.textFit.Write_ToBinary(w);
 			}
+			AscWord.KeptValues.WriteOptional(this.kept, w);
 		};
 		CBodyPr.prototype.Read_FromBinary2 = function (r) {
 			var flag = r.GetBool();
@@ -11948,6 +12187,7 @@
 				this.textFit = new CTextFit();
 				this.textFit.Read_FromBinary(r);
 			}
+			this.kept = AscWord.KeptValues.ReadOptional(r);
 		};
 		CBodyPr.prototype.setDefaultInsets = function() {
 			this.bIns = 45720 / 36000;
@@ -12015,6 +12255,7 @@
 			if (this.textFit) {
 				duplicate.textFit = this.textFit.CreateDublicate();
 			}
+			duplicate.kept = this.kept;
 			return duplicate;
 		};
 		CBodyPr.prototype.createDuplicateForSmartArt = function (oPr) {
@@ -12125,6 +12366,7 @@
 			if (bodyPr.numCol != null) {
 				this.numCol = bodyPr.numCol;
 			}
+			this.kept = AscWord.KeptValues.Merge(this.kept, bodyPr.kept);
 			return this;
 		};
 		CBodyPr.prototype.Write_ToBinary = function (w) {
@@ -12254,6 +12496,7 @@
 			if (this.textFit) {
 				this.textFit.Write_ToBinary(w);
 			}
+			AscWord.KeptValues.WriteOptional(this.kept, w);
 		};
 		CBodyPr.prototype.Read_FromBinary = function (r) {
 			var flag = r.GetBool();
@@ -12377,6 +12620,7 @@
 				this.textFit = new CTextFit();
 				this.textFit.Read_FromBinary(r)
 			}
+			this.kept = AscWord.KeptValues.ReadOptional(r);
 		};
 
 
@@ -12605,6 +12849,7 @@
 		CBullet.prototype.Get_AllFontNames = function (AllFonts) {
 			if (this.bulletTypeface && typeof this.bulletTypeface.typeface === "string" && this.bulletTypeface.typeface.length > 0) {
 				AllFonts[this.bulletTypeface.typeface] = true;
+				AscFonts.checkSymbolFontText(this.bulletTypeface.typeface, this.bulletType && this.bulletType.Char);
 			}
 		};
 		CBullet.prototype.putNumStartAt = function (NumStartAt) {
@@ -14736,8 +14981,9 @@
 			// just in case
 			// s._WriteString2(4, this.AppVersion);
 
+			s._WriteInt2(5, this.TotalTime); // the time spent on the document before it was opened here
+
 			//we don't count these stats
-			// s._WriteInt2(5, this.TotalTime);
 			// s._WriteInt2(6, this.Words);
 			// s._WriteInt2(7, this.Paragraphs);
 			// s._WriteInt2(8, this.Slides);
@@ -15933,6 +16179,87 @@
 			}
 			return oSldSize;
 		};
+		CPres.prototype.readCommentAuthors = function (s, oPresentattion) {
+			var _end_rec2 = s.cur + s.GetULong() + 4;
+			while (s.cur < _end_rec2) {
+				var _rec = s.GetUChar();
+
+				switch (_rec) {
+					case AscCommon.c_nModernAuthorsRecord: {
+						oPresentattion.keptAuthors = [{type: _rec, data: s.GetBuffer(s.GetULong())}];
+						break;
+					}
+					case 0: {
+						if (oPresentattion.keptAuthors) {
+							const authorsPos = s.cur;
+							oPresentattion.keptAuthors.push({type: AscCommon.c_nKeptAuthorsRecord, data: s.GetBuffer(s.GetULong())});
+							s.cur = authorsPos;
+						}
+						s.Skip2(4); // len
+						var lCount = s.GetULong();
+
+						for (var i = 0; i < lCount; i++) {
+							s.Skip2(1);
+
+							var _author = new AscCommon.CCommentAuthor();
+
+							var _end_rec3 = s.cur + s.GetLong() + 4;
+							s.Skip2(1); // start attributes
+
+							while (true) {
+								var _at2 = s.GetUChar();
+								if (_at2 === g_nodeAttributeEnd)
+									break;
+
+								switch (_at2) {
+									case 0:
+										_author.Id = s.GetLong();
+										break;
+									case 1:
+										_author.LastId = s.GetLong();
+										break;
+									case 2:
+										_author.ColorIndex = s.GetLong();
+										break;
+									case 3:
+										_author.Name = s.GetString2();
+										break;
+									case 4:
+										_author.Initials = s.GetString2();
+										break;
+									case 5:
+										let id__ = s.GetString2();
+										break;
+									case 6:
+										_author.UserId = s.GetString2();
+										break;
+									case 7:
+										_author.ProviderId = s.GetString2();
+										break;
+									default:
+										break;
+								}
+							}
+
+							s.Seek2(_end_rec3);
+
+							oPresentattion.CommentAuthors[_author.Name] = _author;
+							if (oPresentattion.fileCommentAuthors) {
+								oPresentattion.fileCommentAuthors[_author.Name] = _author;
+							}
+						}
+
+						break;
+					}
+					default: {
+						s.SkipRecord();
+						break;
+					}
+				}
+			}
+
+			s.Seek2(_end_rec2);
+		};
 		CPres.prototype.fromStream = function (s, reader) {
 			var _type = s.GetUChar();
 			var _len = s.GetULong();
@@ -16013,14 +16340,6 @@
 						this.defaultTextStyle = reader.ReadTextListStyle();
 						break;
 					}
-					case 1: {
-						s.SkipRecord();
-						break;
-					}
-					case 2: {
-						s.SkipRecord();
-						break;
-					}
 					case 3: {
 						let oNotesSize = this.readSz(s);
 						if (oPresentattion.setNotesSz) {
@@ -16040,73 +16359,7 @@
 						break;
 					}
 					case 6: {
-						var _end_rec2 = s.cur + s.GetULong() + 4;
-						while (s.cur < _end_rec2) {
-							var _rec = s.GetUChar();
-
-							switch (_rec) {
-								case 0: {
-									s.Skip2(4); // len
-									var lCount = s.GetULong();
-
-									for (var i = 0; i < lCount; i++) {
-										s.Skip2(1);
-
-										var _author = new AscCommon.CCommentAuthor();
-
-										var _end_rec3 = s.cur + s.GetLong() + 4;
-										s.Skip2(1); // start attributes
-
-										while (true) {
-											var _at2 = s.GetUChar();
-											if (_at2 === g_nodeAttributeEnd)
-												break;
-
-											switch (_at2) {
-												case 0:
-													_author.Id = s.GetLong();
-													break;
-												case 1:
-													_author.LastId = s.GetLong();
-													break;
-												case 2:
-													var _clr_idx = s.GetLong();
-													break;
-												case 3:
-													_author.Name = s.GetString2();
-													break;
-												case 4:
-													_author.Initials = s.GetString2();
-													break;
-												case 5:
-													let id__ = s.GetString2();
-													break;
-												case 6:
-													let userId__ = s.GetString2();
-													break;
-												case 7:
-													let providerId__ = s.GetString2();
-													break;
-												default:
-													break;
-											}
-										}
-
-										s.Seek2(_end_rec3);
-
-										oPresentattion.CommentAuthors[_author.Name] = _author;
-									}
-
-									break;
-								}
-								default: {
-									s.SkipRecord();
-									break;
-								}
-							}
-						}
-
-						s.Seek2(_end_rec2);
+						this.readCommentAuthors(s, oPresentattion);
 						break;
 					}
 					case 8: {
@@ -16124,6 +16377,15 @@
 					}
 					case 10: {
 						reader.ReadComments(oPresentattion.writecomments);
+						break;
+					}
+					case AscCommon.c_nSectionsRecord:
+					case AscCommon.c_nCustomShowsRecord: {
+						reader.ReadGroupsOfSlides(oPresentattion, _type);
+						break;
+					}
+					case AscCommon.c_nKeptPartRecord: {
+						reader.ReadKeptPart(this);
 						break;
 					}
 					default: {
@@ -16574,8 +16836,8 @@
 
 					if (_fill.lin) {
 						ret.fill.GradType = c_oAscFillGradType.GRAD_LINEAR;
-						ret.fill.LinearAngle = _fill.lin.angle;
-						ret.fill.LinearScale = _fill.lin.scale;
+						ret.fill.LinearAngle = _fill.lin.getAngle();
+						ret.fill.LinearScale = _fill.lin.getScale();
 					} else if (_fill.path) {
 						ret.fill.GradType = c_oAscFillGradType.GRAD_PATH;
 						ret.fill.PathType = 0;
@@ -16777,7 +17039,9 @@
 							ret.fill.path = null;
 						} else if (c_oAscFillGradType.GRAD_PATH === _grad_type) {
 							ret.fill.lin = null;
-							ret.fill.path = new GradPath();
+							// Changing colors or stops must not move the center
+							if (!ret.fill.path)
+								ret.fill.path = new GradPath();
 						}
 						break;
 					}
@@ -16882,7 +17146,7 @@
 			}
 			if (AscFormat.isRealNumber(ln.prstDash)) {
 				ret.prstDash = ln.prstDash;
-			} else if (ln.prstDash === null) {
+			} else if (ln.isWithoutDash()) {
 				ret.prstDash = Asc.c_oDashType.solid;
 			}
 			if (true === _canChangeArrows)
@@ -16977,7 +17241,7 @@
 				ret.tailEnd.len = 2 - (_end_size % 3);
 			}
 			if (AscFormat.isRealNumber(asc_stroke.prstDash)) {
-				ret.prstDash = asc_stroke.prstDash;
+				ret.setPrstDash(asc_stroke.prstDash);
 			}
 			return ret;
 		}

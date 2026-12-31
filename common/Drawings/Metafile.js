@@ -1925,7 +1925,7 @@
 			}
 			else
 			{
-                var name = AscFonts.FontPickerByCharacter.getFontBySymbol(glyph);
+                var name = AscFonts.getFontForSign(this.LastPickFont ? this.LastPickFont.GetFamilyName() : "", glyph);
                 if (name != this.LastPickFontName)
 				{
 					this.LastPickFontName = name;
@@ -2224,7 +2224,7 @@
 				this.Memory.WriteDouble(points.y1);
 			}
 
-			var _colors = gradFill.colors;
+			var _colors = gradFill.getDrawingStops();
 			var firstColor = null;
 			var lastColor = null;
 
@@ -2280,11 +2280,6 @@
 				else
 					this.Memory.WriteByte(transparent);
 			}
-
-			if (firstColor)
-				_colors.shift();
-			if (lastColor)
-				_colors.pop();
 
 			this.Memory.WriteByte(AscCommon.g_nodeAttributeEnd);
 		},

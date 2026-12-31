@@ -276,6 +276,9 @@
 	};
 
 	CGraphicFrame.prototype.Search = function (SearchEngine, Type) {
+		if (this.isHiddenObject()) {
+			return;
+		}
 		if (this.graphicObject) {
 			this.graphicObject.Search(SearchEngine, Type);
 		}

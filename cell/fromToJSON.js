@@ -600,7 +600,7 @@
 			"totalsRowLabel":    oColumn.TotalsRowLabel != null ? oColumn.TotalsRowLabel : undefined,
 			"totalsRowFunction": oColumn.TotalsRowFunction != null ? ToXML_ETotalsRowFunction(oColumn.TotalsRowFunction) : undefined,
 			"totalsRowFormula":  oColumn.TotalsRowFormula != null ? oColumn.TotalsRowFormula : undefined,
-			"dataDxfId":         oColumn.dxf != null ? this.InitSaveManager.aDxfs.length : undefined,
+			"dataDxfId":         oColumn.dxf != null ? this.InitSaveManager.aDxfs.length - 1 : undefined,
 			"queryTableFieldId": oColumn.queryTableFieldId != null ? oColumn.queryTableFieldId : undefined,
 			"uniqueName":        oColumn.uniqueName != null ? oColumn.uniqueName : undefined,
 			"id":                oColumn.id != null ? oColumn.id : undefined
@@ -3135,7 +3135,7 @@
 		return {
 			"type":  sType,
 			"size":  oCustomStyleElement.size != null ? oCustomStyleElement.size : undefined,
-			"dxfId": oCustomStyleElement.dxf != null ? this.InitSaveManager.aDxfs.length : undefined
+			"dxfId": oCustomStyleElement.dxf != null ? this.InitSaveManager.aDxfs.length - 1 : undefined
 		}
 	};
 	WriterToJSON.prototype.SerBorderExcell = function(oBorder)
@@ -3429,8 +3429,18 @@
 			"filters":       oFilterColumn.Filters != null ? this.SerFilters(oFilterColumn.Filters) : undefined,
 			"top10":         oFilterColumn.Top10 != null ? this.SerTop10(oFilterColumn.Top10) : undefined,
 			"colId":         oFilterColumn.ColId != null ? oFilterColumn.ColId : undefined,
-			"showButton":    oFilterColumn.ShowButton != null ? oFilterColumn.ShowButton : undefined
+			"iconFilter":    oFilterColumn.IconFilter != null ? this.SerIcon(oFilterColumn.IconFilter, {}) : undefined,
+			"showButton":    oFilterColumn.ShowButton != null ? oFilterColumn.ShowButton : undefined,
+			"hiddenButton":  oFilterColumn.isHiddenButton || undefined
 		}
+	};
+	// The icon of a filter or a sort condition
+	WriterToJSON.prototype.SerIcon = function(oIcon, oResult)
+	{
+		oResult["iconSet"] = oIcon.IconSet != null ? oIcon.IconSet : undefined;
+		oResult["iconId"]  = oIcon.IconId != null ? oIcon.IconId : undefined;
+		oResult["extUri"]  = oIcon.ExtUri != null ? oIcon.ExtUri : undefined;
+		return oResult;
 	};
 	WriterToJSON.prototype.SerColorFilter = function(oColorFilter)
 	{
@@ -3442,7 +3452,7 @@
 
 		return {
 			"cellColor": oColorFilter.CellColor != null ? oColorFilter.CellColor : undefined,
-			"dxfId":     oColorFilter.dxf != null ? this.InitSaveManager.aDxfs.length : undefined
+			"dxfId":     oColorFilter.dxf != null ? this.InitSaveManager.aDxfs.length - 1 : undefined
 		}
 	};
 	WriterToJSON.prototype.SerCustomFilters = function(oCustomFilters)
@@ -3556,12 +3566,13 @@
 		if (oSortCond.dxf)
 			this.InitSaveManager.aDxfs.push(oSortCond.dxf);
 
-		return {
+		return this.SerIcon(oSortCond, {
+			"customList": oSortCond.CustomList != null ? oSortCond.CustomList : undefined,
 			"sortBy":     oSortCond.ConditionSortBy != null ? ToXML_ESortBy(oSortCond.ConditionSortBy) : undefined,
 			"descending": oSortCond.ConditionDescending != null ? oSortCond.ConditionDescending : undefined,
 			"ref":        oSortCond.Ref != null ? this.SerRef(oSortCond.Ref) : undefined,
-			"dxfId":      oSortCond.dxf != null ? this.InitSaveManager.aDxfs.length : undefined
-		}
+			"dxfId":      oSortCond.dxf != null ? this.InitSaveManager.aDxfs.length - 1 : undefined
+		});
 	};
 	WriterToJSON.prototype.SerRef = function(oRef)
 	{
@@ -4256,10 +4267,16 @@
 		{
 			oFilterColumn.Top10 = this.Top10FromJSON(oParsed["top10"]);
 		}
+		if (oParsed["iconFilter"] != null)
+		{
+			oFilterColumn.IconFilter = new AscCommonExcel.IconFilter();
+			this.IconFromJSON(oParsed["iconFilter"], oFilterColumn.IconFilter);
+		}
 		if (oParsed["showButton"] != null)
 		{
 			oFilterColumn.ShowButton = oParsed["showButton"];
 		}
+		oFilterColumn.isHiddenButton = true === oParsed["hiddenButton"];
 
 		return oFilterColumn;
 	};
@@ -4346,6 +4363,15 @@
 			oFilter.Val = oParsed["valIso"];
 
 		return oFilter;
+	};
+	ReaderFromJSON.prototype.IconFromJSON = function(oParsed, oIcon)
+	{
+		if (oParsed["iconSet"] != null)
+			oIcon.IconSet = oParsed["iconSet"];
+		if (oParsed["iconId"] != null)
+			oIcon.IconId = oParsed["iconId"];
+		if (oParsed["extUri"] != null)
+			oIcon.ExtUri = oParsed["extUri"];
 	};
 	ReaderFromJSON.prototype.ColorFilterFromJSON = function(oParsed)
 	{
@@ -4471,7 +4497,7 @@
 		if (oParsed["size"] != null)
 			oStyleElement.Size = oParsed["size"];
 		if (oParsed["dxfId"] != null)
-			oStyleElement.DxfId = oParsed["size"];
+			oStyleElement.DxfId = oParsed["dxfId"];
 
 		return oStyleElement;
 	};
@@ -4703,8 +4729,8 @@
 			oTop10.FilterVal = oParsed["filterVal"];
 		if (oParsed["percent"] != null)
 			oTop10.Percent = oParsed["percent"];
-		if (oParsed["Top"] != null)
-			oTop10.top = oParsed["top"];
+		if (oParsed["top"] != null)
+			oTop10.Top = oParsed["top"];
 		if (oParsed["val"] != null)
 			oTop10.Val = oParsed["val"];
 		
@@ -4742,6 +4768,9 @@
 			oSortCond.ConditionDescending = oParsed["descending"];
 		if (oParsed["dxfId"] != null)
 			oSortCond.dxf = this.aDxfs[oParsed["dxfId"]];
+		if (oParsed["customList"] != null)
+			oSortCond.CustomList = oParsed["customList"];
+		this.IconFromJSON(oParsed, oSortCond);
 
 		return oSortCond;
 	};
@@ -5005,7 +5034,7 @@
 			if (oConditionalFormatting.isValid())
 			{
 				oConditionalFormatting.initRules();
-				oWorksheet.addCFRule(oCFRule, true);
+				oWorksheet.addCFRule(oCFRule, true, true);
 			}
 		}
 	};
@@ -5452,9 +5481,9 @@
 		if (oParsed["sqref"] != null)
 			oDataValidation.setSqRef(oParsed["sqref"]);
 		if (oParsed["formula1"] != null)
-			oDataValidation.formula1 = new Asc.CDataFormula(oParsed["formula1"]);
+			oDataValidation.formula1 = new Asc.CDataFormula(oParsed["formula1"]["formula"]);
 		if (oParsed["formula2"] != null)
-			oDataValidation.formula2 = new Asc.CDataFormula(oParsed["formula2"]);
+			oDataValidation.formula2 = new Asc.CDataFormula(oParsed["formula2"]["formula"]);
 
 		return oDataValidation;
 	};

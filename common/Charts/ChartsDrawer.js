@@ -107,6 +107,8 @@ function arrReverse(arr) {
 function CChartsDrawer()
 {
 	this.calcProp = {};
+	// 3D charts widen it; kept per drawer so the next chart does not inherit it
+	this.standartMargin = standartMarginForCharts;
 
 	this.areaChart = null;
 	this.chart = null;
@@ -140,10 +142,11 @@ CChartsDrawer.prototype =
 		this.cChartSpace = chartSpace;
 
 		this.calcProp = {};
+		this.standartMargin = standartMarginForCharts;
 
 		//nDimensionCount - flag for 3d/2d charts
 		if (this._isSwitchCurrent3DChart(chartSpace)) {
-			standartMarginForCharts = 16;
+			this.standartMargin = 16;
 			this.nDimensionCount = 3;
 		} else {
 			this.nDimensionCount = 2;
@@ -222,7 +225,7 @@ CChartsDrawer.prototype =
 	},
 
 	getStandartMargin: function () {
-		return this.calcProp && AscFormat.isRealNumber(this.calcProp.pxToMM) ? standartMarginForCharts / this.calcProp.pxToMM : 0;
+		return this.calcProp && AscFormat.isRealNumber(this.calcProp.pxToMM) ? this.standartMargin / this.calcProp.pxToMM : 0;
 	},
 
 	createChartEx: function (seria) {
@@ -348,15 +351,18 @@ CChartsDrawer.prototype =
 
 		this.cShapeDrawer = cShapeDrawer;
 
+		var isBackground = chartSpace.isBackgroundDrawn();
 		// draw without recalculation
-		this.areaChart.draw(this);
+		if (isBackground) {
+			this.areaChart.draw(this);
+		}
 
 		var drawCharts = function(bBeforeAxes) {
 			// draw 3d charts only before the grid is drawn
 			if(!bBeforeAxes && t.nDimensionCount === 3) {
 				return;
 			}
-			if (!chartSpace || !chartSpace.chart || !chartSpace.chart.plotArea) {
+			if (!chartSpace.isDataDrawn() || !chartSpace.chart || !chartSpace.chart.plotArea) {
 				return;
 			}
 
@@ -402,26 +408,15 @@ CChartsDrawer.prototype =
 
 		var i;
 		if (!chartSpace.bEmptySeries) {
-			this.plotAreaChart.draw(this, true);
-
-			if (this.calcProp.type !== c_oChartTypes.Pie && this.calcProp.type !== c_oChartTypes.DoughnutChart) {
-				if (this.nDimensionCount === 3) {
-					this.floor3DChart.draw(this);
-					this.sideWall3DChart.draw(this);
-					this.backWall3DChart.draw(this);
-				}
-				// GRID
-				for(i = 0; i < this.axesChart.length; i++) {
-					this.axesChart[i].draw(this, true);
-				}
-				this.plotAreaChart.draw(this, null, true);
+			if (isBackground) {
+				this._drawUnderCharts();
 			}
 
 			// DRAW 3D CHARTS
 			// draw the axes on top of the 3d charts and the line/scatter ones
 			drawCharts(true);
 
-			for(i = 0; i < this.axesChart.length; i++) {
+			for(i = 0; i < this.axesChart.length && isBackground; i++) {
 				this.axesChart[i].draw(this);
 			}
 
@@ -435,6 +430,35 @@ CChartsDrawer.prototype =
 			this.trendline.draw();
 
 		}
+	},
+
+	_drawUnderCharts: function () {
+		this.plotAreaChart.draw(this, true);
+
+		if (this.calcProp.type !== c_oChartTypes.Pie && this.calcProp.type !== c_oChartTypes.DoughnutChart) {
+			if (this.nDimensionCount === 3) {
+				this.floor3DChart.draw(this);
+				this.sideWall3DChart.draw(this);
+				this.backWall3DChart.draw(this);
+			}
+			// GRID
+			for(var i = 0; i < this.axesChart.length; i++) {
+				this.axesChart[i].draw(this, true);
+			}
+			this.plotAreaChart.draw(this, null, true);
+		}
+	},
+
+	/**
+	 * The point that the line from a point leads to, the line is animated together with it
+	 */
+	_getLineEnd: function (points, idx) {
+		var end = idx + 1;
+		// The line can lead over blanks
+		while (points && end < points.length - 1 && !points[end]) {
+			end++;
+		}
+		return end;
 	},
 
 	_testChartsPaths: function() {
@@ -577,7 +601,7 @@ CChartsDrawer.prototype =
 		this.calcProp = {};
 
 		if (this._isSwitchCurrent3DChart(chartSpace)) {
-			standartMarginForCharts = 16;
+			this.standartMargin = 16;
 			this.nDimensionCount = 3;
 
 			if (!chartSpace.bEmptySeries) {
@@ -781,20 +805,20 @@ CChartsDrawer.prototype =
 						break;
 					}
 					case window['AscFormat'].AX_POS_T: {
-						y = standartMarginForCharts / pxToMM;
+						y = this.standartMargin / pxToMM;
 						x = (this.calcProp.chartGutter._left + this.calcProp.trueWidth / 2) / pxToMM - widthAxisTitle / 2;
 
 						if(legend && legend.legendPos === c_oAscChartLegendShowSettings.top) {
-							y += legend.extY + (standartMarginForCharts / 2) / pxToMM;
+							y += legend.extY + (this.standartMargin / 2) / pxToMM;
 						}
 						if (title !== null && !title.overlay) {
-							y += title.extY + (standartMarginForCharts / 2) / pxToMM;
+							y += title.extY + (this.standartMargin / 2) / pxToMM;
 						}
 						break;
 					}
 					case window['AscFormat'].AX_POS_L: {
 						y = (this.calcProp.chartGutter._top + this.calcProp.trueHeight / 2) / pxToMM - heightAxisTitle / 2;
-						x = standartMarginForCharts / pxToMM;
+						x = this.standartMargin / pxToMM;
 
 						if(legend && legend.legendPos === c_oAscChartLegendShowSettings.left) {
 							x += legend.extX;
@@ -803,7 +827,7 @@ CChartsDrawer.prototype =
 					}
 					case window['AscFormat'].AX_POS_R: {
 						y = (this.calcProp.chartGutter._top + this.calcProp.trueHeight / 2) / pxToMM - heightAxisTitle / 2;
-						x = (this.calcProp.widthCanvas - standartMarginForCharts) / pxToMM - widthAxisTitle;
+						x = (this.calcProp.widthCanvas - this.standartMargin) / pxToMM - widthAxisTitle;
 
 						if(legend && legend.legendPos === c_oAscChartLegendShowSettings.right) {
 							x -= legend.extX;
@@ -814,29 +838,29 @@ CChartsDrawer.prototype =
 			} else {
 				switch (axis.axPos) {
 					case window['AscFormat'].AX_POS_B: {
-						y = (this.calcProp.heightCanvas - standartMarginForCharts) / pxToMM - heightAxisTitle;
+						y = (this.calcProp.heightCanvas - this.standartMargin) / pxToMM - heightAxisTitle;
 						x = (this.calcProp.chartGutter._left + this.calcProp.trueWidth / 2) / pxToMM - widthAxisTitle / 2;
 
 						if(legend && legend.legendPos === c_oAscChartLegendShowSettings.bottom) {
-							y -= legend.extY + (standartMarginForCharts / 2) / pxToMM;
+							y -= legend.extY + (this.standartMargin / 2) / pxToMM;
 						}
 						break;
 					}
 					case window['AscFormat'].AX_POS_T: {
-						y = standartMarginForCharts / pxToMM;
+						y = this.standartMargin / pxToMM;
 						x = (this.calcProp.chartGutter._left + this.calcProp.trueWidth / 2) / pxToMM - widthAxisTitle / 2;
 
 						if(legend && legend.legendPos === c_oAscChartLegendShowSettings.top) {
-							y += legend.extY + (standartMarginForCharts / 2) / pxToMM;
+							y += legend.extY + (this.standartMargin / 2) / pxToMM;
 						}
 						if (title !== null && !title.overlay) {
-							y += title.extY + (standartMarginForCharts / 2) / pxToMM;
+							y += title.extY + (this.standartMargin / 2) / pxToMM;
 						}
 						break;
 					}
 					case window['AscFormat'].AX_POS_L: {
 						y = (this.calcProp.chartGutter._top + this.calcProp.trueHeight / 2) / pxToMM - heightAxisTitle / 2;
-						x = standartMarginForCharts / pxToMM;
+						x = this.standartMargin / pxToMM;
 
 						if(legend && legend.legendPos === c_oAscChartLegendShowSettings.left) {
 							x += legend.extX;
@@ -845,7 +869,7 @@ CChartsDrawer.prototype =
 					}
 					case window['AscFormat'].AX_POS_R: {
 						y = (this.calcProp.chartGutter._top + this.calcProp.trueHeight / 2) / pxToMM - heightAxisTitle / 2;
-						x = (this.calcProp.widthCanvas - standartMarginForCharts) / pxToMM - widthAxisTitle;
+						x = (this.calcProp.widthCanvas - this.standartMargin) / pxToMM - widthAxisTitle;
 
 						if(legend && legend.legendPos === c_oAscChartLegendShowSettings.right) {
 							x -= legend.extX;
@@ -903,41 +927,41 @@ CChartsDrawer.prototype =
 		switch (nLegendPos) {
 			case c_oAscChartLegendShowSettings.left:
 			case c_oAscChartLegendShowSettings.leftOverlay: {
-				x = standartMarginForCharts / 2 / this.calcProp.pxToMM;
+				x = this.standartMargin / 2 / this.calcProp.pxToMM;
 				y = this.calcProp.heightCanvas / 2 / this.calcProp.pxToMM - heightLegend / 2;
 				break;
 			}
 			case c_oAscChartLegendShowSettings.top: {
 				x = this.calcProp.widthCanvas / 2 / this.calcProp.pxToMM - widthLegend / 2;
-				y = standartMarginForCharts / 2 / this.calcProp.pxToMM;
+				y = this.standartMargin / 2 / this.calcProp.pxToMM;
 
 				if (legend.parent.title !== null && !legend.parent.title.overlay) {
-					y += legend.parent.title.extY + standartMarginForCharts / 2 / this.calcProp.pxToMM;
+					y += legend.parent.title.extY + this.standartMargin / 2 / this.calcProp.pxToMM;
 				}
 				break;
 			}
 			case c_oAscChartLegendShowSettings.right:
 			case c_oAscChartLegendShowSettings.rightOverlay: {
-				x = (this.calcProp.widthCanvas - standartMarginForCharts / 2) / this.calcProp.pxToMM - widthLegend;
+				x = (this.calcProp.widthCanvas - this.standartMargin / 2) / this.calcProp.pxToMM - widthLegend;
 				y = (this.calcProp.heightCanvas / 2) / this.calcProp.pxToMM - heightLegend / 2;
 				break;
 			}
 			case c_oAscChartLegendShowSettings.bottom: {
 				x = this.calcProp.widthCanvas / 2 / this.calcProp.pxToMM - widthLegend / 2;
-				y = (this.calcProp.heightCanvas - standartMarginForCharts / 2) / this.calcProp.pxToMM - heightLegend;
+				y = (this.calcProp.heightCanvas - this.standartMargin / 2) / this.calcProp.pxToMM - heightLegend;
 				break;
 			}
 			case c_oAscChartLegendShowSettings.topRight: {
-				x = (this.calcProp.widthCanvas - standartMarginForCharts / 2) / this.calcProp.pxToMM - widthLegend;
-				y = standartMarginForCharts / 2 / this.calcProp.pxToMM;
+				x = (this.calcProp.widthCanvas - this.standartMargin / 2) / this.calcProp.pxToMM - widthLegend;
+				y = this.standartMargin / 2 / this.calcProp.pxToMM;
 
 				if (legend.parent.title !== null && !legend.parent.title.overlay) {
-					y += legend.parent.title.extY + standartMarginForCharts / 2 / this.calcProp.pxToMM;
+					y += legend.parent.title.extY + this.standartMargin / 2 / this.calcProp.pxToMM;
 				}
 				break;
 			}
 			default: {
-				x = (this.calcProp.widthCanvas - standartMarginForCharts / 2) / this.calcProp.pxToMM - widthLegend;
+				x = (this.calcProp.widthCanvas - this.standartMargin / 2) / this.calcProp.pxToMM - widthLegend;
 				y = (this.calcProp.heightCanvas) / this.calcProp.pxToMM - heightLegend / 2;
 				break;
 			}
@@ -971,7 +995,7 @@ CChartsDrawer.prototype =
 		this.calcProp.chartGutter = {};
 
 		if (this._isSwitchCurrent3DChart(chartSpace)) {
-			standartMarginForCharts = 16;
+			this.standartMargin = 16;
 		}
 		if (!this.calcProp.pxToMM) {
 			this.calcProp.pxToMM = 1 / AscCommon.g_dKoef_pix_to_mm;
@@ -1190,24 +1214,24 @@ CChartsDrawer.prototype =
 
 	_checkMargins: function () {
 		if (this.calcProp.chartGutter._left < 0) {
-			this.calcProp.chartGutter._left = standartMarginForCharts;
+			this.calcProp.chartGutter._left = this.standartMargin;
 		}
 		if (this.calcProp.chartGutter._right < 0) {
-			this.calcProp.chartGutter._right = standartMarginForCharts;
+			this.calcProp.chartGutter._right = this.standartMargin;
 		}
 		if (this.calcProp.chartGutter._top < 0) {
-			this.calcProp.chartGutter._top = standartMarginForCharts;
+			this.calcProp.chartGutter._top = this.standartMargin;
 		}
 		if (this.calcProp.chartGutter._bottom < 0) {
-			this.calcProp.chartGutter._bottom = standartMarginForCharts;
+			this.calcProp.chartGutter._bottom = this.standartMargin;
 		}
 
 		if ((this.calcProp.chartGutter._left + this.calcProp.chartGutter._right) >
 			this.calcProp.widthCanvas) {
-			this.calcProp.chartGutter._left = standartMarginForCharts;
+			this.calcProp.chartGutter._left = this.standartMargin;
 		}
 		if (this.calcProp.chartGutter._right > this.calcProp.widthCanvas) {
-			this.calcProp.chartGutter._right = standartMarginForCharts;
+			this.calcProp.chartGutter._right = this.standartMargin;
 		}
 
 		if ((this.calcProp.chartGutter._top + this.calcProp.chartGutter._bottom) >
@@ -1313,7 +1337,7 @@ CChartsDrawer.prototype =
 	
 	_getStandartMargin: function(labelsMargin, keyMargin, textMargin, topMainTitleMargin)
 	{
-		var defMargin = standartMarginForCharts / this.calcProp.pxToMM;
+		var defMargin = this.standartMargin / this.calcProp.pxToMM;
 		var result;
 
 		if (labelsMargin === 0 && keyMargin === 0 && textMargin === 0 && topMainTitleMargin === 0) {
@@ -1692,6 +1716,7 @@ CChartsDrawer.prototype =
 			var minMaxAxis = getMinMaxCurCharts(axisCharts, axObj);
 			axObj.min = minMaxAxis.min;
 			axObj.max = minMaxAxis.max;
+			axObj.bubblePadding = AscFormat.CBubbles.getAxisPadding(axisCharts[0]);
 		}
 
 		let boundaries = {};
@@ -1983,14 +2008,13 @@ CChartsDrawer.prototype =
 					pointVal = oErrVal.val;
 				}
 
-				const remainder = oErrVal.plusErrVal % 1;
-				var plusErrVal = remainder <= 0.5 ? Math.floor(oErrVal.plusErrVal) : Math.ceil(oErrVal.plusErrVal);
-				var minusErrVal = Math.floor(oErrVal.minusErrVal);
+				var plusErrVal = oErrVal.plusErrVal;
+				var minusErrVal = oErrVal.minusErrVal;
 				if (!AscFormat.isRealNumber(plusErrVal)) {
 					plusErrVal = 0;
 				}
 				if (!AscFormat.isRealNumber(minusErrVal)) {
-					plusErrVal = 0;
+					minusErrVal = 0;
 				}
 				switch (errBar.errBarType) {
 					case AscFormat.st_errbartypeBOTH: {
@@ -2185,7 +2209,7 @@ CChartsDrawer.prototype =
 			if(xPoint) {
 				yVal = yPoint ? parseFloat(yPoint.val) : 0;
 				xVal = parseFloat(xPoint.val);
-				res = {x: xVal, y: yVal};
+				res = {x: xVal, y: yVal, xPoint: xPoint, yPoint: yPoint};
 			}
 		} else if(yNumCache) {
 			yPoint = yNumCache.getPtByIndex(idx);
@@ -2237,7 +2261,7 @@ CChartsDrawer.prototype =
 		var bIsManualStep = false;
 		let t = this;
 		let calcAxisMinMax = function (isDefaultMinMax) {
-			let trueMinMax = t._getTrueMinMax((manualMin !== null && manualMin < yMin) ? manualMin : yMin, (manualMax !== null && manualMax > yMax) ? manualMax : yMax, isDefaultMinMax, isScatter, manualMax);
+			let trueMinMax = t._getPaddedMinMax(axis.bubblePadding, (manualMin !== null && manualMin < yMin) ? manualMin : yMin, (manualMax !== null && manualMax > yMax) ? manualMax : yMax, isDefaultMinMax, isScatter, manualMax);
 			let _axisMin, _axisMax, _step, firstDegree;
 			// TODO temporary check for incorrect minimum and maximum values
 			if (manualMax && manualMin && manualMax < manualMin) {
@@ -2320,9 +2344,10 @@ CChartsDrawer.prototype =
 				axisMin: axisMin,
 				axisMax: axisMax,
 				manualMin: manualMin,
-				manualMax: manualMax
+				manualMax: manualMax,
+				axis: axis
 			};
-			arrayValues = this._correctDataValuesFromHeight(props, chartSpace);
+			arrayValues = this._correctDataValuesFromSize(props, chartSpace);
 		}
 
 		// TODO for 3d charts. review!
@@ -2397,7 +2422,11 @@ CChartsDrawer.prototype =
 				var iterationCount = 0;
 				var previousStepValue = newStep;
 				
-				while (heightGrid <= limit && iterationCount < maxIterations) {
+				const maxStepCount = this._getMaxStepCount(props.axis, chartSpace);
+				const isTooTight = function () {
+					return heightGrid <= limit || res.length - 1 > maxStepCount;
+				};
+				while (isTooTight() && iterationCount < maxIterations) {
 					iterationCount++;
 					
 					var firstDegreeStep = this._getFirstDegree(newStep);
@@ -2434,6 +2463,114 @@ CChartsDrawer.prototype =
 
 
 		return res;
+	},
+
+	/**
+	 * How many steps fit on a vertical axis before its labels touch each other
+	 */
+	_getMaxStepCount: function (axis, chartSpace) {
+		const labelHeight = this._isHorizontalAxis(axis) || !this.plotAreaHeight ? 0 : chartSpace.getAxisLabelHeight(axis);
+		if (labelHeight <= 0) {
+			return Infinity;
+		}
+		// the axis of a radar chart goes from the center to the top, with labels of the other axis above and below
+		const isRadar = this.isRadarChart(axis);
+		const layout = chartSpace.chart.plotArea.layout;
+		let height = this.plotAreaHeight;
+		if (!layout || layout.layoutTarget !== AscFormat.LAYOUT_TARGET_INNER) {
+			const outerLabels = chartSpace.getAxisLabelHeight(axis.crossAx, true);
+			height -= isRadar ? 2 * outerLabels : outerLabels + labelHeight / 2;
+		}
+		return (isRadar ? height / 2 : height) / labelHeight;
+	},
+
+	_isHorizontalAxis: function (axis) {
+		return axis.axPos === window['AscFormat'].AX_POS_B || axis.axPos === window['AscFormat'].AX_POS_T;
+	},
+
+	_correctDataValuesFromSize: function (props, chartSpace) {
+		if (this._isHorizontalAxis(props.axis) && !chartSpace.isChartEx() && this.plotAreaWidth > 0) {
+			return this._correctDataValuesFromWidth(props, chartSpace);
+		}
+		return this._correctDataValuesFromHeight(props, chartSpace);
+	},
+
+	/**
+	 * Values of a horizontal axis with the steps Office uses. The step is the smallest round number that divides the
+	 * range of the data into no more parts than there is room for.
+	 */
+	_correctDataValuesFromWidth: function (props, chartSpace) {
+		const t = this;
+		const axis = props.axis;
+		if (!props.step || axis.bDelete) {
+			return props.arrayValues;
+		}
+		const getValues = function (step) {
+			return t._getArrayDataValues(step, props.axisMin, props.axisMax, props.manualMin, props.manualMax);
+		};
+		const maxCount = this._getMaxHorizontalStepCount(axis, chartSpace, props.arrayValues);
+		const range = props.axisMax - props.axisMin;
+		let step = props.step;
+		let values = props.arrayValues;
+		while (step * maxCount < range * (1 - 1e-9)) {
+			step = this._getLargerStep(step);
+			values = getValues(step) || values;
+		}
+
+		const labelsOverlap = this._getHorizontalOverlapCheck(axis, chartSpace);
+		while (values.length > 2 && labelsOverlap(values)) {
+			// every second label is left out, if the axis ends with a label then
+			const doubled = getValues(2 * step);
+			const isSameRange = doubled && doubled[0] === values[0] && doubled[doubled.length - 1] === values[values.length - 1];
+			step = isSameRange ? 2 * step : this._getLargerStep(step);
+			const newValues = isSameRange ? doubled : getValues(step);
+			if (!newValues) {
+				break;
+			}
+			values = newValues;
+		}
+		return values;
+	},
+
+	_getLargerStep: function (step) {
+		const firstDegree = this._getFirstDegree(step);
+		const result = this._getNextStep(firstDegree.val) * firstDegree.numPow;
+		return result > step ? result : 2 * step;
+	},
+
+	/**
+	 * How many steps have room on a horizontal axis. It depends on the text size and the width of the chart
+	 * without the legend, not on the labels of the other axis.
+	 */
+	_getMaxHorizontalStepCount: function (axis, chartSpace, values) {
+		const pointToMM = 25.4 / 72;
+		let width = this.plotAreaWidth;
+		if (!chartSpace.chart.plotArea.layout) {
+			const legend = chartSpace.chart.legend;
+			const positions = c_oAscChartLegendShowSettings;
+			const isBeside = legend && !legend.overlay && legend.legendPos !== positions.top && legend.legendPos !== positions.bottom;
+			width = chartSpace.extX - (isBeside ? legend.extX : 0) - 24 * pointToMM;
+		}
+		const stepWidth = Math.max((4 * chartSpace.getAxisLabelFontSize(axis) + 1.5) * pointToMM, 1.2 * chartSpace.getAxisLabelWidth(axis, values));
+		return Math.max(1, Math.floor(width / stepWidth));
+	},
+
+	/**
+	 * Returns a function that says if the labels of these values would overlap on a horizontal axis
+	 */
+	_getHorizontalOverlapCheck: function (axis, chartSpace) {
+		const layout = chartSpace.chart.plotArea.layout;
+		const isInner = layout && layout.layoutTarget === AscFormat.LAYOUT_TARGET_INNER;
+		const other = axis.crossAx;
+		const isValueAxis = other && other.getObjectType() === AscDFH.historyitem_type_ValAx;
+		const width = this.plotAreaWidth - (isInner ? 0 : chartSpace.getAxisLabelWidth(other, isValueAxis ? [other.min, other.max] : undefined));
+		return function (values) {
+			const count = values.length - 1;
+			const getWidth = function (index) {return chartSpace.getAxisLabelWidth(axis, [values[index]]);};
+			const last = getWidth(count);
+			const needed = Math.max(last + getWidth(count - 1), getWidth(0) + getWidth(1)) / 2;
+			return needed * count > width - (isInner ? 0 : last / 2);
+		};
 	},
 
 	_getNextStep: function (step) {
@@ -2696,8 +2833,25 @@ CChartsDrawer.prototype =
 		return step;
 	},
 
-	_getTrueMinMax: function (yMin, yMax, isStackedType, isScatter, isMaxSet) {
+	/**
+	 * The range of an axis of a bubble chart, see CBubbles.getAxisPadding
+	 */
+	_getBubbleMinMax: function (min, max, padding) {
+		if (max <= 0 && min < 0) {
+			const mirrored = this._getBubbleMinMax(-max, -min, padding);
+			return {min: -mirrored.max, max: -mirrored.min};
+		}
+		const fromZero = min >= 0 && (max === min || (max - min) / max > 1 / 6);
+		const room = ((fromZero ? max : max - min) || 1) * padding;
+		return {min: fromZero ? Math.min(0, min - room) : min - room, max: max + room};
+	},
 
+	_getPaddedMinMax: function (bubblePadding, yMin, yMax, isStackedType, isScatter, isMaxSet) {
+		return AscFormat.isRealNumber(bubblePadding) ? this._getBubbleMinMax(yMin, yMax, bubblePadding)
+			: this._getTrueMinMax(yMin, yMax, isStackedType, isScatter, isMaxSet);
+	},
+
+	_getTrueMinMax: function (yMin, yMax, isStackedType, isScatter, isMaxSet) {
 		var axisMax, axisMin, diffMaxMin;
 		var cDiff = 1/6;
 		// added a fix to the first branch: if the minimum value turns out to be 0, then the maximum is calculated
@@ -2748,6 +2902,10 @@ CChartsDrawer.prototype =
 		this._calculateChangeAxisMap(chartSpace);
 		this.cChartSpace = chartSpace;
 		this.calcProp.pxToMM = 1 / AscCommon.g_dKoef_pix_to_mm;
+		if (predefinedRect) {
+			this.plotAreaHeight = predefinedRect.h;
+			this.plotAreaWidth = predefinedRect.w;
+		}
 
 		this.calcProp.pathH = 1000000000;
 		this.calcProp.pathW = 1000000000;
@@ -3026,7 +3184,7 @@ CChartsDrawer.prototype =
 					if(byIdx) {
 						point = numCache.getPtByIndex(j + pointDiff);
 					} else {
-						point = numCache.pts[j + pointDiff];
+						point = this._getLinePoint(seria, numCache, j + pointDiff);
 					}
 
 					if (point && point.pen) {
@@ -3036,11 +3194,19 @@ CChartsDrawer.prototype =
 						brush = point.brush;
 					}
 				}
-				if (seriesPaths[i][j]) {
+				if (seriesPaths[i][j] && this.cChartSpace.isPartDrawn(seria, useNextPoint ? this._getLineEnd(paths.points && paths.points[i], j) : j)) {
 					this.drawPath(seriesPaths[i][j], pen, ignoreFill ? null : brush);
 				}
 			}
 		}
+	},
+
+	/**
+	 * The point whose colors a line has. The last line of a radar chart leads back to the first point.
+	 */
+	_getLinePoint: function (seria, numCache, index) {
+		const isClosing = index === numCache.pts.length && seria.getObjectType() === AscDFH.historyitem_type_RadarSeries;
+		return numCache.pts[isClosing ? 0 : index];
 	},
 
 	drawPathsPoints: function (paths, series, bIsYVal) {
@@ -3070,6 +3236,9 @@ CChartsDrawer.prototype =
 
 			//draw point
 			for (var k = 0; k < paths.points[i].length; k++) {
+				if (!this.cChartSpace.isPartDrawn(seria, k)) {
+					continue;
+				}
 				var numPoint = numCache ? numCache.getPtByIndex(k) : null;
 				if (numPoint) {
 					markerBrush = numPoint.compiledMarker ? numPoint.compiledMarker.brush : null;
@@ -3490,7 +3659,7 @@ CChartsDrawer.prototype =
 		var bottom = this.calcProp.chartGutter._bottom;
 		var top = this.calcProp.chartGutter._top;
 
-		standartMarginForCharts = 17;
+		this.standartMargin = 17;
 
 
 		this.processor3D =
@@ -6238,6 +6407,40 @@ CChartsDrawer.prototype =
 		return isCone && (verge === 0 || verge === 5);
 	},
 
+	/**
+	 * The side of a cone or cylinder is darker towards its edges
+	 * @param {CUniFill} brush
+	 * @param {number} shape
+	 * @param {number} verge
+	 * @param {number} angle - of the gradient, in 1/60000 of a degree
+	 * @returns {CUniFill}
+	 */
+	getRoundBrush: function (brush, shape, verge, angle) {
+		const isRound = shape === AscFormat.BAR_SHAPE_CYLINDER || this.checkingPenForDrawing(shape, 0);
+		const color = brush && brush.fill instanceof AscFormat.CSolidFill && brush.fill.color;
+		if (!isRound || !color || (verge !== c_oChartBar3dFaces.front && verge !== c_oChartBar3dFaces.back)) {
+			return brush;
+		}
+
+		const fill = new AscFormat.CGradFill();
+		[[0, 60000], [40000, null], [100000, 50000]].forEach(function (stop) {
+			const gs = new AscFormat.CGs();
+			gs.setPos(stop[0]);
+			gs.setColor(color.createDuplicate());
+			if (stop[1]) {
+				gs.color.addColorMod(new AscFormat.CColorMod("shade", stop[1]));
+			}
+			fill.addColor(gs);
+		});
+		fill.setLin(new AscFormat.GradLin());
+		fill.lin.setAngle(angle);
+		const res = brush.createDuplicate();
+		res.setFill(fill);
+		const parents = this.cChartSpace.getParentObjects();
+		res.calculate(parents.theme, parents.slide, parents.layout, parents.master, new AscFormat.CUniColor().RGBA, this.cChartSpace.clrMapOvr);
+		return res;
+	},
+
 	getAutoSum: function (startM, endM, startN, endN, calcFunc) {
 		var res = 0;
 		for (var i = startM; i <= endM; i++) {
@@ -7176,16 +7379,14 @@ drawBarChart.prototype = {
 	_DrawBars3D: function () {
 		var t = this;
 
-		var drawVerges = function (i, j, paths, onlyLessNull, k, isNotPen, isNotBrush) {
+		var drawVerges = function (i, j, paths, onlyLessNull, k, shapeType) {
 			var brush = null, pen = null, options;
 			options = t._getOptionsForDrawing(i, j, onlyLessNull);
 			if (paths !== null && options !== null) {
-				if (!isNotPen) {
+				if (!t.cChartDrawer.checkingPenForDrawing(shapeType, k)) {
 					pen = options.pen;
 				}
-				if (!isNotBrush) {
-					brush = options.brush;
-				}
+				brush = t.cChartDrawer.getRoundBrush(options.brush, shapeType, k, 0);
 
 				if (pen && pen.Join) {
 					pen = pen.createDuplicate();
@@ -7197,22 +7398,20 @@ drawBarChart.prototype = {
 			}
 		};
 
-		var index, faces, face, isNotPen;
+		var index, faces, face;
 		if (this.subType !== "standard") {
 			for (var i = 0; i < this.sortParallelepipeds.length; i++) {
 				index = this.sortParallelepipeds[i].nextIndex;
 				faces = this.temp[index].faces;
 				for (var j = 0; j < faces.length; j++) {
 					face = faces[j];
-					isNotPen = this.cChartDrawer.checkingPenForDrawing(face.shapeType, face.verge);
-					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, isNotPen);
+					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, face.shapeType);
 				}
 			}
 		} else {
 			for (var i = 0; i < this.sortZIndexPaths.length; i++) {
-				isNotPen = this.cChartDrawer.checkingPenForDrawing(this.sortZIndexPaths[i].shapeType, this.sortZIndexPaths[i].verge);
 				drawVerges(this.sortZIndexPaths[i].seria, this.sortZIndexPaths[i].point,
-					this.sortZIndexPaths[i].paths, null, this.sortZIndexPaths[i].verge, isNotPen);
+					this.sortZIndexPaths[i].paths, null, this.sortZIndexPaths[i].verge, this.sortZIndexPaths[i].shapeType);
 			}
 		}
 
@@ -7226,7 +7425,7 @@ drawBarChart.prototype = {
 		}
 
 		var pt = numCache.getPtByIndex(point);
-		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt) {
+		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt || !this.cChartSpace.isPartDrawn(seria, point)) {
 			return null;
 		}
 
@@ -9408,7 +9607,7 @@ drawLineChart.prototype = {
 			pen = seria.pen;
 
 			var numCache = seria.val && seria.val.getNumCache();
-			if (t.paths.series[j] && t.paths.series[j][i] && numCache && numCache.pts[i]) {
+			if (t.paths.series[j] && t.paths.series[j][i] && numCache && numCache.pts[i] && t.cChartSpace.isPartDrawn(seria, i + 1)) {
 				if (numCache.pts && numCache.pts[i] && numCache.pts[i].pen) {
 					pen = numCache.pts[i].pen;
 				}
@@ -10820,7 +11019,7 @@ drawAreaChart.prototype = {
 			numCache = this.cChartDrawer.getNumCache(seria.val);
 			dataSeries = numCache && numCache.pts ? numCache.pts : null;
 
-			if (!dataSeries) {
+			if (!dataSeries || !this.cChartSpace.isPartDrawn(seria)) {
 				continue;
 			}
 
@@ -10907,7 +11106,7 @@ drawAreaChart.prototype = {
 			numCache = this.cChartDrawer.getNumCache(seria.val);
 			dataSeries = numCache && numCache.pts ? numCache.pts : null;
 
-			if (!dataSeries) {
+			if (!dataSeries || !this.cChartSpace.isPartDrawn(seria)) {
 				continue;
 			}
 
@@ -10988,12 +11187,10 @@ drawAreaChart.prototype = {
 				brush = numCache.pts[0].brush;
 			}
 
-			this._drawBar3D(this.paths.series[j][1], pen, brush, 1);
-			this._drawBar3D(this.paths.series[j][4], pen, brush, 4);
-			this._drawBar3D(this.paths.series[j][2], pen, brush, 2);
-			this._drawBar3D(this.paths.series[j][3], pen, brush, 3);
-			this._drawBar3D(this.paths.series[j][5], pen, brush, 5);
-			this._drawBar3D(this.paths.series[j][0], pen, brush, 0);
+			var faces = this.cChartSpace.isPartDrawn(seria) ? [1, 4, 2, 3, 5, 0] : [];
+			for (var k = 0; k < faces.length; k++) {
+				this._drawBar3D(this.paths.series[j][faces[k]], pen, brush, faces[k]);
+			}
 
 			j = isReverse ? j + 1 : j - 1;
 		}
@@ -11051,7 +11248,7 @@ drawAreaChart.prototype = {
 		}
 
 		var pt = numCache.getPtByIndex(point);
-		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt) {
+		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt || !this.cChartSpace.isPartDrawn(seria, point)) {
 			return null;
 		}
 
@@ -11391,7 +11588,7 @@ drawHBarChart.prototype = {
 		}
 
 		var pt = numCache.getPtByIndex(point);
-		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt) {
+		if (!seria || !this.paths.series[ser] || !this.paths.series[ser][point] || !pt || !this.cChartSpace.isPartDrawn(seria, point)) {
 			return null;
 		}
 
@@ -11936,33 +12133,31 @@ drawHBarChart.prototype = {
 	_DrawBars3D: function () {
 		var t = this;
 
-		var drawVerges = function (i, j, paths, onlyLessNull, k, isNotPen, isNotBrush) {
+		var drawVerges = function (i, j, paths, onlyLessNull, k, shapeType, isNotBrush) {
 			var brush, pen, options;
 			options = t._getOptionsForDrawing(i, j, onlyLessNull);
 			if (paths !== null && options !== null) {
-				if (!isNotPen) {
+				if (!t.cChartDrawer.checkingPenForDrawing(shapeType, k)) {
 					pen = options.pen;
 				}
 				if (!isNotBrush) {
-					brush = options.brush;
+					brush = t.cChartDrawer.getRoundBrush(options.brush, shapeType, k, 5400000);
 				}
 
 				t._drawBar3D(paths, pen, brush, k);
 			}
 		};
 
-		var index, faces, face, isNotPen;
+		var index, faces, face;
 		if (this.cChartDrawer.processor3D.view3D.getRAngAx()) {
 			for (var i = 0; i < this.sortZIndexPaths.length; i++) {
-				isNotPen = this.cChartDrawer.checkingPenForDrawing(this.sortZIndexPaths[i].shapeType, this.sortZIndexPaths[i].verge);
 				drawVerges(this.sortZIndexPaths[i].seria, this.sortZIndexPaths[i].point,
-					this.sortZIndexPaths[i].darkPaths, null, this.sortZIndexPaths[i].verge, isNotPen, true);
+					this.sortZIndexPaths[i].darkPaths, null, this.sortZIndexPaths[i].verge, this.sortZIndexPaths[i].shapeType, true);
 			}
 
 			for (var i = 0; i < this.sortZIndexPaths.length; i++) {
-				isNotPen = this.cChartDrawer.checkingPenForDrawing(this.sortZIndexPaths[i].shapeType, this.sortZIndexPaths[i].verge);
 				drawVerges(this.sortZIndexPaths[i].seria, this.sortZIndexPaths[i].point,
-					this.sortZIndexPaths[i].frontPaths, null, this.sortZIndexPaths[i].verge, isNotPen);
+					this.sortZIndexPaths[i].frontPaths, null, this.sortZIndexPaths[i].verge, this.sortZIndexPaths[i].shapeType);
 			}
 		} else if (this.sortParallelepipeds)  {
 			for (var i = 0; i < this.sortParallelepipeds.length; i++) {
@@ -11970,8 +12165,7 @@ drawHBarChart.prototype = {
 				faces = this.temp[index].faces;
 				for (var j = 0; j < faces.length; j++) {
 					face = faces[j];
-					isNotPen = this.cChartDrawer.checkingPenForDrawing(face.shapeType, face.verge);
-					drawVerges(face.seria, face.point, face.darkPaths, null, face.verge, isNotPen, true);
+					drawVerges(face.seria, face.point, face.darkPaths, null, face.verge, face.shapeType, true);
 				}
 			}
 
@@ -11980,8 +12174,7 @@ drawHBarChart.prototype = {
 				faces = this.temp[index].faces;
 				for (var j = 0; j < faces.length; j++) {
 					face = faces[j];
-					isNotPen = this.cChartDrawer.checkingPenForDrawing(face.shapeType, face.verge);
-					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, isNotPen);
+					drawVerges(face.seria, face.point, face.frontPaths, null, face.verge, face.shapeType);
 				}
 			}
 		}
@@ -12084,7 +12277,7 @@ drawHBarChart.prototype = {
 		var shadeValue1 = 35000;
 		var t = this;
 
-		if (brushFill.fill.lin && null !== brushFill.fill.lin.angle) {
+		if (brushFill.fill.lin) {
 			var getCSolidColor = function (color, colorMod) {
 				var duplicateBrush = brushFill.createDuplicate();
 				var tempColor = new AscFormat.CUniFill();
@@ -12225,6 +12418,17 @@ drawPieChart.prototype = {
 		}
 	},
 
+	_isSliceDrawn: function (idx) {
+		// Only one series of a pie is shown
+		var series = this.chart.series;
+		for (var i = 0; i < series.length; i++) {
+			if (series[i].getNumLit()) {
+				return this.cChartSpace.isPartDrawn(series[i], idx);
+			}
+		}
+		return !this.cChartSpace.drawnPart;
+	},
+
 	_drawPie: function () {
 		var numCache = this._getFirstRealNumCache(true);
 		if(!numCache) {
@@ -12238,7 +12442,9 @@ drawPieChart.prototype = {
 			pen = point ? point.pen : null;
 			path = this.paths.series[i];
 
-			this.cChartDrawer.drawPath(path, pen, brush);
+			if (this._isSliceDrawn(i)) {
+				this.cChartDrawer.drawPath(path, pen, brush);
+			}
 		}
 	},
 
@@ -13455,7 +13661,9 @@ drawPieChart.prototype = {
 
 		var _firstPoint = numCache.getPtByIndex(0);
 		var pen = _firstPoint ? _firstPoint.pen : null;
-		drawPath(this.paths.test, pen, null);
+		if (!this.cChartSpace.drawnPart) {
+			drawPath(this.paths.test, pen, null);
+		}
 
 		var sides = {down: 0, inside: 1, up: 2, front: 3};
 		var drawPaths = function (side) {
@@ -13469,7 +13677,7 @@ drawPieChart.prototype = {
 				}
 				var path = t.paths.series[i];
 
-				if (path) {
+				if (path && t._isSliceDrawn(i)) {
 					for (var j = path.length - 1; j >= 0; j--) {
 						if (side === sides.down) {
 							drawPath(path[j].downPath, pen, null);
@@ -14090,7 +14298,7 @@ drawDoughnutChart.prototype = {
 
 			for (var k = 0; k < numCache.ptCount; k++) {
 				
-				if(!this.paths.series[n] || !this.paths.series[n][k]) {
+				if(!this.paths.series[n] || !this.paths.series[n][k] || !this.cChartSpace.isPartDrawn(this.chart.series[n], k)) {
 					continue;
 				}
 
@@ -14856,6 +15064,7 @@ drawScatterChart.prototype = {
 		const catMax = this.catAx && this.catAx.scaling ? this.catAx.scaling.max : null;
 		const valMin = this.valAx && this.valAx.scaling ? this.valAx.scaling.min : null;
 		const valMax = this.valAx && this.valAx.scaling ? this.valAx.scaling.max : null;
+		const bubbles = AscFormat.CBubbles.get(this.chart);
 
 		let t = this;
 		let _initObjs = function (_index) {
@@ -14924,7 +15133,7 @@ drawScatterChart.prototype = {
 						let x = this.cChartDrawer.getYPosition(xVal, this.catAx, true);
 						let y = this.cChartDrawer.getYPosition(yVal, this.valAx, true);
 						if (isPassedCatMax && isPassedCatMin && isPassedValMax && isPassedValMin) {
-							this.paths.points[i].push(this.cChartDrawer.calculatePoint(x, y, compiledMarkerSize, compiledMarkerSymbol));
+							this.paths.points[i].push(this._calculateMarker(bubbles, seria, idx, x, y, compiledMarkerSize, compiledMarkerSymbol));
 						}
 						let errBars = this.chart.series[i].errBars[0];
 						if (errBars) {
@@ -14996,6 +15205,16 @@ drawScatterChart.prototype = {
 		}
 
 		this._calculateAllLines(points);
+	},
+
+	_calculateMarker: function (bubbles, seria, idx, x, y, size, symbol) {
+		if (!bubbles) {
+			return this.cChartDrawer.calculatePoint(x, y, size, symbol);
+		}
+		const pxToMM = this.chartProp.pxToMM;
+		const diameter = bubbles.getDiameter(seria, idx, this.chartProp.trueWidth / pxToMM, this.chartProp.trueHeight / pxToMM);
+		// calculatePoint gives a circle with the diameter size / 2.69
+		return diameter > 0 ? this.cChartDrawer.calculatePoint(x, y, diameter * 2.69, AscFormat.SYMBOL_CIRCLE) : null;
 	},
 
 	_recalculateScatter2: function () {
@@ -15633,7 +15852,7 @@ drawBubbleChart.prototype = {
 			if (this.paths.points && this.paths.points[i]) {
 				for (var k = 0; k < this.paths.points[i].length; k++) {
 					yNumCache = this.cChartDrawer.getNumCache(this.chart.series[i].yVal);
-					if(!yNumCache) {
+					if(!yNumCache || !this.cChartSpace.isPartDrawn(seria, yNumCache.pts[k].idx)) {
 						continue;
 					}
 
@@ -17396,6 +17615,28 @@ areaChart.prototype =
 
 		var pxToMm = this.chartProp.pxToMM;
 		
+		if (this.cChartSpace.roundedCorners) {
+			const w = this.chartProp.widthCanvas / pxToMm;
+			const h = this.chartProp.heightCanvas / pxToMm;
+			// Office rounds the corners by 10pt
+			const r = Math.min(10 * 25.4 / 72, w / 2, h / 2);
+			const quarter = Math.PI / 2 * cToDeg;
+			const rW = r * pathW;
+			const rH = r * pathH;
+			path.moveTo(0, rH);
+			path.arcTo(rW, rH, Math.PI * cToDeg, quarter);
+			path.lnTo((w - r) * pathW, 0);
+			path.arcTo(rW, rH, 1.5 * Math.PI * cToDeg, quarter);
+			path.lnTo(w * pathW, (h - r) * pathH);
+			path.arcTo(rW, rH, 0, quarter);
+			path.lnTo(rW, h * pathH);
+			path.arcTo(rW, rH, quarter, quarter);
+			path.close();
+
+			this.paths = pathId;
+			return;
+		}
+
 		path.moveTo(0, 0);
 		path.lnTo(0 / pxToMm * pathW, this.chartProp.heightCanvas / pxToMm * pathH);
 		path.lnTo(this.chartProp.widthCanvas / pxToMm * pathW, this.chartProp.heightCanvas / pxToMm * pathH);
@@ -17567,8 +17808,9 @@ CErrBarsDraw.prototype = {
 								for (let i = 0; i < this.paths[chartId][serId][errBarIdx].length; i++) {
 									const errBar = seria.getErrBarById(errBarIdx);
 									const pen = errBar && errBar.getPen();
-									if (pen) {
-										this.cChartDrawer.drawPath(this.paths[chartId][serId][errBarIdx][i], pen);
+									const path = this.paths[chartId][serId][errBarIdx][i];
+									if (pen && this.cChartDrawer.cChartSpace.isPartDrawn(seria, path.pointIdx)) {
+										this.cChartDrawer.drawPath(path.id, pen);
 									}
 								}
 							}
@@ -17733,7 +17975,7 @@ CErrBarsDraw.prototype = {
 										fixPosition = this.cChartDrawer.getYPosition(isCatOtherAxis ? j + 1 : this.points[i][j].yVal, otherAxis, true);
 									}
 								}
-								res[serIndex][errBar.Id].push(calcErrLine(errBar, start, end, fixPosition));
+								res[serIndex][errBar.Id].push({id: calcErrLine(errBar, start, end, fixPosition), pointIdx: j});
 							}
 						}
 					}
@@ -17852,6 +18094,14 @@ CErrBarsDraw.prototype = {
 							minusErrVal = minusErrVal.val;
 						}
 					}
+					if (errBars.plus || errBars.minus) {
+						if (null == plusErrVal) {
+							plusErrVal = 0;
+						}
+						if (null == minusErrVal) {
+							minusErrVal = 0;
+						}
+					}
 					break;
 				}
 				case AscFormat.st_errvaltypeFIXEDVAL: {
@@ -17881,7 +18131,7 @@ CErrBarsDraw.prototype = {
 		}
 
 		if (null == minusErrVal) {
-			minusErrVal = plusErrVal;
+			minusErrVal = (errBars && errBars.errValType === AscFormat.st_errvaltypeCUST) ? 0 : plusErrVal;
 		}
 
 		return plusErrVal !== null ? {startVal: startVal, plusErrVal: Math.abs(plusErrVal), minusErrVal: Math.abs(minusErrVal), val: pointVal} : null;
@@ -19097,7 +19347,7 @@ CErrBarsDraw.prototype = {
 				}
 				for (let j in this.storage[i]) {
 					let oSeries = this.cChartDrawer._getSeriesById(oChart, j);
-					if (!this.storage[i].hasOwnProperty(j) || !oSeries || !this.storage[i][j]) {
+					if (!this.storage[i].hasOwnProperty(j) || !oSeries || !this.storage[i][j] || !this.cChartDrawer.cChartSpace.isPartDrawn(oSeries)) {
 						continue;
 					}
 					const trendline = oSeries.getLastTrendline();

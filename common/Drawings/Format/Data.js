@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 (
   /**
@@ -6470,6 +6475,7 @@ Because of this, the display is sometimes not correct.
         copy.cachedPixW = this.cachedPixW;
       }
       copy.setLocks(this.locks);
+      this.copyMacro(copy);
       if (this.group) {
         copy.setGroup(this.group);
       }
@@ -7235,6 +7241,7 @@ Because of this, the display is sometimes not correct.
     changesFactory[AscDFH.historyitem_SmartArtDataModel] = CChangeObject;
     changesFactory[AscDFH.historyitem_SmartArtStyleDef] = CChangeObjectNoId;
     changesFactory[AscDFH.historyitem_SmartArtParent] = CChangeObject;
+    changesFactory[AscDFH.historyitem_SmartArtDrawingSource] = CChangeLong;
     drawingConstructorsMap[AscDFH.historyitem_SmartArtColorsDef] = ColorsDef;
     drawingConstructorsMap[AscDFH.historyitem_SmartArtLayoutDef] = LayoutDef;
     drawingConstructorsMap[AscDFH.historyitem_SmartArtStyleDef] = StyleDef;
@@ -7255,10 +7262,18 @@ Because of this, the display is sometimes not correct.
     drawingsChangesMap[AscDFH.historyitem_SmartArtStyleDef] = function (oClass, value) {
       oClass.styleDef = value;
     };
+    drawingsChangesMap[AscDFH.historyitem_SmartArtDrawingSource] = function (oClass, value) {
+      oClass.applyDrawingSource(value);
+    };
     drawingsChangesMap[AscDFH.historyitem_SmartArtParent] = function (oClass, value) {
 		oClass.oldParent = oClass.parent;
       oClass.parent = value;
     };
+
+    // If the file has no drawing, the shapes are laid out here and are not written back
+    const SmartArt_drawing_file = 0;
+    const SmartArt_drawing_layout = 1;
+    const SmartArt_drawing_substituteLayout = 2;
 
     function SmartArt() {
       CGroupShape.call(this);
@@ -7274,6 +7289,8 @@ Because of this, the display is sometimes not correct.
       this.calcGeometry = null;
 			this.isLocalDrawingPart = true;
 			this.localDrawingId = null;
+			this.drawingSource = SmartArt_drawing_file;
+			this.substituteLayoutDef = null;
     }
 
     InitClass(SmartArt, CGroupShape, AscDFH.historyitem_type_SmartArt);
@@ -7481,11 +7498,14 @@ Because of this, the display is sometimes not correct.
 	  };
 		SmartArt.prototype.generateLocalDrawingPart = function () {
 			if (this.isLocalDrawingPart) {
-				if (!this.isCanGenerateSmartArt()) {
+				if (!this.isCanGenerateSmartArt() && !this.isDrawingFromData() && !this.isEmptyDrawing()) {
 					this.isLocalDrawingPart = false;
 					return;
 				}
 				AscFormat.ExecuteNoHistory(function () {
+					if (this.localDrawingId === null && this.keepDrawingOfFile()) {
+						return;
+					}
 					this.generateDrawingPart();
 					this.isLocalDrawingPart = true;
 					this.localDrawingId = this.drawing.Get_Id();
@@ -7497,7 +7517,7 @@ Because of this, the display is sometimes not correct.
 				return;
 			}
       this.initSmartArtAlgorithm();
-			if (this.isCanGenerateSmartArt()) {
+			if (this.isCanGenerateSmartArt() || this.isDrawingFromData()) {
 				this.smartArtTree.connectShapeSmartArtInfo();
 			} else {
 				this.setConnections2();
@@ -7568,9 +7588,148 @@ Because of this, the display is sometimes not correct.
 	  }
     SmartArt.prototype.generateDrawingPart = function () {
 	    this.isLocalDrawingPart = false;
+			if (this.isDrawingFromData() || this.isEmptyDrawing()) {
+				this.generateDrawingFromData();
+				return;
+			}
 			if (!this.isCanGenerateSmartArt()) {
 				return;
 			}
+			this.fillDrawing();
+    };
+		/**
+		 * After a file is read. The drawing that is in the file stays if all its shapes are found in the layout:
+		 * a new one would lose the positions, margins and text sizes that the file has
+		 */
+		SmartArt.prototype.checkDrawingPartAfterRead = function () {
+			if (!this.keepDrawingOfFile()) {
+				this.generateDrawingPart();
+			}
+		};
+		/**
+		 * @returns {boolean} false if the drawing has to be generated
+		 */
+		SmartArt.prototype.keepDrawingOfFile = function () {
+			if (this.isDrawingFromData() || this.isEmptyDrawing() || !this.isCanGenerateSmartArt()) {
+				return false;
+			}
+			let isKept = false;
+			try {
+				this.reconnectSmartArtShapes();
+				isKept = this.drawing.spTree.every(function (shape) {
+					return !!shape.getSmartArtInfo();
+				});
+			} catch (err) {
+			}
+			if (!isKept) {
+				return false;
+			}
+			this.drawing.spTree.forEach(function (shape) {
+				if (shape.getSmartArtPointContent() && !shape.isCorrectSmartArtContentPoints()) {
+					shape.correctUngeneratedSmartArtContent();
+				}
+			});
+			this.isLocalDrawingPart = false;
+			// The sizes of the texts are those of the file until something changes
+			this.recalcInfo.fitFontSize = false;
+			return true;
+		};
+		SmartArt.prototype.isEmptyDrawing = function () {
+			return !!this.dataModel && !(this.drawing && this.drawing.spTree.length);
+		};
+		SmartArt.prototype.isDrawingFromData = function () {
+			return this.drawingSource !== SmartArt_drawing_file;
+		};
+		SmartArt.prototype.applyDrawingSource = function (value) {
+			this.drawingSource = value || SmartArt_drawing_file;
+			this.smartArtTree = null;
+			this.recalcSmartArtConnections();
+		};
+		SmartArt.prototype.setDrawingSource = function (value) {
+			if (this.drawingSource !== value) {
+				AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangeLong(this, AscDFH.historyitem_SmartArtDrawingSource, this.drawingSource, value));
+				this.applyDrawingSource(value);
+			}
+		};
+		SmartArt.prototype.getDrawingLayoutDef = function () {
+			if (this.drawingSource !== SmartArt_drawing_substituteLayout) {
+				return this.layoutDef;
+			}
+			if (!this.substituteLayoutDef) {
+				this.substituteLayoutDef = AscFormat.ExecuteNoHistory(AscFormat.generateDefaultSmartArtLayout, this, []);
+			}
+			return this.substituteLayoutDef;
+		};
+		/**
+		 * Lays out a SmartArt whose drawing isn't in the file. Any layout is tried: if the result can't be used,
+		 * the text is shown as a list of blocks.
+		 */
+		SmartArt.prototype.generateDrawingFromData = function () {
+			if (!this.drawing || !this.drawing.spPr || !this.drawing.spPr.xfrm) {
+				this.initDrawing();
+				this.checkEmptySpPrAndXfrm(this.spPr && this.spPr.xfrm);
+			}
+			if (this.drawingSource !== SmartArt_drawing_substituteLayout) {
+				this.setDrawingSource(SmartArt_drawing_layout);
+				let isFilled = false;
+				try {
+					this.fillDrawing();
+					isFilled = this.isCanGenerateSmartArt() || this.isUsableDrawing();
+				} catch (err) {
+				}
+				if (isFilled) {
+					if (!this.isCanGenerateSmartArt()) {
+						this.smartArtTree.updateData();
+					}
+					return;
+				}
+				this.setDrawingSource(SmartArt_drawing_substituteLayout);
+			}
+			this.fillDrawing();
+		};
+		/**
+		 * All texts are shown, in shapes that have a size and aren't far outside of the frame
+		 * @returns {boolean}
+		 */
+		SmartArt.prototype.isUsableDrawing = function () {
+			const sizes = this.getSizes();
+			const gapX = sizes.width * 0.1;
+			const gapY = sizes.height * 0.1;
+			const shownPoints = {};
+			const isUsable = this.drawing.spTree.every(function (shape) {
+				const xfrm = shape.spPr.xfrm;
+				if (![xfrm.offX, xfrm.offY, xfrm.extX, xfrm.extY].every(AscFormat.isRealNumber)) {
+					return false;
+				}
+				const shapeContent = shape.getDocContent();
+				if (!shapeContent || !shapeContent.GetText().trim()) {
+					return true;
+				}
+				(shape.getSmartArtPointContent() || []).forEach(function (node) {
+					shownPoints[node.point.getModelId()] = true;
+				});
+				const isSwapped = !AscFormat.checkNormalRotate(xfrm.rot || 0);
+				const halfWidth = (isSwapped ? xfrm.extY : xfrm.extX) / 2;
+				const halfHeight = (isSwapped ? xfrm.extX : xfrm.extY) / 2;
+				const centerX = xfrm.offX + xfrm.extX / 2;
+				const centerY = xfrm.offY + xfrm.extY / 2;
+				return halfWidth > 0.5 && halfHeight > 0.5 &&
+					centerX - halfWidth >= -gapX && centerX + halfWidth <= sizes.width + gapX &&
+					centerY - halfHeight >= -gapY && centerY + halfHeight <= sizes.height + gapY;
+			});
+			if (!isUsable) {
+				return false;
+			}
+			let isAllShown = true;
+			this.smartArtTree.forEachContentNode(function (node) {
+				const content = node.point.t && node.point.t.content;
+				if (content && content.GetText().trim() && !shownPoints[node.point.getModelId()]) {
+					isAllShown = false;
+				}
+			});
+			return isAllShown;
+		};
+    SmartArt.prototype.fillDrawing = function () {
       this.initSmartArtAlgorithm();
 	    this.smartArtTree.startFromBegin();
       const drawing = this.getDrawing();
@@ -8757,7 +8916,8 @@ Because of this, the display is sometimes not correct.
 
     SmartArt.prototype.getShapeMap = function () {
       var result = {};
-      var shapeTree = this.getDrawing().spTree;
+      var drawing = this.getDrawing();
+      var shapeTree = drawing ? drawing.spTree : [];
       shapeTree.forEach(function (shape) {
         result[shape.modelId] = shape;
       });
@@ -8766,11 +8926,13 @@ Because of this, the display is sometimes not correct.
 
     SmartArt.prototype.privateWriteAttributes = null;
     SmartArt.prototype.writeChildren = function(pWriter) {
-      pWriter.StartRecord(0);
-      pWriter.StartRecord(0);
-      pWriter.WriteGroupShape(this.drawing);
-      pWriter.EndRecord();
-      pWriter.EndRecord();
+      if (!this.isDrawingFromData()) {
+        pWriter.StartRecord(0);
+        pWriter.StartRecord(0);
+        pWriter.WriteGroupShape(this.drawing);
+        pWriter.EndRecord();
+        pWriter.EndRecord();
+      }
       this.writeRecord2(pWriter, 1, this.dataModel);
       this.writeRecord2(pWriter, 2, this.colorsDef);
       this.writeRecord2(pWriter, 3, this.layoutDef);
@@ -8937,6 +9099,36 @@ Because of this, the display is sometimes not correct.
 			oChecker._z();
 			oChecker._e();
 		}
+		/**
+		 * The shapes that are animated one by one
+		 * @param {string} [sModelId] only the shapes of this point
+		 */
+		SmartArt.prototype.getAnimationParts = function (sModelId) {
+			const arrShapes = this.drawing && this.drawing.spTree || [];
+			return sModelId ? arrShapes.filter(function (oShape) {
+				return oShape.modelId === sModelId;
+			}) : arrShapes;
+		};
+		SmartArt.prototype.createAnimationParts = function () {
+			const oThis = this;
+			return {
+				all: this.getAnimationParts(),
+				find: function (oGraphicEl) {
+					// The SmartArt itself stands for its background
+					return oGraphicEl.isDiagramBackground() ? [oThis] : oThis.getAnimationParts(oGraphicEl.dgmId);
+				}
+			};
+		};
+		SmartArt.prototype.getAnimTexture = function (scale, bMorph, oAnimParams, bNoContent, oBrushPen) {
+			const arrShapes = this.spTree;
+			if (bNoContent) {
+				// Only the background, the shapes are drawn on their own
+				this.spTree = [];
+			}
+			const oTexture = AscFormat.CGroupShape.prototype.getAnimTexture.call(this, scale, bMorph, oAnimParams, bNoContent, oBrushPen);
+			this.spTree = arrShapes;
+			return oTexture;
+		};
     SmartArt.prototype.getBg = function() {
       var oDataModel = this.getDataModel() && this.getDataModel().getDataModel();
       if(!oDataModel) {
@@ -9124,12 +9316,14 @@ Because of this, the display is sometimes not correct.
       if (this.colorsDef) {
         copy.setColorsDef(this.colorsDef.createDuplicate());
       }
+      copy.setDrawingSource(this.drawingSource);
       if(!oPr || false !== oPr.cacheImage) {
         copy.cachedImage = this.getBase64Img();
         copy.cachedPixH = this.cachedPixH;
         copy.cachedPixW = this.cachedPixW;
       }
       copy.setLocks(this.locks);
+      this.copyMacro(copy);
       return copy;
     };
     SmartArt.prototype.handleUpdateFill = function() {

@@ -547,6 +547,9 @@ function (window, undefined) {
 		this.Id = 0;
 		this.LastId = 0;
 		this.Initials = "";
+		this.ColorIndex = null;
+		this.UserId = null;
+		this.ProviderId = null;
 	}
 
 	AscFormat.InitClass(CCommentAuthor, AscFormat.CBaseNoIdObject, 0);
@@ -556,6 +559,15 @@ function (window, undefined) {
 		for (var i = 0; i < arr.length; i++) {
 			if (arr[i].length > 0) this.Initials += (arr[i].substring(0, 1));
 		}
+	};
+	/**
+	 * What the file says about this author. The ids are given again on each save
+	 */
+	CCommentAuthor.prototype.setFileAuthor = function (fileAuthor) {
+		this.Initials = fileAuthor.Initials;
+		this.ColorIndex = fileAuthor.ColorIndex;
+		this.UserId = fileAuthor.UserId;
+		this.ProviderId = fileAuthor.ProviderId;
 	};
 
 
@@ -711,6 +723,25 @@ function (window, undefined) {
 			Reply.Read_FromAscCommentData(AscCommentData.asc_getReply(Index));
 			this.m_aReplies.push(Reply);
 		}
+	};
+
+	/**
+	 * What the interface doesn't know of a comment that it changes
+	 * @param {CCommentData} oldData
+	 */
+	CCommentData.prototype.KeepFileData = function (oldData) {
+		const read = data => ({name: data.m_sUserName, text: data.m_sText, times: [data.m_sTime, data.m_sOOTime]});
+		if (oldData.m_sGuid) {
+			this.m_sGuid = oldData.m_sGuid;
+		}
+		if (null === this.m_nTimeZoneBias && this.m_sTime === oldData.m_sTime) {
+			this.m_nTimeZoneBias = oldData.m_nTimeZoneBias;
+		}
+		AscCommon.matchReplies(oldData.m_aReplies, this.m_aReplies, read).forEach((oldReply, index) => {
+			if (oldReply) {
+				this.m_aReplies[index].KeepFileData(oldReply);
+			}
+		});
 	};
 
 	CCommentData.prototype.ConvertToSimpleObject = function()

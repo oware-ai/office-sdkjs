@@ -2454,13 +2454,7 @@ function CDrawingDocument()
 
 		for (var i = 0; i < _len; i++)
 		{
-			if (__tabs[i].Value == tab_Left || __tabs[i].Value == tab_Center || __tabs[i].Value == tab_Right)
-				_ar[i] = new CTab(__tabs[i].Pos, __tabs[i].Value);
-			else
-			{
-				// this should not happen. But it comes in
-				_ar[i] = new CTab(__tabs[i].Pos, tab_Left);
-			}
+			_ar[i] = new CTab(__tabs[i].Pos, getRulerTabType(__tabs[i].Value));
 		}
 
 		hor_ruler.CorrectTabs();
@@ -3435,14 +3429,12 @@ function CDrawingDocument()
 			this.OnEndRecalculate();
 		}
 
-		for(let nImg = 0; nImg < this.LoadingImages.length; ++nImg)
+		// Images that were already loaded, or failed to load, don't come here on their own
+		const oImages = oWordControl.m_oApi.ImageLoader.map_image_index;
+		this.LoadingImages = this.LoadingImages.filter(function(sImage)
 		{
-			if(this.LoadingImages[nImg] === sCheckImage)
-			{
-				this.LoadingImages.splice(nImg, 1);
-				break;
-			}
-		}
+			return sImage !== sCheckImage && !(oImages[sImage] && oImages[sImage].Status === ImageLoadStatus.Complete);
+		});
 
 		if(this.LoadingImages.length === 0)
 		{

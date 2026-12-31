@@ -344,10 +344,10 @@
         oSp.setBDeleted(false);
         oNvSpPr = new AscFormat.UniNvPr();
         oCNvPr = oNvSpPr.cNvPr;
-        oCNvPr.setId(3);
-        oCNvPr.setName("Date Placeholder 2");
+        oCNvPr.setId(4);
+        oCNvPr.setName("Slide Image Placeholder 3");
         oPh = new AscFormat.Ph();
-        oPh.setType(AscFormat.phType_dt);
+        oPh.setType(AscFormat.phType_sldImg);
         oPh.setIdx(3 + "");
         oNvSpPr.nvPr.setPh(oPh);
         oSp.setNvSpPr(oNvSpPr);
@@ -356,12 +356,17 @@
         oSp.spPr.setParent(oSp);
         oSp.spPr.setXfrm(new AscFormat.CXfrm());
         oSp.spPr.xfrm.setParent(oSp.spPr);
-        oSp.spPr.xfrm.setOffX(3884613/36000);
-        oSp.spPr.xfrm.setOffY(0);
-        oSp.spPr.xfrm.setExtX(2971800/36000);
-        oSp.spPr.xfrm.setExtY(458788/36000);
+        oSp.spPr.xfrm.setOffX(685800/36000);
+        oSp.spPr.xfrm.setOffY(1143000/36000);
+        oSp.spPr.xfrm.setExtX(5486400/36000);
+        oSp.spPr.xfrm.setExtY(3086100/36000);
         oSp.spPr.setGeometry(AscFormat.CreateGeometry("rect"));
         oSp.spPr.geometry.setParent(oSp.spPr);
+        oSp.spPr.setFill(AscFormat.CreateNoFillUniFill());
+        const oLn = new AscFormat.CLn();
+        oLn.setW(12700);
+        oLn.setFill(AscFormat.CreateSolidFillRGB(0, 0, 0));
+        oSp.spPr.setLn(oLn);
         oSp.createTextBody();
         oBodyPr = oSp.txBody.bodyPr.createDuplicate();
         oBodyPr.vert = AscFormat.nVertTThorz;
@@ -373,10 +378,6 @@
         oBodyPr.anchor = 1;
         oSp.txBody.setBodyPr(oBodyPr);
         oTxLstStyle = new AscFormat.TextListStyle();
-        oTxLstStyle.levels[0] =  new CParaPr();
-        oTxLstStyle.levels[0].Jc = AscCommon.align_Right;
-        oTxLstStyle.levels[0].DefaultRunPr = new AscCommonWord.CTextPr();
-        oTxLstStyle.levels[0].DefaultRunPr.FontSize = 12;
         //endParaPr
         oSp.txBody.setLstStyle(oTxLstStyle);
         oSp.setParent(oNM);

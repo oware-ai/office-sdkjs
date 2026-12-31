@@ -353,6 +353,7 @@
 			} else if (fill.gradientFill) {
 				oUniFill = new AscFormat.CUniFill();
 				oUniFill.fill = new AscFormat.CGradFill();
+				oUniFill.fill.isCellFill = true;
 				if (fill.gradientFill.type === Asc.c_oAscFillGradType.GRAD_LINEAR) {
 					oUniFill.fill.lin = new AscFormat.GradLin();
 					oUniFill.fill.lin.angle = fill.gradientFill.degree * 60000;
@@ -589,19 +590,6 @@
 			} else if (range.c2 < this.c1 || this.c2 < range.c1) {
 				bRes = false;
 			}
-			return bRes;
-		};
-
-		Range.prototype.isIntersectForInsertColRow = function (range, isInsertCol) {
-			var bRes = true;
-			if (range.r2 < this.r1 || this.r2 < range.r1)
-				bRes = false;
-			else if (range.c2 < this.c1 || this.c2 < range.c1)
-				bRes = false;
-			else if (isInsertCol && (this.c1 >= range.c1))
-				bRes = false;
-			else if (!isInsertCol && (this.r1 >= range.r1))
-				bRes = false;
 			return bRes;
 		};
 
@@ -3006,6 +2994,7 @@
 			this.hyperlinkModel = null != obj ? obj : new AscCommonExcel.Hyperlink();
 			// Used only for passing outward and setting back
 			this.text = null;
+			this.isFromShape = false;
 
 			return this;
 		}
@@ -3015,6 +3004,7 @@
 
 			res.hyperlinkModel = this.hyperlinkModel && this.hyperlinkModel.clone();
 			res.text = this.text;
+			res.isFromShape = this.isFromShape;
 
 			return res;
 		};
@@ -3163,6 +3153,12 @@
 		asc_CHyperlink.prototype.asc_setText = function (val) {
 			this.text = val;
 		};
+		asc_CHyperlink.prototype.asc_getIsFromShape = function () {
+			return this.isFromShape;
+		};
+		asc_CHyperlink.prototype.asc_setIsFromShape = function (val) {
+			this.isFromShape = val;
+		};
 
 		function CPagePrint() {
 			this.pageWidth = 0;
@@ -3243,6 +3239,8 @@
 		function CPrintPagesData() {
 			this.arrPages = [];
 			this.currentIndex = 0;
+			// the blank page printed when arrPages is empty: page size and scale of the first sheet laid out, or null
+			this.blankPage = null;
 
 			return this;
 		}
@@ -3352,6 +3350,15 @@
 
 			this.tabSelected = null;
 
+			// Only saved again
+			this.Kept = undefined;
+			// View type of the file, when the editor shows another one
+			this.fileView = null;
+			// Selections of the panes that aren't active: [{pane, data}]
+			this.paneSelections = null;
+			// Views of the sheet in other windows
+			this.otherViews = null;
+
 			return this;
 		}
 
@@ -3369,6 +3376,10 @@
 				result.topLeftCell = this.topLeftCell;
 				result.rightToLeft = this.rightToLeft;
 				result.showFormulas = this.showFormulas;
+				result.Kept = this.Kept;
+				result.fileView = this.fileView;
+				result.paneSelections = this.paneSelections;
+				result.otherViews = this.otherViews;
 				return result;
 			},
 			isEqual: function (settings) {
@@ -3426,6 +3437,11 @@
 			// CellAddress for convenience
 			this.topLeftFrozenCell = null;
 
+			// Only saved again
+			this.activePane = null;
+			// Content of the item, for a pane that the editor doesn't show
+			this.data = null;
+
 			return this;
 		}
 
@@ -3440,7 +3456,16 @@
 			res.ySplit = this.ySplit;
 			res.topLeftFrozenCell = this.topLeftFrozenCell ?
 				new AscCommon.CellAddress(this.topLeftFrozenCell.row, this.topLeftFrozenCell.col) : null;
+			res.activePane = this.activePane;
+			res.data = this.data;
 			return res;
+		};
+		/**
+		 * The pane is still the one that was read from the file
+		 */
+		asc_CPane.prototype.isFromFile = function () {
+			return null !== this.data && (!this.isInit() ||
+				(this.topLeftFrozenCell.getCol0() === this.xSplit && this.topLeftFrozenCell.getRow0() === this.ySplit));
 		};
 		asc_CPane.prototype.init = function () {
 			// ToDo for now we handle only frozen and frozenSplit
@@ -4265,6 +4290,8 @@
 		prot["asc_setSheet"] = prot.asc_setSheet;
 		prot["asc_setRange"] = prot.asc_setRange;
 		prot["asc_setText"] = prot.asc_setText;
+		prot["asc_getIsFromShape"] = prot.asc_getIsFromShape;
+		prot["asc_setIsFromShape"] = prot.asc_setIsFromShape;
 
 		window["AscCommonExcel"].CPagePrint = CPagePrint;
 		window["AscCommonExcel"].CPrintPagesData = CPrintPagesData;

@@ -889,7 +889,6 @@
 								shiftRange = worksheet.getRange3(filterRange.r2, filterRange.c1, filterRange.r2, filterRange.c2);
 								shiftRange.addCellsShiftBottom();
 								wsView.cellCommentator.updateCommentsDependencies(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
-								worksheet.shiftDataValidation(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox, true);
 								wsView.shiftCellWatches(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
 								moveToRange = new Asc.Range(filterRange.c1, filterRange.r1 + 1, filterRange.c2, filterRange.r2);
 							}
@@ -907,7 +906,6 @@
 										shiftRange = worksheet.getRange3(filterRange.r2, filterRange.c1, filterRange.r2, filterRange.c2);
 										shiftRange.addCellsShiftBottom();
 										wsView.cellCommentator.updateCommentsDependencies(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
-										worksheet.shiftDataValidation(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox, true);
 										wsView.shiftCellWatches(true, c_oAscInsertOptions.InsertCellsAndShiftDown, shiftRange.bbox);
 									}
 								}
@@ -1699,6 +1697,71 @@
 				History.TurnOn();
 			},
 
+			/**
+			 * The data of a change that makes a table or the filter of the sheet what it was
+			 * @param {AscCommonExcel.TablePart | AscCommonExcel.AutoFilter} former
+			 */
+			getRestoringData: function (former) {
+				const data = new AscCommonExcel.UndoRedoData_AutoFilter();
+				if (former.isAutoFilter()) {
+					data.tablePart = new AscCommonExcel.TablePart();
+					data.tablePart.Ref = former.Ref.clone();
+					data.tablePart.AutoFilter = former.clone(null);
+				} else {
+					data.tablePart = former.clone(null);
+					data.displayName = former.DisplayName;
+				}
+				data.activeCells = former.Ref.clone();
+				return data;
+			},
+			/** @returns a copy at another place, or null when it is not whole there */
+			moveRestored: function (tablePart, move) {
+				const res = tablePart.clone(null);
+				const parts = [res, res.AutoFilter, res.SortState, res.AutoFilter && res.AutoFilter.SortState].filter(function (part) {
+					return part && part.Ref;
+				});
+				const isMoved = parts.every(function (part) {
+					part.Ref = part.Ref.clone();
+					return move(part.Ref);
+				});
+				return isMoved ? res : null;
+			},
+			/** The filter of a table never had the total row that was deleted */
+			_checkFilterWithoutTotals: function (former, table) {
+				if (former.TotalsRowCount && !table.TotalsRowCount && table.AutoFilter) {
+					table.AutoFilter.Ref = table.Ref.clone();
+				}
+			},
+			/** Without history */
+			redoRestore: function (data) {
+				History.TurnOff();
+				this.restore(data.tablePart);
+				History.TurnOn();
+			},
+			restore: function (former) {
+				const worksheet = this.worksheet;
+				if (!former.DisplayName) {
+					worksheet.AutoFilter = former.AutoFilter.clone(null);
+					worksheet.handlers.trigger('onFilterInfo');
+					return;
+				}
+				const table = former.clone(null);
+				table.handlers = worksheet.handlers;
+				const index = worksheet.TableParts.findIndex(function (item) { return item.DisplayName === table.DisplayName; });
+				if (-1 === index) {
+					worksheet.addTablePart(table, true);
+				} else {
+					const range = worksheet.TableParts[index].Ref.clone();
+					worksheet.changeTablePart(index, table, false);
+					this._cleanStyleTable(range);
+					this._setStyleTables(range);
+				}
+				this._setColorStyleTable(table.Ref, table);
+				worksheet.handlers.trigger("changeRefTablePart", table);
+				this.updateSlicer(table.DisplayName);
+				worksheet.handlers.trigger('onFilterInfo');
+			},
+
 			// Undo
 			Undo: function (type, data) {
 				var worksheet = this.worksheet;
@@ -1865,6 +1928,13 @@
 					case AscCH.historyitem_AutoFilter_ChangeTotalRow:
 						// an object with the fields val, formula, nCol, nRow (undoData) is used
 						this.renameTableColumn(null, null, undoData);
+						break;
+					case AscCH.historyitem_AutoFilter_ChangeColumnFormulaUndo:
+						const formulaTable = this._getFilterByDisplayName(data.displayName);
+						const formulaColumn = formulaTable && formulaTable.TableColumns[data.nCol];
+						if (formulaColumn) {
+							formulaColumn.applyCalculatedColumnFormula(undoData.formula, worksheet, true);
+						}
 						break;
 					default:
 						if (cloneData.FilterColumns || cloneData.AutoFilter || cloneData.TableColumns || (cloneData.Ref && (cloneData instanceof AscCommonExcel.AutoFilter || cloneData instanceof AscCommonExcel.TablePart))) {
@@ -2371,6 +2441,7 @@
 							}
 
 							filter.changeRef(null, diff);
+							t._checkFilterWithoutTotals(oldFilter, filter);
 						} else if (activeRange.r1 > ref.r1 && activeRange.r2 > ref.r2 && activeRange.r1 <= ref.r2) {
 							oldFilter = filter.clone(null);
 							if (diff < 0) {
@@ -3274,6 +3345,7 @@
 									_range.deleteCellsShiftUp();
 									if ((bUndoChanges || bRedoChanges)) {
 										worksheet.updateConditionalFormattingOffset(_range.bbox, new AscCommon.CellBase(-1, 0));
+										AscCommonExcel.DataValidationReferences.shift(worksheet, _range.bbox, new AscCommon.CellBase(-1, 0));
 									}
 									t.isAddTotalRow = null;
 								}, this, []);
@@ -3304,6 +3376,7 @@
 									_range.addCellsShiftBottom();
 									if ((bUndoChanges || bRedoChanges)) {
 										worksheet.updateConditionalFormattingOffset(_range.bbox, new AscCommon.CellBase(1, 0));
+										AscCommonExcel.DataValidationReferences.shift(worksheet, _range.bbox, new AscCommon.CellBase(1, 0));
 									}
 									t.isAddTotalRow = null;
 								}, this, []);
@@ -3426,6 +3499,44 @@
 				this._cleanStyleTable(oldFilter.Ref);
 				this._setColorStyleTable(tablePart.Ref, tablePart, null, true);
 				this.updateSlicer(tableName);
+				if (oldFilter.Ref.r1 === tablePart.Ref.r1) {
+					this.fillCalculatedColumns(tablePart, oldFilter.getRangeWithoutHeaderFooter().r2 + 1, tablePart.Ref.r2);
+				}
+			},
+
+			/**
+			 * Puts the column formulas into rows that a person added to a table.
+			 * Without a table, the tables that hold all given columns of these rows are filled.
+			 */
+			fillCalculatedColumns: function (tablePart, r1, r2, opt_c1, opt_c2) {
+				const worksheet = this.worksheet;
+				const wb = worksheet.workbook;
+				if (wb.bUndoChanges || wb.bRedoChanges) {
+					return;
+				}
+				(tablePart ? [tablePart] : worksheet.TableParts).forEach(function (table) {
+					if (tablePart || (opt_c1 <= table.Ref.c1 && opt_c2 >= table.Ref.c2)) {
+						table.fillCalculatedColumns(worksheet, r1, r2);
+					}
+				});
+			},
+
+			/**
+			 * Called around a change of rows, because column formulas are written for the first data row.
+			 */
+			moveCalculatedColumnsBase: function (r1, r2, c1, c2, count) {
+				this.worksheet.TableParts.forEach(function (table) {
+					const data = table.getRangeWithoutHeaderFooter();
+					if (!data || c1 > table.Ref.c1 || c2 < table.Ref.c2) {
+						return;
+					}
+					if (count < 0 && r1 === data.r1) {
+						// the added rows are already part of the table
+						table.moveCalculatedColumnsBase(count);
+					} else if (count > 0 && r1 <= data.r1 && r2 >= data.r1 && r2 < data.r2) {
+						table.moveCalculatedColumnsBase(r2 + 1 - data.r1);
+					}
+				});
 			},
 
 			changeDisplayNameTable: function (tableName, newName) {

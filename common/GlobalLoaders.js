@@ -164,6 +164,7 @@
                 this.AddLoadFonts("Times New Roman", 0x0F);
             }
 
+			this.BlockOperationType = undefined;
             this.Api.asyncFontsDocumentStartLoaded();
 
             this.bIsLoadDocumentFirst = true;
@@ -212,6 +213,7 @@
 
                 if (null != this.endLoadingCallback)
                 {
+                    this.Api.sync_EndAction(undefined === this.BlockOperationType ? Asc.c_oAscAsyncActionType.BlockInteraction : this.BlockOperationType, Asc.c_oAscAsyncAction.LoadDocumentFonts);
                     this.endLoadingCallback.call(this.Api);
                     this.endLoadingCallback = null;
                 }
@@ -278,12 +280,25 @@
         };
 
         // single font loading
+        // Someone who chooses a symbol font can type any of its signs
+        this.checkChosenFontStyles = function()
+        {
+            const isNeed = this.currentInfoLoaded.CheckFontLoadStyles(this);
+            const symbolFont = "OpenSymbol" === this.currentInfoLoaded.Name ? AscFonts.getOtherSymbolFont() : "";
+            if (!symbolFont)
+                return isNeed;
+
+            const symbolInfo = g_fontApplication.GetFontInfo(symbolFont);
+            symbolInfo.NeedStyles = 15;
+            return symbolInfo.CheckFontLoadStyles(this) || isNeed;
+        };
+
         this.LoadFont = function(fontinfo, loadFontCallBack, loadFontCallBackArgs)
         {
             this.currentInfoLoaded = fontinfo;
             this.currentInfoLoaded.NeedStyles = 15; // all styles
 
-            let isNeed = this.currentInfoLoaded.CheckFontLoadStyles(this);
+            let isNeed = this.checkChosenFontStyles();
 
             if ( undefined === loadFontCallBack )
             {
@@ -316,7 +331,7 @@
             if (!this.currentInfoLoaded)
                 return;
 
-            let isNeed = this.currentInfoLoaded.CheckFontLoadStyles(this);
+            let isNeed = this.checkChosenFontStyles();
             if (isNeed)
             {
                 let _t = this;
@@ -597,6 +612,11 @@
 
         this.LoadImageAsync = function(imgSrc)
         {
+            const image = oThis.map_image_index[imgSrc];
+            // An image that failed to load has no Image, try it again
+            if (image && image.Image)
+                return;
+
             var oImage = new CImage(imgSrc);
 
             oImage.Status = ImageLoadStatus.Loading;

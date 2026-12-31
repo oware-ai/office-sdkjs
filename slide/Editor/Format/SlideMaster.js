@@ -732,6 +732,7 @@ MasterSlide.prototype.createDuplicate = function (IdMap) {
     if (this.txStyles) {
         copy.setTxStyles(this.txStyles.createDuplicate());
     }
+    AscFormat.setKeptRecords(copy, this.cSld.keptRecords);
     if(this.timing) {
         copy.setTiming(this.timing.createDuplicate(oIdMap));
     }
@@ -1442,6 +1443,8 @@ function fFillFromCSld(oSlideLikeObject, oCSld) {
     }
     oSlideLikeObject.setCSldName(oCSld.name);
 	oSlideLikeObject.changeBackground(oCSld.Bg);
+	oSlideLikeObject.cSld.creationId = oCSld.creationId;
+	AscFormat.setKeptRecords(oSlideLikeObject, oCSld.keptRecords);
 }
 
 const DEFAULT_SLIDE_W = 338.6666666666667;

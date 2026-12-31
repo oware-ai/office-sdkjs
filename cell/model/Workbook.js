@@ -109,9 +109,64 @@
 	var aStandartNumFormatsId = {};
 	var oFormulaLocaleInfo = {
 		Parse: true,
-		DigitSep: true
+		DigitSep: true,
+		// A script gives numbers and formulas in the form that they have in the file, whatever the regional settings are
+		IsScript: false
 	};
+	function executeWithScriptValues(runFunction) {
+		const isScript = oFormulaLocaleInfo.IsScript;
+		oFormulaLocaleInfo.IsScript = true;
+		try {
+			return runFunction();
+		} finally {
+			oFormulaLocaleInfo.IsScript = isScript;
+		}
+	}
+	/**
+	 * Numbers, logical values and errors of a script as a person would type them
+	 * @param {string} val
+	 * @returns {string}
+	 */
+	function getTypedValue(val) {
+		if (!oFormulaLocaleInfo.IsScript) {
+			return val;
+		}
+		if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s?%?$/i.test(val)) {
+			return val.replace(".", AscCommon.g_oDefaultCultureInfo.NumberDecimalSeparator);
+		}
+		const text = val.toUpperCase();
+		if (text === AscCommon.cBoolOrigin.t || text === AscCommon.cBoolOrigin.f) {
+			return text === AscCommon.cBoolOrigin.t ? AscCommon.cBoolLocal.t : AscCommon.cBoolLocal.f;
+		}
+		const error = Object.keys(AscCommon.cErrorOrigin).find(function (key) { return AscCommon.cErrorOrigin[key] === text; });
+		return error ? AscCommon.cErrorLocal[error] : val;
+	}
+	/**
+	 * A number that a person typed or a script gave, in the form that it has in the file. Anything else stays as it is
+	 * @param {string} val
+	 */
+	function getFileNumber(val) {
+		const separator = AscCommon.FormulaSeparators.digitSeparator;
+		if (typeof val !== "string" || separator === AscCommon.FormulaSeparators.digitSeparatorDef) {
+			return val;
+		}
+		const text = val.replace(separator, AscCommon.FormulaSeparators.digitSeparatorDef);
+		return /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) ? text.trim() : val;
+	}
+	/**
+	 * A number of the file in the form that a person reads. Scripts get the form of the file
+	 * @param {string | number} val
+	 */
+	function getShownNumber(val) {
+		if (oFormulaLocaleInfo.IsScript || "" === val || isNaN(val)) {
+			return val;
+		}
+		return (val + "").replace(AscCommon.FormulaSeparators.digitSeparatorDef, AscCommon.FormulaSeparators.digitSeparator);
+	}
 	const aRefTypes = [cElementType.cell, cElementType.cell3D, cElementType.cellsRange, cElementType.cellsRange3D];
+	function keepSavedValueOnOpenRecalc() {
+		return this.value;
+	}
 
 	(function(){
 		aStandartNumFormats[0] = "General";
@@ -468,6 +523,7 @@
 		this.type = type;
 
 		this.isXLNM = isXLNM;
+		this.comment = null;
 
 		this.isLock = null;
 		this.parsedRef = null;
@@ -475,7 +531,9 @@
 
 	DefName.prototype = {
 		clone: function(wb){
-			return new DefName(wb, this.name, this.ref, this.sheetId, this.hidden, this.type, this.isXLNM);
+			var res = new DefName(wb, this.name, this.ref, this.sheetId, this.hidden, this.type, this.isXLNM);
+			res.comment = this.comment;
+			return res;
 		},
 		removeDependencies: function() {
 			if (this.parsedRef) {
@@ -544,7 +602,9 @@
 			if (!this.type && this.wb && this.wb.getSlicerCacheByName(this.name)) {
 				this.type = Asc.c_oAscDefNameType.slicer;
 			}
-			return new Asc.asc_CDefName(this.name, this.getRef(bLocale), index, this.type, this.hidden, this.isLock, this.isXLNM);
+			var res = new Asc.asc_CDefName(this.name, this.getRef(bLocale), index, this.type, this.hidden, this.isLock, this.isXLNM);
+			res.comment = this.comment;
+			return res;
 		},
 		getUndoDefName: function() {
 			return new UndoRedoData_DefinedNames(this.name, this.ref, this.sheetId, this.type, this.isXLNM, this.hidden);
@@ -1163,7 +1223,7 @@
 			this._foreachDefNameSheet(sheetId, getNames);
 			return names;
 		},
-		addDefNameOpen: function(name, ref, sheetIndex, hidden, type) {
+		addDefNameOpen: function(name, ref, sheetIndex, hidden, type, comment) {
 			var sheetId = this.wb.getSheetIdByIndex(sheetIndex);
 			var isXLNM = null;
 			var XLNMName = this._checkXlnmName(name);
@@ -1173,6 +1233,7 @@
 			}
 
 			var defName = new DefName(this.wb, name, ref, sheetId, hidden, type, isXLNM);
+			defName.comment = comment || null;
 			this._addDefName(defName);
 			return defName;
 		},
@@ -1981,6 +2042,10 @@
 			let nameIndex = getDefNameIndex(name);
 			let container = this.defNameListeners[nameIndex];
 			let defNameObj = this.getDefNameByName(nameIndex);
+			if (!defNameObj && notifyData.type === c_oNotifyType.ChangeDefName && notifyData.to) {
+				// the name is already changed here, but the table still has the old one
+				defNameObj = this.getDefNameByName(notifyData.to.name, notifyData.to.sheetId);
+			}
 			if (container) {
 				for (let listenerId in container.listeners) {
 					container.listeners[listenerId].notify(notifyData);
@@ -2002,31 +2067,49 @@
 						let tableWs = wb.aWorksheets[tableWithIndex.index];
 						sheetId = tableWs && tableWs.getId();
 					}
-					let areaMap = sheetId !== undefined && this.sheetListeners[sheetId] && this.sheetListeners[sheetId].areaMap;
-					let cellMap = sheetId !== undefined && this.sheetListeners[sheetId] && this.sheetListeners[sheetId].cellMap;
-
-					for (let cell in cellMap) {
-						let cellIndex = cellMap[cell].cellIndex;
-						let rowCol = AscCommonExcel.getFromCellIndex(cellIndex, true);
-						//  the index is in the table, check the listeners
-						if (tableRef.contains2(rowCol)) {
-							for (let listenerId in cellMap[cell].listeners) {
-								cellMap[cell].listeners[listenerId].notify(notifyData);
-							}
-						}
-					}
-
-					for (let area in areaMap) {
-						let areabbox = areaMap[area].bbox;
-						if (tableRef.isIntersect(areabbox)) {
-							for (let listenerId in areaMap[area].listeners) {
-								areaMap[area].listeners[listenerId].notify(notifyData);
-							}
-						}
-					}
+					this._notifyTableListeners(this.sheetListeners[sheetId], [tableRef, this._getFormerTableRef(notifyData)], notifyData);
 				}
 			}
 
+		},
+		/**
+		 * The formulas that use a table listen to the place where it was, which may be all outside of its new place
+		 * @returns {?Asc.Range} the former range of a table that is changed, with its header and its total row
+		 */
+		_getFormerTableRef: function(notifyData) {
+			if (notifyData.type !== c_oNotifyType.ChangeDefName || !notifyData.from || !notifyData.to || !notifyData.from.ref) {
+				return null;
+			}
+			let res = null;
+			AscCommonExcel.executeInR1C1Mode(false, function () {
+				const ref3D = parserHelp.parse3DRef(notifyData.from.ref);
+				res = ref3D && AscCommonExcel.g_oRangeCache.getAscRange(ref3D.range);
+			});
+			if (!res) {
+				return null;
+			}
+			return new Asc.Range(res.c1, Math.max(0, res.r1 - 1), res.c2, Math.min(gc_nMaxRow0, res.r2 + 1));
+		},
+		_notifyTableListeners: function(sheetContainer, ranges, notifyData) {
+			if (!sheetContainer) {
+				return;
+			}
+			// a listener moves in the maps when it's notified, so all of them are collected first
+			const listeners = {};
+			const collect = function (map, isInside) {
+				for (let index in map) {
+					if (ranges.some(function (range) { return range && isInside(range, map[index]); })) {
+						Object.assign(listeners, map[index].listeners);
+					}
+				}
+			};
+			collect(sheetContainer.cellMap, function (range, elem) {
+				return range.contains2(AscCommonExcel.getFromCellIndex(elem.cellIndex, true));
+			});
+			collect(sheetContainer.areaMap, function (range, elem) {
+				return range.isIntersect(elem.bbox);
+			});
+			this._broadcastNotifyListeners(listeners, notifyData);
 		},
 		_broadcastDefNames: function(notifyData) {
 			if (this.changedDefNameRepeated) {
@@ -3245,7 +3328,31 @@
 		if (s1 === s2) {
 			return 0;
 		}
-		return s1.localeCompare(s2, "en");
+		return s1.localeCompare(s2, AscCommon.g_oDefaultCultureInfo ? AscCommon.g_oDefaultCultureInfo.Name : "en");
+	}
+	function getRangeComparator(api) {
+		const editorLocale = api && Asc.g_oLcidIdToNameMap[api.tmpLCID];
+		const locale = editorLocale ? editorLocale.split("_")[0] : (window.navigator && window.navigator.language) || "en";
+		// Builder can run without ICU, including when sorting numeric columns.
+		if ("undefined" === typeof Intl || !Intl.Collator)
+			return stringCompare;
+		const compare = new Intl.Collator(locale).compare;
+		if (!/^is(-|$)/i.test(locale) || Intl.Collator.supportedLocalesOf(locale).length) {
+			return compare;
+		}
+		// Chrome and Puppeteer's Chromium on Linux can resolve is-IS to en-US.
+		const keys = new Map();
+		const weights = {
+			"A": "A0", "Á": "A1", "D": "D0", "Ð": "D1", "E": "E0", "É": "E1", "I": "I0", "Í": "I1",
+			"O": "O0", "Ó": "O1", "U": "U0", "Ú": "U1", "Y": "Y0", "Ý": "Y1", "Z": "Z0", "Þ": "Z1", "Æ": "Z2", "Ö": "Z3"
+		};
+		function key(text) {
+			if (!keys.has(text)) {
+				keys.set(text, text.normalize("NFC").toUpperCase().replace(/[A\u00C1D\u00D0E\u00C9I\u00CDO\u00D3U\u00DAY\u00DDZ\u00DE\u00C6\u00D6]/g, letter => weights[letter]));
+			}
+			return keys.get(text);
+		}
+		return (a, b) => compare(key(a), key(b)) || compare(a, b);
 	}
 	function ForwardTransformationFormula(elem, formula, parsed) {
 		this.elem = elem;
@@ -3319,6 +3426,10 @@
 		// Sheets the editor cannot show (Excel 4.0 macro sheets), as an opaque Uint8Array
 		// that is written back unchanged on save.
 		this.preservedSheets = null;
+		// Names of the pictures in cells: {file: [], web: []}. See getCellPicture
+		this.cellPictures = null;
+		// The same for elements of the workbook that the editor doesn't use (custom views and others)
+		this.keptItems = null;
 
 		AscFormat.ExecuteNoHistory(function () {
 			this.CustomProperties = new AscCommon.CCustomProperties();
@@ -3329,6 +3440,10 @@
 
 		this.CellStyles = new AscCommonExcel.CCellStyles();
 		this.TableStyles = new Asc.CTableStyles();
+		// Only saved again: palette and recent colors as xml, settings of the window, other windows
+		this.stylesColors = null;
+		this.workbookView = {Kept: undefined};
+		this.otherWorkbookViews = [];
 		this.SlicerStyles = new Asc.CSlicerStyles();
 		this.oStyleManager = new AscCommonExcel.StyleManager();
 		this.sharedStrings = new AscCommonExcel.CSharedStrings();
@@ -3454,12 +3569,23 @@
 		this.externalReferences.forEach(function(elem){
 			elem && elem.initPostOpen && elem.initPostOpen();
 		});
+		if (this.MainDocument) {
+			g_cCalcRecursion.initCalcProperties(this.calcPr);
+		}
+
 		if (bSnapshot) {
 			this.snapshot = this._getSnapshot();
 		}
 
-		if (this.MainDocument) {
-			g_cCalcRecursion.initCalcProperties(this.calcPr);
+		if(!bNoBuildDep && this.calcPr && this.calcPr.fullCalcOnLoad){
+			let bHistoryOn = AscCommon.History.Is_On();
+			if (bHistoryOn) {
+				AscCommon.History.TurnOff();
+			}
+			this._runOpenRecalc();
+			if (bHistoryOn) {
+				AscCommon.History.TurnOn();
+			}
 		}
 
 	};
@@ -3482,7 +3608,11 @@
 		if (!vmIndex || vmIndex < 1) {
 			return null;
 		}
-		
+		if (this.sharedStrings.hasRichValues()) {
+			// cells point to the entries after this one, an unused entry does no harm
+			return null;
+		}
+
 		let isHaveReference = false;
 
 		const depGraph = this.dependencyFormulas;
@@ -4133,6 +4263,7 @@
 			if(!(bFromRedo === true))
 			{
 				wsFrom.copyObjects(newSheet, renameParams);
+				AscCommonExcel.KeptItems.copyPictures(wsFrom, newSheet);
 				var i;
 				if (wsFrom.aNamedSheetViews) {
 					for (i = 0; i < wsFrom.aNamedSheetViews.length; ++i) {
@@ -4150,6 +4281,7 @@
 			if(opt_sheet) {
 				this.addingWorksheet = null;
 			}
+			AscCommonExcel.sendCommentsOfSheetToPlugins(newSheet, true);
 		}
 		return renameParams;
 	};
@@ -4170,6 +4302,7 @@
 		// restoring the list of cells with formulas for the sheet
 		sheet._BuildDependencies(sheet.getCwf());
 		this.sortDependency();
+		AscCommonExcel.sendCommentsOfSheetToPlugins(sheet, true);
 	};
 	Workbook.prototype._insertTablePartsName = function (sheet) {
 		if(sheet && sheet.TableParts && sheet.TableParts.length)
@@ -4268,7 +4401,12 @@
 		{
 			var removedSheetId = removedSheet.getId();
 			this.dependencyFormulas.lockRecal();
+			if (!moveSheet)
+				AscCommonExcel.DataValidationReferences.removeSheet(removedSheet);
 			var prepared = !moveSheet && this.dependencyFormulas.prepareRemoveSheet(removedSheetId, removedSheet.getTableNames());
+
+			if (!moveSheet)
+				AscCommonExcel.ConditionalFormattingReferences.removeSheet(removedSheet);
 
 			//remove timeline
 			if (removedSheet.timelines) {
@@ -4292,7 +4430,11 @@
 			if (!AscCommon.g_oTableId.Get_ById(removedSheet.getId())) {
 				//todo add in constructor with history
 				AscFormat.ExecuteNoHistory(function () {
-					AscCommon.g_oTableId.Add(removedSheet, removedSheet.getId())
+					// also when an undo or a redo removes the sheet: it can only come back by its id
+					const isTurnedOff = AscCommon.g_oTableId.m_bTurnOff;
+					AscCommon.g_oTableId.m_bTurnOff = false;
+					AscCommon.g_oTableId.Add(removedSheet, removedSheet.getId());
+					AscCommon.g_oTableId.m_bTurnOff = isTurnedOff;
 				}, this, [], true);
 			}
 			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorkbook, AscCH.historyitem_Workbook_SheetRemove, null, null, new AscCommonExcel.UndoRedoData_SheetRemove(nIndex, removedSheetId, removedSheet));
@@ -4308,6 +4450,7 @@
 			!moveSheet && this.dependencyFormulas.removeSheet(prepared);
 			this.dependencyFormulas.unlockRecal();
 			this.handlers && this.handlers.trigger("asc_onSheetDeleted", nIndex);
+			AscCommonExcel.sendCommentsOfSheetToPlugins(removedSheet, false);
 			this.handlers && this.handlers.trigger("changeDocument", AscCommonExcel.docChangedType.sheetRemove, nIndex);
 			return wsActive.getIndex();
 		}
@@ -4398,6 +4541,7 @@
 			}
 		}
 		//sharedStrings
+		this.sharedStrings.checkSymbolFonts(oFontMap);
 		this.sharedStrings.generateFontMap(oFontMap);
 
 		this.forEach(function (ws) {
@@ -4424,6 +4568,40 @@
 		AscFonts.FontPickerByCharacter.extendFonts(aRes);
 		return aRes;
 	};
+	/**
+	 * Name of the picture that is shown in a cell instead of its value
+	 * @param {number} valueMetadata - vm of the cell, 1-based index in the metadata
+	 * @returns {string|null}
+	 */
+	Workbook.prototype.getCellPicture = function(valueMetadata) {
+		const richValue = this.cellPictures && this.getRichValueByMetadata(valueMetadata);
+		const structure = richValue && this.richValueStructures && this.richValueStructures.getValueStructure(richValue.s);
+		if (!structure) {
+			return null;
+		}
+		const isWeb = "_webimage" === structure.t;
+		const option = structure.getOptionByName(isWeb ? "WebImageIdentifier" : "_rvRel:LocalImageIdentifier");
+		return option && (isWeb ? this.cellPictures.web : this.cellPictures.file)[richValue.arrV[option.index]] || null;
+	};
+	Workbook.prototype.getRichValueByMetadata = function(valueMetadata) {
+		const metadata = this.metadata;
+		const block = metadata && metadata.valueMetadata && metadata.valueMetadata[valueMetadata - 1];
+		const type = block && metadata.metadataTypes && metadata.metadataTypes[block.t - 1];
+		if (!type || "XLRICHVALUE" !== type.name || !metadata.aFutureMetadata || !this.richValueData) {
+			return null;
+		}
+		const future = metadata.aFutureMetadata.find(function(elem) {
+			return "XLRICHVALUE" === elem.name;
+		});
+		const futureBlock = future && future.futureMetadataBlocks && future.futureMetadataBlocks[block.v];
+		const ext = futureBlock && futureBlock.extLst && futureBlock.extLst.find(function(elem) {
+			return elem.richValueBlock;
+		});
+		return ext ? this.richValueData.getRichValue(ext.richValueBlock.i) : null;
+	};
+	Workbook.prototype.getCellPictureUrls = function() {
+		return this.cellPictures ? this.cellPictures.file.concat(this.cellPictures.web).filter(Boolean).map(AscCommon.getFullImageSrc2) : [];
+	};
 	Workbook.prototype.getAllImageUrls = function(){
 		var aImageUrls = [];
 		this.forEach(function (ws) {
@@ -4436,21 +4614,90 @@
 			ws.reassignImageUrls(oImages);
 		});
 	};
+	Workbook.prototype._recalculateAllFormulas = function () {
+		let formulas = this.getAllFormulas();
+		AscCommonExcel.executeInR1C1Mode(false, function () {
+			for (let i = 0; i < formulas.length; ++i) {
+				let formula = formulas[i];
+				let caTemp = formula.ca;
+				formula.removeDependencies();
+				formula.setFormula(formula.getFormula());
+				formula.parse();
+				formula.ca = caTemp;
+				formula.buildDependencies();
+			}
+		});
+		return formulas;
+	};
+	Workbook.prototype._isFormulaCalculable = function (formula, checkedNames) {
+		if (formula.unknownOrCustomFunction) {
+			return false;
+		}
+
+		checkedNames = checkedNames || {};
+		let outStack = formula.outStack || [];
+		for (let i = 0; i < outStack.length; ++i) {
+			let elem = outStack[i];
+			if (elem && (cElementType.name === elem.type || cElementType.name3D === elem.type)) {
+				let defName = elem.getDefName();
+				if (defName && defName.parsedRef) {
+					let nameKey = defName.sheetId + ":" + defName.name;
+					if (checkedNames[nameKey]) {
+						continue;
+					}
+					checkedNames[nameKey] = true;
+					if (!this._isFormulaCalculable(defName.parsedRef, checkedNames)) {
+						return false;
+					}
+				}
+			}
+			if (elem && cElementType.func === elem.type &&
+				AscCommonExcel.cBaseFunction.prototype.Calculate === elem.Calculate) {
+				return false;
+			}
+		}
+
+		return true;
+	};
+	Workbook.prototype._setKeepSavedValuesOnOpenRecalc = function () {
+		this.keepSavedValueOnOpenRecalcFormulas = [];
+		let formulas = [];
+		this.forEach(function (ws) {
+			ws.getAllFormulas(formulas);
+		});
+		for (let i = 0; i < formulas.length; ++i) {
+			if (!this._isFormulaCalculable(formulas[i])) {
+				// The instance override keeps the saved value without increasing calculate/calcTree complexity.
+				formulas[i].calculate = keepSavedValueOnOpenRecalc;
+				this.keepSavedValueOnOpenRecalcFormulas.push(formulas[i]);
+			}
+		}
+	};
+	Workbook.prototype._runOpenRecalc = function () {
+		try {
+			this._setKeepSavedValuesOnOpenRecalc();
+			this.dependencyFormulas.notifyChanged(this._getCalculableFormulas());
+			this.dependencyFormulas.calcTree();
+		} catch (e) {
+			console.warn("Open recalc failed", e);
+		} finally {
+			this._clearKeepSavedValuesOnOpenRecalc();
+		}
+	};
+	Workbook.prototype._clearKeepSavedValuesOnOpenRecalc = function () {
+		let formulas = this.keepSavedValueOnOpenRecalcFormulas || [];
+		for (let i = 0; i < formulas.length; ++i) {
+			delete formulas[i].calculate;
+		}
+		this.keepSavedValueOnOpenRecalcFormulas = [];
+	};
+	Workbook.prototype._getCalculableFormulas = function () {
+		return this.getAllFormulas().filter((formula) => this._isFormulaCalculable(formula));
+	};
 	Workbook.prototype.calculate = function (type, sheetId) {
 		let formulas;
 		if (type === Asc.c_oAscCalculateType.All) {
-			formulas = this.getAllFormulas();
-			AscCommonExcel.executeInR1C1Mode(false, function () {
-				for (let i = 0; i < formulas.length; ++i) {
-					let formula = formulas[i];
-					let caTemp = formula.ca;
-					formula.removeDependencies();
-					formula.setFormula(formula.getFormula());
-					formula.parse();
-					formula.ca = caTemp;
-					formula.buildDependencies();
-				}
-			});
+			formulas = this._recalculateAllFormulas();
 		} else if (type === Asc.c_oAscCalculateType.ActiveSheet) {
 			formulas = [];
 			let ws = sheetId !== undefined ? this.getWorksheetById(sheetId) : this.getActiveWs();
@@ -4562,9 +4809,18 @@
 			aPointChanges.push(data);
 		}
 	};
+	/**
+	 * Whether everything that lies on the cells is shifted with them here. Undo and redo of own changes have a record of
+	 * each shift instead, but neither the changes of others nor the undo of a step that was already sent have one
+	 * @returns {boolean}
+	 */
+	Workbook.prototype.isShiftingAll = function () {
+		return !this.bUndoChanges && (!this.bRedoChanges || this.bCollaborativeChanges || this.isUndoingOwnStep);
+	};
 	Workbook.prototype.SerializeHistory = function(){
 		var aResData = [];
 		var aResSerializable = [];
+		const local = [];
 		// merging the changes that were made before receiving the data with those that resulted after.
 
 		var t, j, length2;
@@ -4592,13 +4848,15 @@
 						let data = AscCommon.CCollaborativeChanges.ToBase64(item.Binary.Pos, item.Binary.Len);
 						aResData.push(data);
 						aResSerializable.push(AscCommon.History.Item_ToSerializable(item));
+					} else {
+						local.push({index : aResSerializable.length, change : AscCommon.History.Item_ToSerializable(item)});
 					}
 				}
 			}
 			this.aCollaborativeActions = [];
 			this.snapshot = this._getSnapshot();
 		}
-		return [aResData, aResSerializable];
+		return [aResData, aResSerializable, local];
 	};
 	Workbook.prototype._getSnapshot = function() {
 		var wb = new Workbook(new AscCommonExcel.asc_CHandlersList(), this.oApi, false);
@@ -5702,36 +5960,16 @@
 		var oData = this.getChartSheetRenameData(oWorksheet, sOldName);
 		this.changeSheetNameInRefs(oData.refs, sOldName, sNewName);
 	};
-	Workbook.prototype.handleChartsOnMoveRange = function (oRangeFrom, oRangeTo, isInsertCol) {
+	Workbook.prototype.handleChartsOnMoveRange = function (oRangeFrom, oRangeTo) {
 		if(!AscCommon.History.CanAddChanges()) {
 			return;
 		}
-		var aRefsToResize = [];
 		var aRefsToReplace = [];
 		var aId = [];
 		const fDrawingCallback = function(oDrawing) {
 			if(oDrawing.getObjectType() === AscDFH.historyitem_type_ChartSpace) {
 				var nPrevLength = aRefsToReplace.length;
-				let delta;
-				let range;
-				if (isInsertCol) {
-					delta = oRangeTo.bbox.c2 - oRangeTo.bbox.c1 - 1;
-					range = oRangeFrom.clone()
-					range.bbox.c2 = oRangeFrom.bbox.c1 + delta;
-				} else {
-					delta = oRangeTo.bbox.r2 - oRangeTo.bbox.r1 - 1;
-					range = oRangeFrom.clone()
-					range.bbox.r2 = oRangeFrom.bbox.r1 + delta;
-				}
 				oDrawing.collectRefsInsideRange(oRangeFrom, aRefsToReplace);
-				if (typeof isInsertCol != "undefined") {
-					oDrawing.collectRefsInsideRangeForInsertColRow(range, aRefsToResize, isInsertCol);
-				}
-				for(var nRef = 0; nRef < aRefsToResize.length; ++nRef) {
-					if (aRefsToReplace.filter(function(val){return val.Id === aRefsToResize[nRef].Id}).length === 0)
-						aRefsToReplace.push({ ref: aRefsToResize[nRef], resize: true, Id: aRefsToResize[nRef].Id })
-				}
-
 				if(aRefsToReplace.length > nPrevLength) {
 					aId.push(oDrawing.Get_Id());
 				}
@@ -5742,15 +5980,32 @@
 		this.checkObjectsLock(aId, function(bNoLock) {
 			if(bNoLock) {
 				for(var nRef = 0; nRef < aRefsToReplace.length; ++nRef) {
-					if (aRefsToReplace[nRef].resize)
-						aRefsToReplace[nRef].ref.handleOnMoveRange(oRangeFrom, oRangeTo, true);
-					else
-						aRefsToReplace[nRef].handleOnMoveRange(oRangeFrom, oRangeTo, false);
+					aRefsToReplace[nRef].handleOnMoveRange(oRangeFrom, oRangeTo);
 				}
 				if(Asc.editor && Asc.editor.wb) {
 					Asc.editor.wb.recalculateDrawingObjects(null, false);
 				}
 			}
+		});
+	};
+	/**
+	 * Charts keep showing the same cells after others were inserted or deleted. Like all that follows, this takes no locks
+	 * @param {AscCommonExcel.Worksheet} worksheet
+	 * @param {Asc.Range} bbox - the cells inserted or deleted
+	 * @param {AscCommon.CellBase} offset - how far the cells after them move
+	 */
+	Workbook.prototype.shiftChartsData = function (worksheet, bbox, offset) {
+		if (this.bUndoChanges || this.bRedoChanges || !AscCommon.History.CanAddChanges())
+			return;
+		const shiftChart = function (drawing) {
+			if (drawing.getObjectType() === AscDFH.historyitem_type_ChartSpace)
+				drawing.getDataRefs().shift(worksheet, bbox, offset);
+		};
+		const workbook = this;
+		AscCommon.History.addFollowing(function () {
+			workbook.handleDrawings(shiftChart);
+			if (workbook.oApi && workbook.oApi.frameManager)
+				workbook.oApi.frameManager.handleMainDiagram(shiftChart);
 		});
 	};
 	Workbook.prototype.convertEquationToMath = function (oEquation, isAll) {
@@ -6969,6 +7224,7 @@
 		this.workbook = wb;
 		this.sName = this.workbook.getUniqueSheetNameFrom(g_sNewSheetNamePattern, false);
 		this.bHidden = false;
+		this.chartSheetFlags = 0; // not 0 for a sheet that is a chart sheet in the file, it is saved as one while isChartSheet()
 		this.oSheetFormatPr = new AscCommonExcel.SheetFormatPr();
 		this.index = _index;
 		this.Id = null != sId ? sId : AscCommon.g_oIdCounter.Get_NewId();//todo AscCommon.g_oTableId.Add
@@ -7066,6 +7322,7 @@
 		this.colBreaks = null;
 		this.legacyDrawingHF = null;
 		this.picture = null;
+		this.keptItems = null; // see Workbook.keptItems
 
 		this.PagePrintOptions = new Asc.asc_CPageOptions(this);
 		//***array-formula***
@@ -7188,8 +7445,14 @@
 		var ws = new Worksheet(wb, this.index, this.Id);
 		ws.sName = this.sName;
 		for (var i = 0; i < this.TableParts.length; ++i) {
-			var table = this.TableParts[i];
-			ws.addTablePart(table.clone(null), false);
+			var table = this.TableParts[i].clone(null);
+			// a table that moves in the snapshot moves its name there, not in this workbook
+			table.handlers = {
+				trigger: function () {
+					return wb.wsHandlers && wb.wsHandlers.trigger.apply(wb.wsHandlers, arguments);
+				}
+			};
+			ws.addTablePart(table, false);
 		}
 		for (i = 0; i < this.sheetViews.length; ++i) {
 			ws.sheetViews.push(this.sheetViews[i].clone());
@@ -7239,6 +7502,7 @@
 		var t = this;
 		this.sName = this.workbook.checkValidSheetName(sName) ? sName : this.workbook.getUniqueSheetNameFrom(wsFrom.sName, true);
 		this.bHidden = wsFrom.bHidden;
+		this.chartSheetFlags = wsFrom.chartSheetFlags;
 		this.oSheetFormatPr = wsFrom.oSheetFormatPr.clone();
 		//this.index = wsFrom.index;
 		this.nRowsCount = wsFrom.nRowsCount;
@@ -7288,7 +7552,7 @@
 		{
 			elem = aHyperlinks[i];
 			range = this.getRange3(elem.bbox.r1, elem.bbox.c1, elem.bbox.r2, elem.bbox.c2);
-			range.setHyperlinkOpen(elem.data);
+			range.setHyperlinkOpen(elem.data.clone(this));
 		}
 		if(null != wsFrom.aComments) {
 			for (i = 0; i < wsFrom.aComments.length; i++) {
@@ -7304,7 +7568,10 @@
 		if (wsFrom.isConditionalFormattingRules()) {
 			let t = this;
 			wsFrom.forEachConditionalFormattingRules(function (val) {
-				t.addConditionalFormattingRule(val);
+				let rule = val.clone();
+				// The same id for everyone in the file. Rules are looked up per sheet.
+				rule.id = val.id;
+				t.addConditionalFormattingRule(rule);
 			})
 		}
 		if (wsFrom.sheetPr)
@@ -7368,6 +7635,7 @@
 		if(wsFrom.rowBreaks) {
 			this.rowBreaks = wsFrom.rowBreaks.clone(this);
 		}
+		AscCommonExcel.KeptItems.copySheet(wsFrom, this);
 
 		// Copy allFormulasCountMap only for same-workbook copy
 		// For cross-workbook copy, it will be regenerated with new indexes
@@ -8089,8 +8357,11 @@
 			var lastName = this.sName;
 			AscCommon.History.Create_NewPoint();
 			var prepared = this.workbook.dependencyFormulas.prepareChangeSheet(this.getId(), {rename: {from: lastName, to: name}});
+			const renameInRules = AscCommonExcel.ConditionalFormattingReferences.prepareRename(this.workbook);
 			this.sName = name;
 			this.workbook.dependencyFormulas.changeSheet(prepared);
+			AscCommonExcel.KeptItems.renameSheet(this.workbook, lastName, name);
+			renameInRules();
 
 			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_Rename, this.getId(), null, new UndoRedoData_FromTo(lastName, name));
 
@@ -8356,17 +8627,20 @@
 		var oActualRange = new Asc.Range(0, start, gc_nMaxCol0, stop);
 		var offset = new AscCommon.CellBase(nDif, 0);
 		//renameDependencyNodes before move cells to store current location in history
+		this.autoFilters.moveCalculatedColumnsBase(start, stop, 0, gc_nMaxCol0, stop - start + 1);
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertRows("delCell", oActualRange, c_oAscDeleteOptions.DeleteRows);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -8413,6 +8687,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes && renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_RemoveRows, this.getId(), new Asc.Range(0, start, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(true, start, stop));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 
@@ -8460,15 +8735,18 @@
 		//renameDependencyNodes before move cells to store current location in history
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertRows("insCell", oActualRange, c_oAscInsertOptions.InsertColumns);
+		this.autoFilters.moveCalculatedColumnsBase(index, index + count - 1, 0, gc_nMaxCol0, -count);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -8506,6 +8784,8 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_AddRows, this.getId(), new Asc.Range(0, index, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(true, index, index + count - 1));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
+		this.autoFilters.fillCalculatedColumns(null, index, index + count - 1, 0, gc_nMaxCol0);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -8542,14 +8822,16 @@
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertColumn(oActualRange, nDif);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -8597,6 +8879,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_RemoveCols, this.getId(), new Asc.Range(start, 0, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(false, start, stop));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -8620,14 +8903,16 @@
 		var renameRes = this.renameDependencyNodes(offset, oActualRange);
 		var redrawTablesArr = this.autoFilters.insertColumn(oActualRange, count);
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oActualRange, offset);
-			this.updateUserProtectedRangesOffset(oActualRange, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oActualRange, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oActualRange, offset));
 		}
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oActualRange, offset);
+			AscCommonExcel.KeptItems.shift(this, oActualRange, offset);
 			this.updateSparklineGroupOffset(oActualRange, offset);
 			this.updateConditionalFormattingOffset(oActualRange, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oActualRange, offset);
 			this.updateProtectedRangeOffset(oActualRange, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -8687,6 +8972,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_AddCols, this.getId(), new Asc.Range(index, 0, gc_nMaxCol0, gc_nMaxRow0), new UndoRedoData_FromToRowCol(false, index, index + count - 1));
+		this.workbook.shiftChartsData(this, oActualRange, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -9062,6 +9348,16 @@
 			dRes = this.oSheetFormatPr.oAllRow.h;
 		return dRes;
 	};
+	/**
+	 * The height of a row with the default font. The file has the height that the program that saved it measured:
+	 * it is used if it differs no more from ours than by the way of rounding (2 px), otherwise it is not from this font
+	 * @param {number} height the height that we measured, in points
+	 * @returns {number}
+	 */
+	Worksheet.prototype.getDefaultHeightByFont = function (height) {
+		const fileHeight = this.oSheetFormatPr.dFileRowHeight;
+		return fileHeight && Math.abs(fileHeight - height) <= 1.5 ? fileHeight : height;
+	};
 	Worksheet.prototype.getRowHeight = function(index) {
 		var res;
 		this._getRowNoEmptyWithAll(index, function(row){
@@ -9297,6 +9593,22 @@
 		};
 
 		this.getRange3(start,0,stop, 0)._foreachRow(fProcessRow);
+	};
+	/**
+	 * The deepest level of the groups of rows and columns, which tells other programs how much room their buttons need
+	 * @returns {{row: number, col: number}}
+	 */
+	Worksheet.prototype.getMaxOutlineLevels = function () {
+		let oAllRow = this.oSheetFormatPr.oAllRow;
+		let res = {row: oAllRow ? oAllRow.getOutlineLevel() : 0, col: this.oSheetFormatPr.nOutlineLevelCol};
+		this.getRange3(0, 0, AscCommon.gc_nMaxRow0, 0)._foreachRowNoEmpty(function (row) {
+			res.row = Math.max(res.row, row.getOutlineLevel());
+		});
+		// Inserted columns are empty here
+		this.aCols.concat(this.oAllCol).forEach(function (col) {
+			res.col = Math.max(res.col, col ? col.getOutlineLevel() : 0);
+		});
+		return res;
 	};
 	Worksheet.prototype.getRowCustomHeight = function (index) {
 		var isCustomHeight = false;
@@ -9683,7 +9995,7 @@
 	};
 	Worksheet.prototype._moveMergedAndHyperlinksPrepare = function(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset) {
 		var res = {merged: [], hyperlinks: []};
-		if (!(false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges))) {
+		if (!(this.workbook.isShiftingAll())) {
 			return res;
 		}
 		var i, elem, bbox, data, wsFrom = this;
@@ -9972,6 +10284,8 @@
 		var offset = new AscCommon.CellBase(oBBoxTo.r1 - oBBoxFrom.r1, oBBoxTo.c1 - oBBoxFrom.c1);
 		var prepared = this._moveMergedAndHyperlinksPrepare(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset);
 		this._movePivots(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
+		if (!copyRange && this.workbook.isShiftingAll())
+			AscCommonExcel.DataValidationReferences.move(this, oBBoxFrom, oBBoxTo, wsTo, isTableCreated);
 		this._moveCleanRanges(oBBoxFrom, oBBoxTo, copyRange, wsTo);
 		this._moveFormulas(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset, isTableCreated);
 		this._moveCells(oBBoxFrom, oBBoxTo, copyRange, wsTo, offset, isTableCreated);
@@ -9981,6 +10295,7 @@
 		this.moveSparklineGroup(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
 		this.moveProtectedRange(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
 		this._moveUserProtectedRange(oBBoxFrom, oBBoxTo, copyRange, offset, wsTo);
+		AscCommonExcel.KeptItems.move(this, oBBoxFrom, copyRange, offset, wsTo);
 
 
 		if(true == this.workbook.bUndoChanges || true == this.workbook.bRedoChanges) {
@@ -10006,17 +10321,19 @@
 		//renameDependencyNodes before move cells to store current location in history
 		var renameRes = this.renameDependencyNodes(offset, oBBox);
 		var redrawTablesArr = this.autoFilters.insertColumn( oBBox, dif );
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this.getRange3(oBBox.r1, oBBox.c1, oBBox.r2, oBBox.c2)._foreachNoEmpty(function(cell){
@@ -10035,6 +10352,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsLeft, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -10050,19 +10368,22 @@
 		var oActualRange = new Asc.Range(oBBox.c1, oBBox.r1, oBBox.c2, gc_nMaxRow0);
 		var offset = new AscCommon.CellBase(dif, 0);
 		//renameDependencyNodes before move cells to store current location in history
+		this.autoFilters.moveCalculatedColumnsBase(nTop, nBottom, oBBox.c1, oBBox.c2, nBottom - nTop + 1);
 		var renameRes = this.renameDependencyNodes(offset, oBBox);
 		var redrawTablesArr = this.autoFilters.insertRows("delCell", oBBox, c_oAscDeleteOptions.DeleteCellsAndShiftTop);
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this.getRange3(oBBox.r1, oBBox.c1, oBBox.r2, oBBox.c2)._foreachNoEmpty(function(cell){
@@ -10078,6 +10399,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsTop, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
 		if (this.workbook.handlers) {
@@ -10094,17 +10416,19 @@
 		//renameDependencyNodes before move cells to store current location in history
 		var renameRes = this.renameDependencyNodes(offset, oBBox);
 		var redrawTablesArr = this.autoFilters.insertColumn( oBBox, dif, displayNameFormatTable );
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this._updateFormulasParents(oActualRange.r1, oActualRange.c1, oActualRange.r2, oActualRange.c2, oBBox, offset, renameRes.shiftedShared);
@@ -10142,6 +10466,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsRight, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 
 		this.autoFilters.redrawStylesTables(redrawTablesArr);
@@ -10162,18 +10487,21 @@
 		if (!this.workbook.bUndoChanges && undefined === displayNameFormatTable) {
 			redrawTablesArr = this.autoFilters.insertRows("insCell", oBBox, c_oAscInsertOptions.InsertCellsAndShiftDown,
 				displayNameFormatTable);
+			this.autoFilters.moveCalculatedColumnsBase(nTop, nBottom, oBBox.c1, oBBox.c2, -dif);
 		}
 		if (false == this.workbook.bUndoChanges && false == this.workbook.bRedoChanges) {
-			this.updatePivotOffset(oBBox, offset);
-			this.updateUserProtectedRangesOffset(oBBox, offset);
+			AscCommon.History.addFollowing(this.updatePivotOffset.bind(this, oBBox, offset));
+			AscCommon.History.addFollowing(this.updateUserProtectedRangesOffset.bind(this, oBBox, offset));
 		}
 
 		this._updateFormulasParents(oActualRange.r1, oActualRange.c1, oActualRange.r2, oActualRange.c2, oBBox, offset, renameRes.shiftedShared);
-		if (false == this.workbook.bUndoChanges && (false == this.workbook.bRedoChanges || this.workbook.bCollaborativeChanges)) {
+		if (this.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			this.updateSortStateOffset(oBBox, offset);
+			AscCommonExcel.KeptItems.shift(this, oBBox, offset);
 			this.updateSparklineGroupOffset(oBBox, offset);
 			this.updateConditionalFormattingOffset(oBBox, offset);
+			AscCommonExcel.DataValidationReferences.shift(this, oBBox, offset);
 			this.updateProtectedRangeOffset(oBBox, offset);
 			AscCommon.History.LocalChange = false;
 		}
@@ -10209,6 +10537,7 @@
 		//notifyChanged after move cells to get new locations(for intersect ranges)
 		this.workbook.dependencyFormulas.notifyChanged(renameRes.changed);
 		AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_ShiftCellsBottom, this.getId(), oActualRange, new UndoRedoData_BBox(oBBox));
+		this.workbook.shiftChartsData(this, oBBox, offset);
 
 		// for now moved over only the addition of the last row (in this case the order of recording into history must be exactly this)
 		// TODO maybe the handling for formatted tables and autoshapes should be fully moved here
@@ -10216,6 +10545,7 @@
 			redrawTablesArr = this.autoFilters.insertRows("insCell", oBBox, c_oAscInsertOptions.InsertCellsAndShiftDown,
 				displayNameFormatTable);
 		}
+		this.autoFilters.fillCalculatedColumns(null, nTop, nBottom, oBBox.c1, oBBox.c2);
 
 		if(!this.workbook.bUndoChanges)
 		{
@@ -10641,6 +10971,7 @@
 										if (wsTo.sName !== cloneElem._f.sheet) {
 											cloneElem._f.setSheet(wsTo.sName);
 										}
+										cloneElem._f.normalize();
 										AscCommonExcel.executeInR1C1Mode(false, function () {
 											cloneElem.f = cloneElem._f.getName();
 										});
@@ -13369,19 +13700,13 @@
 
 	Worksheet.prototype.deleteDataValidationById = function (id) {
 		if (this.dataValidations) {
-			this.dataValidations.delete(this, id);
+			this.dataValidations.delete(this, id, !this.workbook.bUndoChanges && !this.workbook.bRedoChanges);
 		}
 	};
 
 	Worksheet.prototype.getDataValidationById = function (id) {
 		if (this.dataValidations) {
 			return this.dataValidations.getById(id);
-		}
-	};
-
-	Worksheet.prototype.shiftDataValidation = function (bInsert, operType, updateRange, addToHistory) {
-		if (this.dataValidations) {
-			this.dataValidations.shift(this, bInsert, operType, updateRange, addToHistory);
 		}
 	};
 
@@ -13420,21 +13745,22 @@
 
 	Worksheet.prototype._getCopyDataValidationByRange = function (range, offset) {
 		if (this.dataValidations) {
-			return this.dataValidations.getCopyByRange(range, offset);
+			return this.dataValidations.getCopyByRange(this, range, offset);
 		}
 		return null;
 	};
 
 
-	Worksheet.prototype.setCFRule = function (val) {
+	// isInFileForm: the formulas are already as in the file, not as the user wrote them
+	Worksheet.prototype.setCFRule = function (val, isInFileForm) {
 		if (!val) {
 			return;
 		}
 		var changedRule = this.getCFRuleById(val.id);
 		if (changedRule) {
-			this.changeCFRule(changedRule, val, true);
+			this.changeCFRule(changedRule, val, true, isInFileForm);
 		} else {
-			this.addCFRule(val, true);
+			this.addCFRule(val, true, isInFileForm);
 		}
 	};
 
@@ -13460,7 +13786,7 @@
 		this.aConditionalFormattingRules[rule.id] = rule;
 	};
 
-	Worksheet.prototype.changeCFRule = function (from, to, addToHistory) {
+	Worksheet.prototype.changeCFRule = function (from, to, addToHistory, isInFileForm) {
 		if (!from) {
 			return;
 		}
@@ -13480,11 +13806,12 @@
 			this.setDirtyConditionalFormatting(new AscCommonExcel.MultiplyRange(updateRange));
 		}
 
-		to.recalcInterfaceFormula(this);
+		if (!isInFileForm)
+			to.recalcInterfaceFormula(this);
 		from.set(to, addToHistory, this);
 	};
 
-	Worksheet.prototype.addCFRule = function (val, addToHistory) {
+	Worksheet.prototype.addCFRule = function (val, addToHistory, isInFileForm) {
 		if (!val) {
 			return;
 		}
@@ -13497,7 +13824,8 @@
 		}
 
 
-		val.recalcInterfaceFormula(this);
+		if (!isInFileForm)
+			val.recalcInterfaceFormula(this);
 		this.addConditionalFormattingRule(val);
 		this.cleanConditionalFormattingRangeIterator();
 		if (addToHistory) {
@@ -13538,7 +13866,8 @@
 			} else {
 				var newRule = rule.clone();
 				newRule.ranges = _newRanges;
-				this.changeCFRule(rule, newRule, true);
+				AscCommonExcel.ConditionalFormattingReferences.anchor(newRule, rule.ranges, this);
+				this.changeCFRule(rule, newRule, true, true);
 			}
 		} else {
 			this.deleteCFRule(rule.id, true);
@@ -13552,6 +13881,7 @@
 		let oRule = this.getCFRuleById(id);
 		if (oRule) {
 			delete this.aConditionalFormattingRules[id];
+			AscCommonExcel.ConditionalFormattingReferences.stopListening(oRule.aRuleElements);
 			this.cleanConditionalFormattingRangeIterator();
 			if (addToHistory) {
 				AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_CFRuleDelete, this.getId(), oRule.getUnionRange(),
@@ -13575,6 +13905,7 @@
 
 	Worksheet.prototype.updateConditionalFormattingOffset = function (range, offset) {
 		let t = this;
+		const shiftReferences = AscCommonExcel.ConditionalFormattingReferences.prepareShift(this, range, offset);
 		if (offset.row < 0 || offset.col < 0) {
 			this.forEachConditionalFormattingRules(function (val) {
 				if (val.containsIntoRange(range)) {
@@ -13583,6 +13914,7 @@
 			});
 		}
 		this.setConditionalFormattingOffset(range, offset);
+		shiftReferences();
 	};
 	Worksheet.prototype.setConditionalFormattingOffset = function (range, offset) {
 		let t = this;
@@ -13635,30 +13967,32 @@
 					if (copyRange) {
 						_newRule = _rule.clone();
 						_newRule.ranges = _moveRanges;
-						wsTo.addCFRule(_newRule, true);
+						AscCommonExcel.ConditionalFormattingReferences.anchor(_newRule, ruleRanges, wsTo);
+						wsTo.addCFRule(_newRule, true, true);
 					} else {
 						if (t !== wsTo) {
 							if (_moveRanges.length) {
 								_newRule = _rule.clone();
 								_newRule.ranges = _moveRanges;
-								wsTo.addCFRule(_newRule, true);
+								AscCommonExcel.ConditionalFormattingReferences.anchor(_newRule, ruleRanges, wsTo);
+								wsTo.addCFRule(_newRule, true, true);
 							}
 							if (_constantRanges.length) {
 								_rule.setLocation(_constantRanges, t, true);
+								AscCommonExcel.ConditionalFormattingReferences.anchor(_rule, ruleRanges, t, true);
+							} else {
+								t.deleteCFRule(_rule.id, true);
 							}
 						} else {
 							_rule.setLocation(_constantRanges.concat(_moveRanges), t, true);
+							AscCommonExcel.ConditionalFormattingReferences.anchor(_rule, ruleRanges, t, true);
 						}
 					}
 				}
 			});
+			if (!copyRange)
+				AscCommonExcel.ConditionalFormattingReferences.move(wsFrom, oBBoxFrom, offset, wsTo);
 		}
-		wsTo && wsTo.forEachConditionalFormattingRules(function (_rule) {
-			_rule.updateFormulas(wsTo);
-		});
-		wsFrom && wsFrom.forEachConditionalFormattingRules(function (_rule) {
-			_rule.updateFormulas(wsFrom);
-		});
 	};
 
 	Worksheet.prototype.clearConditionalFormattingRulesByRanges = function (ranges, exceptionRange) {
@@ -14484,6 +14818,29 @@
 		return this.getLockedCell(activeCell.col, activeCell.row);
 	};
 
+	// Hidden sheet-local defined name that core writes for a sheet of an ODS file that LibreOffice
+	// does not print (table:print="false" without print ranges; XLSX has no flag for it, see core
+	// OdfFile/Reader/Converter/xlsx_defined_names.h). Core turns it back into table:print="false"
+	// when the workbook is saved as ODS.
+	var c_sNoPrintDefName = "_EuroOffice_NoPrint";
+	Worksheet.prototype.isNotPrinted = function () {
+		return !!this.workbook.getDefinesNames(c_sNoPrintDefName, this.getId(), true);
+	};
+	// Whether printing leaves this sheet out. As in LibreOffice (ScDocument::HasPrintRange), the mark
+	// counts only while some sheet of the workbook, hidden or not, is without it: a workbook where
+	// every sheet has it prints all sheets.
+	Worksheet.prototype.isLeftOutOfPrint = function () {
+		if (!this.isNotPrinted()) {
+			return false;
+		}
+		var wb = this.workbook;
+		for (var i = 0; i < wb.getWorksheetCount(); ++i) {
+			if (!wb.getWorksheet(i).isNotPrinted()) {
+				return true;
+			}
+		}
+		return false;
+	};
 	Worksheet.prototype.getPrintOptionsJson = function () {
 		var printProps = this.PagePrintOptions;
 		printProps.initPrintTitles();
@@ -14982,6 +15339,7 @@
 		var oldValue = sheetView.view;
 		if (oldValue !== val) {
 			sheetView.view = val;
+			sheetView.fileView = null;
 			if (addToHistory) {
 				AscCommon.History.Create_NewPoint();
 				AscCommon.History.StartTransaction();
@@ -15380,11 +15738,15 @@
 		oNewCell.number = this.number;
 		oNewCell.text = this.text;
 		oNewCell.multiText = this.multiText;
+		oNewCell.setPhonetic(this.getPhonetic());
+		oNewCell.setRichValue(this.getRichValue());
 		this.processFormula(function(parsed) {
 			//todo without parse
 			var newFormula = new parserFormula(parsed.getFormula(), oNewCell, t.ws);
 			AscCommonExcel.executeInR1C1Mode(false, function () {
-				newFormula.parse();
+				if (!newFormula.parse() && parsed.unreadText) {
+					newFormula.setUnread();
+				}
 			});
 			if (parsed.ca) { // For recursive formulas
 				newFormula.ca = parsed.ca;
@@ -15410,6 +15772,10 @@
 		oNewCell.number = this.number;
 		oNewCell.text = this.text;
 		oNewCell.multiText = this.multiText;
+		oNewCell.setPhonetic(this.getPhonetic());
+		if (oNewWs.workbook === this.ws.workbook) {
+			oNewCell.setRichValue(this.getRichValue());
+		}
 		this.processFormula(function(parsed) {
 			var newFormula;
 			if (oNewWs != oThis.ws && renameParams) {
@@ -15520,18 +15886,24 @@
 		this._hasChanged = true;
 	};
 	Cell.prototype.setValueTextInternal=function(val) {
+		const phonetic = this.getPhonetic();
+		const oldText = phonetic && this._getSimpleText();
 		this.number = null;
 		this.text = val;
 		this.multiText = null;
 		this.textIndex = null;
 		this._hasChanged = true;
+		this._changePhonetic(phonetic, oldText);
 	};
 	Cell.prototype.setValueMultiTextInternal=function(val) {
+		const phonetic = this.getPhonetic();
+		const oldText = phonetic && this._getSimpleText();
 		this.number = null;
 		this.text = null;
 		this.multiText = val;
 		this.textIndex = null;
 		this._hasChanged = true;
+		this._changePhonetic(phonetic, oldText);
 	};
 	Cell.prototype.setValue=function(val,callback, isCopyPaste, byRef, ignoreHyperlink, dynamicRangeProps, skipExternalCheck) {
 		var ws = this.ws;
@@ -15772,6 +16144,22 @@
 		// }
 	};
 
+	// Scripts written for one region may have its form: only there a semicolon stands between arguments
+	function isRegionalFormula(text) {
+		return AscCommon.FormulaSeparators.functionArgumentSeparator === ";"
+			&& text.replace(/"[^"]*"|'[^']*'|\{[^}]*\}/g, "").indexOf(";") !== -1;
+	}
+	function parseTypedFormula(text, cell, ws, isCopyPaste) {
+		const formula = new parserFormula(text, cell, ws), result = new AscCommonExcel.ParseResult();
+		const isInvariant = isCopyPaste || (oFormulaLocaleInfo.IsScript && !isRegionalFormula(text));
+		const isParsed = formula.parse(!isInvariant && oFormulaLocaleInfo.Parse, !isInvariant && oFormulaLocaleInfo.DigitSep, result);
+		return {formula: formula, result: result, isParsed: isParsed};
+	}
+	/** Parses a formula of a dialog, or one that a script gave. Returns whether that was possible */
+	function parseDialogFormula(formula) {
+		const isRegional = !oFormulaLocaleInfo.IsScript || isRegionalFormula(formula.Formula);
+		return formula.parse(isRegional, isRegional);
+	}
 	Cell.prototype.setValueGetParsed=function(val,callback, isCopyPaste, byRef, dynamicRangeProps) {
 		var ws = this.ws;
 		var wb = ws.workbook;
@@ -15806,12 +16194,10 @@
 					}
 				} else {
 					var cellWithFormula = new CCellWithFormula(this.ws, this.nRow, this.nCol);
-					newFP = new parserFormula(val.substring(1), cellWithFormula, this.ws);
-
-					var formulaLocaleParse = isCopyPaste === true ? false : oFormulaLocaleInfo.Parse;
-					var formulaLocaleDigetSep = isCopyPaste === true ? false : oFormulaLocaleInfo.DigitSep;
-					var parseResult = new AscCommonExcel.ParseResult();
-					if (!newFP.parse(formulaLocaleParse, formulaLocaleDigetSep, parseResult)) {
+					const parsed = parseTypedFormula(val.substring(1), cellWithFormula, this.ws, isCopyPaste === true);
+					const parseResult = parsed.result;
+					newFP = parsed.formula;
+					if (!parsed.isParsed) {
 						switch (parseResult.error) {
 							case c_oAscError.ID.FrmlWrongFunctionName:
 								break;
@@ -15863,11 +16249,14 @@
 			//this.ws.dynamicArrayManager.changeCell(this);
 		}
 
+		const phonetic = this.getPhonetic();
+		const oldText = phonetic && this._getSimpleText();
 		var xfTableAndCond = this.getCompiledStyleCustom(true, false, true);
 		var oldFP = this.formulaParsed;
 		this.setFormulaInternal(null);
 		this.cleanText();
 		this._setValue2(array, undefined, xfTableAndCond);
+		this._changePhonetic(phonetic, oldText);
 		this.ws.workbook.dependencyFormulas.addToChangedCell(this);
 		this.ws.workbook.sortDependency();
 		var DataNew = null;
@@ -15910,7 +16299,8 @@
 			DataOld = this.getValueData();
 		}
 
-		if (!formulaParsed || (formulaParsed && !formulaParsed.ca)) {
+		// a formula that can't be read keeps its value, it can't be calculated again
+		if (!formulaParsed || (!formulaParsed.ca && !formulaParsed.unreadText)) {
 			this.cleanText();
 		}
 		action(this);
@@ -15961,9 +16351,10 @@
 			cell.ws.workbook.dependencyFormulas.addToBuildDependencyCell(cell);
 			if (caProps) {
 				if (caProps.oldValue != null) {
+					cell.setTypeInternal(CellValueType.Bool === caProps.oldValueType ? CellValueType.Bool : CellValueType.Number);
 					cell.setValueNumberInternal(caProps.oldValue);
 				} else if (caProps.oldValueText != null) {
-					cell.setTypeInternal(CellValueType.String);
+					cell.setTypeInternal(CellValueType.Error === caProps.oldValueType ? CellValueType.Error : CellValueType.String);
 					cell.setValueTextInternal(caProps.oldValueText);
 				}
 			}
@@ -16343,7 +16734,7 @@
 				});
 			}
 		} else {
-			if(null != this.text || null != this.number)
+			if(this.hasValueForEdit())
 			{
 				if (CellValueType.Bool === this.type && null != this.number)
 					oValueText = (this.number == 1) ? cBoolLocal.t : cBoolLocal.f;
@@ -16490,6 +16881,53 @@
 		}
 		return this.textIndex;
 	};
+	/**
+	 * An error with a rich value is only for programs that don't know that value, a picture for example.
+	 * It isn't text to edit: that would replace the value, even if the text is the same
+	 * @returns {boolean}
+	 */
+	Cell.prototype.hasValueForEdit = function() {
+		if (CellValueType.Error === this.type && null !== this.getRichValue())
+			return false;
+		return null != this.text || null != this.number;
+	};
+	// Value metadata (vm) of the file, null when the cell has a new value
+	Cell.prototype.getRichValue = function() {
+		return null !== this.text && null !== this.textIndex ? this.ws.workbook.sharedStrings.getRichValue(this.textIndex) : null;
+	};
+	Cell.prototype.setRichValue = function(valueMetadata) {
+		if (valueMetadata && null !== this.text) {
+			this.textIndex = this.ws.workbook.sharedStrings.addRichValueText(this.text, valueMetadata, this.getPhonetic());
+			this._hasChanged = true;
+		}
+	};
+	// How the text is read (furigana), null when there is nothing about it or the cell has a new text
+	Cell.prototype.getPhonetic = function() {
+		return null !== this.textIndex && (null !== this.text || null !== this.multiText) ? this.ws.workbook.sharedStrings.getPhonetic(this.textIndex) : null;
+	};
+	Cell.prototype.setPhonetic = function(phonetic) {
+		const text = null !== this.text ? this.text : this.multiText;
+		if (phonetic && null !== text && CellValueType.String === this.type) {
+			this.textIndex = this.ws.workbook.sharedStrings.addPhoneticText(text, phonetic);
+			this._hasChanged = true;
+		}
+	};
+	/**
+	 * Keep how the text was read for the parts that are still the same
+	 * @param {?string} phonetic - of the text before the change
+	 * @param {string} oldText
+	 */
+	Cell.prototype._changePhonetic = function(phonetic, oldText) {
+		if (phonetic && !this.isFormula()) {
+			this.setPhonetic(this.ws.workbook.sharedStrings.changePhonetic(phonetic, oldText, this._getSimpleText()));
+		}
+	};
+	Cell.prototype._getSimpleText = function() {
+		if (null !== this.text) {
+			return this.text;
+		}
+		return null !== this.multiText ? AscCommonExcel.getStringFromMultiText(this.multiText) : "";
+	};
 	Cell.prototype.getValueMultiText = function() {
 		this._checkDirty();
 		return this.multiText;
@@ -16544,7 +16982,8 @@
 				vm: Val.vm,
 				aca: Val.aca,
 				oldValue: Val.value.number,
-				oldValueText: Val.value.text
+				oldValueText: Val.value.text,
+				oldValueType: Val.value.type
 			};
 			this.setFormula(Val.formula, null, Val.formulaRef, caProps);
 		} else if (null != Val.value) {
@@ -17024,8 +17463,12 @@
 			g_cCalcRecursion.resetRecursionCounter();
 			return false;
 		}
-		if (g_cCalcRecursion.isCellChecked(this.ws.getId() + '_' + this.nRow + '_' + this.nCol)) {
-			return g_cCalcRecursion.getCheckedCell(this.ws.getId() + '_' + this.nRow + '_' + this.nCol);
+		// Every return path must undo the recursion counter step of the caller, the cached one too: a leaked step
+		// leaves the counter above the limit, ForceBacktracking stays set and no formula is calculated any more.
+		const sKey = this.ws.getId() + '_' + this.nRow + '_' + this.nCol;
+		if (g_cCalcRecursion.isCellChecked(sKey)) {
+			g_cCalcRecursion.resetRecursionCounter();
+			return g_cCalcRecursion.getCheckedCell(sKey);
 		}
 
 		if (oCellWithFormula.nRow == null && oCellWithFormula.nCol == null) {
@@ -17044,7 +17487,6 @@
 		const oFormulaParsed = this.getFormulaParsed();
 		const aRefElements = oFormulaParsed.getRefElements();
 		const oThis = this;
-		const sKey = this.ws.getId() + '_' + this.nRow + '_' + this.nCol;
 		let bRecursiveFormula = false;
 		oPassedCell = oPassedCell || {};
 		foreachRefElements(function (oRange) {
@@ -17536,8 +17978,9 @@
 	Cell.prototype._BuildDependencies = function(parse, opt_dirty) {
 		var parsed = this.getFormulaParsed();
 		if (parsed) {
-			if (parse) {
-				parsed.parse();
+			// only formulas that were in the file get here without being readable (undo, moved cells)
+			if (parse && !parsed.parse()) {
+				parsed.setUnread();
 			}
 			parsed.buildDependencies();
 			if (opt_dirty || parsed.ca || this.isNullTextString()) {
@@ -17552,6 +17995,8 @@
 		this.textIndex = null;
 		this.type = val.type;
 		this._hasChanged = true;
+		this.setPhonetic(val.phonetic);
+		this.setRichValue(val.richValue);
 	};
 	Cell.prototype._getValue2 = function(dDigitsCount, fIsFitMeasurer, opt_numFormat, opt_cultureInfo, opt_AffectingText) {
 		var aRes = null;
@@ -17732,6 +18177,7 @@
 		}
 		else
 		{
+			val = getTypedValue(val);
 			if (AscCommon.g_oFormatParser.isLocaleNumber(val))
 			{
 				this.setTypeInternal(CellValueType.Number);
@@ -18095,12 +18541,7 @@
 
 		this.setRowCol(row, stream.GetULongLE() & 0x3FFF);
 		var nFlags2 = stream.GetULongLE();
-		if (0 !== (nFlags2 & 0xFFFFFF)) {
-			var xf = aCellXfs[nFlags2 & 0xFFFFF];
-			if (xf) {
-				this.setStyle(xf);
-			}
-		}
+		this.fromXLSBStyle(nFlags2, aCellXfs);
 		//todo rt_CELL_RK
 		if (AscCommonExcel.XLSB.rt_CELL_REAL === type || AscCommonExcel.XLSB.rt_FMLA_NUM === type) {
 			this.setTypeInternal(CellValueType.Number);
@@ -18191,6 +18632,23 @@
 
 		stream.Seek2(end);
 	};
+	// The file has it in the cell, but it is a part of the format: it's copied and cleared with it
+	Cell.prototype._setPhoneticStyle = function(xf) {
+		const phoneticXf = xf ? xf.clone() : new AscCommonExcel.CellXfs();
+		phoneticXf.phonetic = true;
+		this.setStyle(phoneticXf);
+	};
+	Cell.prototype.fromXLSBStyle = function(flags, aCellXfs) {
+		const xf = aCellXfs[flags & 0xFFFFF];
+		if (0 !== (flags & 0x1000000)) {
+			this._setPhoneticStyle(xf);
+		} else if (0 !== (flags & 0xFFFFFF) && xf) {
+			this.setStyle(xf);
+		}
+	};
+	Cell.prototype.getXLSBStyle = function(nXfsId) {
+		return (null !== nXfsId ? nXfsId : 0) | (this.xfs && this.xfs.phonetic ? 0x1000000 : 0);
+	};
 	Cell.prototype.fromXLSBFormula = function(stream, formula) {
 		var flags = stream.GetUChar();
 		stream.Skip2(9);
@@ -18261,6 +18719,14 @@
 		}
 		return hasFormat;
 	};
+	Cell.prototype.getValueMetadataToWrite = function(formulaToWrite) {
+		if (!AscCommonExcel.bIsSupportDynamicArrays) {
+			return null;
+		}
+		return formulaToWrite && null != formulaToWrite.vm ? formulaToWrite.vm : this.getRichValue();
+	};
+	const XLSB_ERRORS = new Map([["#NULL!", 0x00], ["#DIV/0!", 0x07], ["#VALUE!", 0x0F], ["#REF!", 0x17], ["#NAME?", 0x1D],
+		["#NUM!", 0x24], ["#N/A", 0x2A], ["#GETTING_DATA", 0x2B]]);
 	Cell.prototype.toXLSB = function(stream, nXfsId, formulaToWrite, oSharedStrings) {
 		var len = 4 + 4 + 2;
 		var type = AscCommonExcel.XLSB.rt_CELL_BLANK;
@@ -18319,15 +18785,13 @@
 			}
 		}
 
-		var nFlags2 = 0;
-		if (null !== nXfsId) {
-			nFlags2 = nXfsId;
-		}
+		var nFlags2 = this.getXLSBStyle(nXfsId);
 		if (formulaToWrite && formulaToWrite.cm != null && AscCommonExcel.bIsSupportDynamicArrays) {
 			nFlags2 |= 0x2000000;
 			len += 4;
 		}
-		if (formulaToWrite && formulaToWrite.vm != null && AscCommonExcel.bIsSupportDynamicArrays) {
+		const valueMetadata = this.getValueMetadataToWrite(formulaToWrite);
+		if (null !== valueMetadata) {
 			nFlags2 |= 0x4000000;
 			len += 4;
 		}
@@ -18362,30 +18826,8 @@
 				break;
 			case AscCommonExcel.XLSB.rt_CELL_ERROR:
 			case AscCommonExcel.XLSB.rt_FMLA_ERROR:
-				if ("#NULL!" == this.text) {
-					stream.WriteByte(0x00);
-				}
-				else if ("#DIV/0!" == this.text) {
-					stream.WriteByte(0x07);
-				}
-				else if ("#VALUE!" == this.text) {
-					stream.WriteByte(0x0F);
-				}
-				else if ("#REF!" == this.text) {
-					stream.WriteByte(0x17);
-				}
-				else if ("#NAME?" == this.text) {
-					stream.WriteByte(0x1D);
-				}
-				else if ("#NUM!" == this.text) {
-					stream.WriteByte(0x24);
-				}
-				else if ("#N/A" == this.text) {
-					stream.WriteByte(0x2A);
-				}
-				else {
-					stream.WriteByte(0x2B);
-				}
+				// Newer errors (#SPILL!, #CALC!) are saved as #VALUE!, the metadata has the rest
+				stream.WriteByte(XLSB_ERRORS.has(this.text) ? XLSB_ERRORS.get(this.text) : 0x0F);
 				break;
 			case AscCommonExcel.XLSB.rt_CELL_BOOL:
 			case AscCommonExcel.XLSB.rt_FMLA_BOOL:
@@ -18407,8 +18849,8 @@
 		if (formulaToWrite && formulaToWrite.cm != null && AscCommonExcel.bIsSupportDynamicArrays) {
 			stream.WriteULong(formulaToWrite.cm);
 		}
-		if (formulaToWrite && formulaToWrite.vm != null && AscCommonExcel.bIsSupportDynamicArrays) {
-			stream.WriteULong(formulaToWrite.vm);
+		if (null !== valueMetadata) {
+			stream.WriteULong(valueMetadata);
 		}
 
 		stream.XlsbEndRecord();
@@ -18494,6 +18936,9 @@
 		}
 		if (undefined !== formulaToWrite.si) {
 			flagsExt |= 0x1000;
+		}
+		if (formulaToWrite.aca) {
+			flagsExt |= 0x8;
 		}
 		if (isBlankFormula) {
 			flagsExt |= 0x4000;
@@ -18778,12 +19223,6 @@
 	Range.prototype.containsRange=function(oRange){
 		if(this.worksheet === oRange.worksheet) {
 			return this.bbox.containsRange(oRange.bbox);
-		}
-		return false;
-	};
-	Range.prototype.isIntersectForInsertColRow=function(oRange, isInsertCol){
-		if(this.worksheet === oRange.worksheet) {
-			return this.bbox.isIntersectForInsertColRow(oRange.bbox, isInsertCol);
 		}
 		return false;
 	};
@@ -21118,7 +21557,7 @@
 		AscCommon.History.Create_NewPoint();
 		AscCommon.History.StartTransaction();
 		var oShiftGet = null;
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			oShiftGet = mergeManager.shiftGet(this.bbox, true);
@@ -21155,7 +21594,7 @@
 			else
 				this.worksheet._insertColsBefore(oBBox.c1, nWidth);
 		}
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			mergeManager.shift(this.bbox, !bLeft, true, oShiftGet);
@@ -21229,7 +21668,7 @@
 		AscCommon.History.Create_NewPoint();
 		AscCommon.History.StartTransaction();
 		var oShiftGet = null;
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			oShiftGet = mergeManager.shiftGet(this.bbox, false);
@@ -21266,7 +21705,7 @@
 			else
 				this.worksheet._insertRowsBefore(oBBox.r1, nHeight);
 		}
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges))
+		if (this.worksheet.workbook.isShiftingAll())
 		{
 			AscCommon.History.LocalChange = true;
 			mergeManager.shift(this.bbox, !bUp, false, oShiftGet);
@@ -21770,6 +22209,7 @@
 
 			aSortElems = newArrayNeedColor.concat(newArrayAnotherColor);
 		} else {
+			const compareText = getRangeComparator(this.worksheet.workbook.oApi);
 			aSortElems.sort(function (a, b) {
 				var res = 0;
 				var nullVal = false;
@@ -21800,7 +22240,7 @@
 							if (_b && null != _b.text) {
 								var val1 = caseSensitive ? _a.text : _a.text.toUpperCase();
 								var val2 = caseSensitive ? _b.text : _b.text.toUpperCase();
-								res = stringCompare(val1, val2);
+								res = compareText(val1, val2);
 							} else if(_b && null != _b.num) {
 								res = 1;
 							} else {
@@ -21875,7 +22315,7 @@
 		}
 		// only single hyperlinks are sorted, all non-single ones are left
 		var aSortedHyperlinks = [], hyp;
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges)) {
+		if (this.worksheet.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			var aHyperlinks = this.worksheet.hyperlinkManager.get(this.bbox);
 			for (i = 0, length = aHyperlinks.inner.length; i < length; i++) {
@@ -21972,7 +22412,7 @@
 			this.worksheet.workbook.handlers.trigger("changeDocument", AscCommonExcel.docChangedType.sheetContent, this.worksheet, null, this.worksheet.getId());
 		}
 
-		if (false == this.worksheet.workbook.bUndoChanges && (false == this.worksheet.workbook.bRedoChanges || this.worksheet.workbook.bCollaborativeChanges)) {
+		if (this.worksheet.workbook.isShiftingAll()) {
 			AscCommon.History.LocalChange = true;
 			// restoring the deleted hyperlinks
 			if (aSortedHyperlinks.length > 0) {
@@ -22875,9 +23315,7 @@
 								var fromDataValidation = wsFrom.getDataValidationById(aDataValidations[i].id);
 								if (fromDataValidation) {
 									fromDataValidation = fromDataValidation.data;
-									var toDataValidation = fromDataValidation.clone();
-									toDataValidation.ranges = fromDataValidation.ranges.concat(newDataValidations[i]);
-									wsTo.dataValidations.change(wsTo, fromDataValidation, toDataValidation, true);
+									wsTo.dataValidations.changeRanges(wsTo, fromDataValidation, fromDataValidation.ranges.concat(newDataValidations[i]), true);
 								}
 							}
 						}
@@ -22946,7 +23384,8 @@
 								} else {
 									toRule.ranges = newRules[i];
 								}
-								wsTo.setCFRule(toRule);
+								AscCommonExcel.ConditionalFormattingReferences.anchor(toRule, fromRule.ranges, wsTo);
+								wsTo.setCFRule(toRule, true);
 							}
 						}
 					}
@@ -26934,6 +27373,10 @@
 	window['AscCommonExcel'].aStandartNumFormats = aStandartNumFormats;
 	window['AscCommonExcel'].aStandartNumFormatsId = aStandartNumFormatsId;
 	window['AscCommonExcel'].oFormulaLocaleInfo = oFormulaLocaleInfo;
+	window['AscCommonExcel'].executeWithScriptValues = executeWithScriptValues;
+	window['AscCommonExcel'].getFileNumber = getFileNumber;
+	window['AscCommonExcel'].getShownNumber = getShownNumber;
+	window['AscCommonExcel'].parseDialogFormula = parseDialogFormula;
 	window['AscCommonExcel'].getDefNameIndex = getDefNameIndex;
 	window['AscCommonExcel'].getCellIndex = getCellIndex;
 	window['AscCommonExcel'].getFromCellIndex = getFromCellIndex;
@@ -26944,6 +27387,7 @@
 	window['AscCommonExcel'].Cell = Cell;
 	window['AscCommonExcel'].Range = Range;
 	window['AscCommonExcel'].DefName = DefName;
+	window['AscCommonExcel'].getDefNameId = getDefNameId;
 	window['AscCommonExcel'].DependencyGraph = DependencyGraph;
 	window['AscCommonExcel'].HiddenManager = HiddenManager;
 	window['AscCommonExcel'].CCellWithFormula = CCellWithFormula;

@@ -127,6 +127,16 @@
     drawingsChangesMap[AscDFH.historyitem_CommonChart_SetDlbls] = function(oClass, value) {
         oClass.dLbls = value;
     };
+    drawingsChangesMap[AscDFH.historyitem_CommonChart_SetFileChart] = function(oClass, value) {
+        oClass.fileChart = value;
+    };
+    drawingsChangesMap[AscDFH.historyitem_CommonSeries_SetFileSeries] = function(oClass, value) {
+        oClass.fileSeries = value;
+    };
+    drawingsChangesMap[AscDFH.historyitem_AreaChart_SetGapDepth] =
+        drawingsChangesMap[AscDFH.historyitem_LineChart_SetGapDepth] = function(oClass, value) {
+        oClass.gapDepth = value;
+    };
     drawingsChangesMap[AscDFH.historyitem_BarChart_Set3D] = function(oClass, value) {
         oClass.b3D = value;
     };
@@ -681,12 +691,14 @@
     };
     drawingsChangesMap[AscDFH.historyitem_ErrBars_SetMinus] = function(oClass, value) {
         oClass.minus = value;
+        oClass.onChangeDataRefs();
     };
     drawingsChangesMap[AscDFH.historyitem_ErrBars_SetNoEndCap] = function(oClass, value) {
         oClass.noEndCap = value;
     };
     drawingsChangesMap[AscDFH.historyitem_ErrBars_SetPlus] = function(oClass, value) {
         oClass.plus = value;
+        oClass.onChangeDataRefs();
     };
     drawingsChangesMap[AscDFH.historyitem_ErrBars_SetSpPr] = function(oClass, value) {
         oClass.spPr = value;
@@ -1368,7 +1380,10 @@
         oClass.Refresh_RecalcData({Type: AscDFH.historyitem_CommonSeries_SetSpPr});
     };
     drawingsChangesMap[AscDFH.historyitem_CommonChart_DataLabelsRange] = function(oClass, value) {
-        oClass.dataLablesRange = value;
+        oClass.datalabelsRange = value;
+    };
+    drawingsChangesMap[AscDFH.historyitem_CommonChart_SetKeptExt] = function(oClass, value) {
+        oClass.keptExt = value;
     };
 
     drawingsChangesMap[AscDFH.historyitem_ChartStyleAxisTitle] = function(oClass, value) {
@@ -1473,6 +1488,9 @@
         oClass.type = value;
     };
 
+    drawingsChangesMap[AscDFH.historyitem_ChartStyleEntryMods] = function(oClass, value) {
+        oClass.mods = value;
+    };
     drawingsChangesMap[AscDFH.historyitem_ChartStyleEntryLineWidthScale] = function(oClass, value) {
         oClass.lineWidthScale = value;
     };
@@ -1732,6 +1750,10 @@
     AscDFH.changesFactory[AscDFH.historyitem_PlotArea_SetSpPr] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_CommonChartFormat_SetParent] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_CommonChart_SetDlbls] = window['AscDFH'].CChangesDrawingsObject;
+    AscDFH.changesFactory[AscDFH.historyitem_CommonChart_SetFileChart] = window['AscDFH'].CChangesDrawingsObject;
+    AscDFH.changesFactory[AscDFH.historyitem_CommonSeries_SetFileSeries] = window['AscDFH'].CChangesDrawingsObject;
+    AscDFH.changesFactory[AscDFH.historyitem_AreaChart_SetGapDepth] = window['AscDFH'].CChangesDrawingsLong;
+    AscDFH.changesFactory[AscDFH.historyitem_LineChart_SetGapDepth] = window['AscDFH'].CChangesDrawingsLong;
     AscDFH.changesFactory[AscDFH.historyitem_BarChart_SetDLbls] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_BarChart_SetSerLines] = window['AscDFH'].CChangesDrawingsObject;
     AscDFH.changesFactory[AscDFH.historyitem_AreaChart_SetDLbls] = window['AscDFH'].CChangesDrawingsObject;
@@ -1926,7 +1948,7 @@
     AscDFH.changesFactory[AscDFH.historyitem_MultiLvlStrCache_SetLvl] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_CommonLit_RemoveDPt] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_NumLit_AddPt] = window['AscDFH'].CChangesDrawingsContent;
-    AscDFH.changesFactory[AscDFH.historyitem_OfPieChart_AddCustSplit] = window['AscDFH'].CChangesDrawingsContent;
+    AscDFH.changesFactory[AscDFH.historyitem_OfPieChart_AddCustSplit] = window['AscDFH'].CChangesDrawingsContentLong;
     AscDFH.changesFactory[AscDFH.historyitem_PieSeries_SetDPt] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_RadarChart_AddAxId] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_RadarSeries_SetDPt] = window['AscDFH'].CChangesDrawingsContent;
@@ -1945,6 +1967,7 @@
     AscDFH.changesFactory[AscDFH.historyitem_CommonSeries_AddTrendline] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_CommonSeries_RemoveTrendline] = window['AscDFH'].CChangesDrawingsContent;
     AscDFH.changesFactory[AscDFH.historyitem_CommonChart_DataLabelsRange] = window['AscDFH'].CChangesDrawingsObject;
+    AscDFH.changesFactory[AscDFH.historyitem_CommonChart_SetKeptExt] = window['AscDFH'].CChangesDrawingsString;
 
     AscDFH.changesFactory[AscDFH.historyitem_PivotSource_SetFmtId] = window['AscDFH'].CChangesDrawingsLong;
     AscDFH.changesFactory[AscDFH.historyitem_PivotSource_SetName] = window['AscDFH'].CChangesDrawingsString;
@@ -2017,6 +2040,7 @@
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleMarkerId] = window['AscDFH'].CChangesDrawingsLong;
 
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryType] = window['AscDFH'].CChangesDrawingsLong;
+    AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryMods] = window['AscDFH'].CChangesDrawingsString;
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryLineWidthScale] = window['AscDFH'].CChangesDrawingsDouble2;
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryLnRef] = window['AscDFH'].CChangesDrawingsObjectNoId;
     AscDFH.changesFactory[AscDFH.historyitem_ChartStyleEntryFillRef] = window['AscDFH'].CChangesDrawingsObjectNoId;
@@ -2060,6 +2084,7 @@
             return oClass.filteredSeries;
         };
     drawingContentChanges[AscDFH.historyitem_CommonChart_AddErrBars] = function(oClass) {
+        oClass.onChangeDataRefs();
         return oClass.errBars;
     };
 
@@ -2151,6 +2176,34 @@
     }
 
     InitClass(CBaseChartObject, CBaseFormatObject, AscDFH.historyitem_type_Unknown);
+
+	// Extensions of the file (xml of c:ext) that are saved again as they are
+	const g_keptExtSeparator = "\n";
+	function setKeptExt(val) {
+		AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsString(this, AscDFH.historyitem_CommonChart_SetKeptExt, this.keptExt, val));
+		this.keptExt = val;
+	}
+	function addKeptExt(xml) {
+		xml = xml.split(g_keptExtSeparator).join(" ");
+		this.setKeptExt(this.keptExt ? this.keptExt + g_keptExtSeparator + xml : xml);
+	}
+	function getKeptExt() {
+		return this.keptExt ? this.keptExt.split(g_keptExtSeparator) : [];
+	}
+	function copyKeptExt(oCopy) {
+		if (this.keptExt && oCopy.getObjectType() === this.getObjectType()) {
+			oCopy.setKeptExt(this.keptExt);
+		}
+	}
+	function InitKeptExt(fClass) {
+		fClass.prototype.keptExt = null;
+		fClass.prototype.setKeptExt = setKeptExt;
+		fClass.prototype.addKeptExt = addKeptExt;
+		fClass.prototype.getKeptExt = getKeptExt;
+		fClass.prototype.copyKeptExt = copyKeptExt;
+	}
+	InitKeptExt(CBaseChartObject);
+	InitKeptExt(AscFormat.CChartSpace);
 		CBaseChartObject.prototype.isControl = function () {
 			return false;
 		};
@@ -2513,6 +2566,7 @@
         return [this.layout, this.numFmt, this.spPr, this.tx, this.txPr];
     };
     CDLbl.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         oCopy.setDelete(this.bDelete);
         oCopy.setDLblPos(this.dLblPos);
         oCopy.setIdx(this.idx);
@@ -3916,6 +3970,7 @@
         this.spPr = null;
 		this.datalabelsRange = null;
         this.errBars = [];
+        this.fileSeries = null; // see CChartBase.fileChart
     }
 
     InitClass(CSeriesBase, CBaseChartObject, AscDFH.historyitem_type_Unknown);
@@ -3938,6 +3993,20 @@
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             this.errBars[nIdx].clearDataCache();
         }
+        if(this.fileSeries && this.fileSeries.bubbleSize) {
+            this.fileSeries.bubbleSize.clearDataCache();
+        }
+    };
+    CSeriesBase.prototype.copyFileSeries = function(oCopy) {
+        if(this.fileSeries && oCopy.getObjectType() === this.getObjectType()) {
+            oCopy.setFileSeries(this.fileSeries.createDuplicate());
+        }
+    };
+    // What the file has for this series, but not the type of chart the editor shows it with
+    CSeriesBase.prototype.setFileSeries = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_CommonSeries_SetFileSeries, this.fileSeries, pr));
+        this.fileSeries = pr;
+        this.setParentToChild(pr);
     };
     CSeriesBase.prototype.updateData = function(displayEmptyCellsAs, displayHidden) {
         if(this.val) {
@@ -3957,6 +4026,9 @@
         }
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             this.errBars[nIdx].updateWithHistory();
+        }
+        if(this.fileSeries && this.fileSeries.bubbleSize) {
+            this.fileSeries.bubbleSize.updateWithHistory(displayEmptyCellsAs, displayHidden, this);
         }
     };
     CSeriesBase.prototype.Refresh_RecalcData = function(oData) {
@@ -3989,8 +4061,17 @@
         this.spPr = val;
         this.setParentToChild(val);
     };
+    // For a copy in the same chart: the ids have to be unique
+    CSeriesBase.prototype.clearKeptExt = function() {
+        const labels = this.dLbls && this.dLbls.dLbl || [];
+        [this].concat(this.dPt || [], labels).forEach(function(item) {
+            if(item.keptExt) {
+                item.setKeptExt(null);
+            }
+        });
+    };
     CSeriesBase.prototype.setDataLabelsRange = function(val) {
-        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_CommonChart_DataLabelsRange, this.spPr, val));
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_CommonChart_DataLabelsRange, this.datalabelsRange, val));
         this.datalabelsRange = val;
         this.setParentToChild(val);
     };
@@ -4003,6 +4084,7 @@
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsContent(this, AscDFH.historyitem_CommonChart_AddErrBars, pos, [pr], true));
         this.errBars.splice(pos, 0, pr);
         this.setParentToChild(pr);
+        this.onChangeDataRefs();
     };
     CSeriesBase.prototype.addErrBarsArray = function(aErrBars) {
         if(!Array.isArray(aErrBars))
@@ -4063,6 +4145,7 @@
 			const removed = this.errBars.splice(idx, 1);
 			AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsContent(this, AscDFH.historyitem_CommonChart_AddErrBars, idx, removed, false));
 			errBar.setParent(null);
+			this.onChangeDataRefs();
 		}
 	};
     CSeriesBase.prototype.getChildren = function() {
@@ -4072,7 +4155,14 @@
         }
         return aResult;
     };
+    CSeriesBase.prototype.copyExtensions = function(oCopy) {
+        this.copyKeptExt(oCopy);
+        if(this.datalabelsRange) {
+            oCopy.setDataLabelsRange(this.datalabelsRange.createDuplicate());
+        }
+    };
     CSeriesBase.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyExtensions(oCopy);
         if(AscFormat.isRealNumber(this.idx)) {
             oCopy.setIdx(this.idx);
         }
@@ -4118,6 +4208,7 @@
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             oCopy.addErrBars(this.errBars[nIdx].createDuplicate());
         }
+        this.copyFileSeries(oCopy);
     };
     CSeriesBase.prototype.getSeriesName = function() {
         if(this.tx) {
@@ -4544,6 +4635,9 @@
         for(let nIdx = 0; nIdx < this.errBars.length; ++nIdx) {
             this.errBars[nIdx].handleOnChangeSheetName(sOldSheetName, sNewSheetName);
         }
+        if(this.fileSeries && this.fileSeries.bubbleSize) {
+            this.fileSeries.bubbleSize.handleOnChangeSheetName(sOldSheetName, sNewSheetName);
+        }
     };
     CSeriesBase.prototype.fillFromAscSeries = function(oAscSeries, bUseCache) {
         var bIsScatter = this.isScatter();
@@ -4636,12 +4730,50 @@
         if(this.getObjectType() === AscDFH.historyitem_type_RadarSeries) {
             return false;
         }
-        const bVaryFlag = (this.parent.varyColors === true);
-        return bVaryFlag;
+        return this.parent.isVaryColors();
     };
     CSeriesBase.prototype.getDataStyleEntry = function(oChartStyle) {
         return oChartStyle.getDataEntry(this);
     };
+	/**
+	 * Says if negative values of a series or a point have inverted colors. When the file says nothing about it,
+	 * Word and PowerPoint invert them and Excel doesn't.
+	 */
+	function isInvertIfNegative(item) {
+		if (AscFormat.isRealBool(item.invertIfNegative)) {
+			return item.invertIfNegative;
+		}
+		return Asc.editor.getEditorId() !== AscCommon.c_oEditorId.Spreadsheet;
+	}
+	/**
+	 * Adds the settings of one data point.
+	 */
+	CSeriesBase.prototype.createDPt = function (idx) {
+		const dPt = new CDPt();
+		dPt.setIdx(idx);
+		if (this.getObjectType() === AscDFH.historyitem_type_BarSeries) {
+			// a point doesn't look at what the series says
+			dPt.setInvertIfNegative(isInvertIfNegative(this));
+		} else if (this.fileSeries) {
+			dPt.setInvertIfNegative(isInvertIfNegative(this.fileSeries));
+			dPt.setBubble3D(!!this.fileSeries.bubble3D);
+		}
+		this.addDPt(dPt);
+		return dPt;
+	};
+	/**
+	 * Series and points that didn't have this setting before have to turn it off, see isInvertIfNegative.
+	 */
+	CSeriesBase.prototype.checkInvertIfNegative = function () {
+		if (this.getObjectType() !== AscDFH.historyitem_type_BarSeries) {
+			return;
+		}
+		[this].concat(this.dPt).forEach(function (item) {
+			if (!AscFormat.isRealBool(item.invertIfNegative)) {
+				item.setInvertIfNegative(false);
+			}
+		});
+	};
     CSeriesBase.prototype.getDptByIdx = function(idx) {
         if(Array.isArray(this.dPt)) {
             for(var i = 0; i < this.dPt.length; ++i) {
@@ -4712,32 +4844,21 @@
                 }
                 this.removeAllDPts();
                 for(nDPt = 0; nDPt < nDPtCount; ++nDPt) {
-                    oDPt = new CDPt();
-                    oDPt.setIdx(nDPt);
-                    this.addDPt(oDPt);
+                    oDPt = this.createDPt(nDPt);
                     if(this.marker) {
                         oMarker = this.marker.createDuplicate();
                         oDPt.setMarker(oMarker);
                         oMarker.applyChartStyle(oChartStyle, oColors, oAdditionalData, bReset);
                     }
                     oDPt.applyStyleEntry(oDataStyleEntry, aColors, nDPt, bReset);
-                    for (let oldPtIdx = 0; oldPtIdx < aOldDpt.length; ++oldPtIdx) {
-                        if (aOldDpt[oldPtIdx].idx === nDPt) {
-                            if (aOldDpt[oldPtIdx].explosion !== null) {
-                                oDPt.setExplosion(aOldDpt[oldPtIdx].explosion);
-                                break;
-                            }
-                        }
-                    }
+                    oDPt.copyKeptSettings(aOldDpt);
                 }
             }
             else {
                 for(nDPt = 0; nDPt < nDPtCount; ++nDPt) {
                     oDPt = this.getDptByIdx(nDPt);
                     if(!oDPt) {
-                        oDPt = new CDPt();
-                        oDPt.setIdx(nDPt);
-                        this.addDPt(oDPt);
+                        oDPt = this.createDPt(nDPt);
                         if(this.marker) {
                             oMarker = this.marker.createDuplicate();
                             oDPt.setMarker(oMarker);
@@ -5377,6 +5498,7 @@
         return aRet;
     };
     CPlotArea.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         var i, j, k;
         if(this.dTable) {
             oCopy.setDTable(this.dTable.createDuplicate());
@@ -5906,6 +6028,9 @@
         for(nSeries = 0; nSeries < aSeries.length; ++nSeries) {
             oSeries = new AscFormat.CBarSeries();
             aSeries[nSeries].fillObject(oSeries);
+            if (aSeries[nSeries].getObjectType() !== AscDFH.historyitem_type_BarSeries) {
+                oSeries.checkInvertIfNegative();
+            }
             oBarChart.addSer(oSeries);
 	        oSeries.checkSeriesAfterChangeType();
         }
@@ -6932,9 +7057,6 @@
                         }
                     }
                 }
-                if(oChart.setVaryColors && oChart.varyColors === null){
-                    oChart.setVaryColors(false);
-                }
                 if(oChart.setSmooth && oChart.smooth === null){
                     //oChart.setSmooth(false);
                 }
@@ -7078,6 +7200,9 @@
         this.axId = [];
         this.dLbls = null;
         this.varyColors = null;
+        // The editor shows some types of charts as another, simpler one. This is a chart of the type in the file, without
+        // series, with the settings that the shown type doesn't have. It is saved as this type until the user selects another
+        this.fileChart = null;
     }
     InitClass(CChartBase, CBaseChartObject, AscDFH.historyitem_type_Unknown);
     CChartBase.prototype.getChildren = function() {
@@ -7088,6 +7213,7 @@
         return aRet;
     };
     CChartBase.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         if(this.dLbls)
             oCopy.setDLbls(this.dLbls.createDuplicate());
         if(AscFormat.isRealBool(this.varyColors))
@@ -7097,6 +7223,13 @@
             this.series[nSeries].fillObject(ser);
             oCopy.addSer(ser);
         }
+        if(this.fileChart && oCopy.getObjectType() === this.getObjectType()) {
+            oCopy.setFileChart(this.fileChart.createDuplicate());
+        }
+    };
+    CChartBase.prototype.setFileChart = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_CommonChart_SetFileChart, this.fileChart, pr));
+        this.fileChart = pr;
     };
     CChartBase.prototype.removeSeriesInternal = function(idx) {
         if(this.series[idx]) {
@@ -7140,6 +7273,32 @@
         if(this.parent) {
             this.parent.moveSeriesDown(oSeries);
         }
+    };
+    /**
+     * A file that doesn't say anything about it means that the colors vary
+     */
+    CChartBase.prototype.isVaryColors = function() {
+        if(this.varyColors !== null) {
+            return this.varyColors === true;
+        }
+        // these two can't have the setting
+        const nType = this.getObjectType();
+        return nType !== AscDFH.historyitem_type_StockChart && nType !== AscDFH.historyitem_type_SurfaceChart;
+    };
+    /**
+     * If each point has its own color. Bars, lines and points only have that if they are the only series of the
+     * whole chart, also when the other series belong to a chart of another type.
+     */
+    CChartBase.prototype.isColoredByPoint = function() {
+        if(!this.isVaryColors()) {
+            return false;
+        }
+        const nType = this.getObjectType();
+        if(nType === AscDFH.historyitem_type_PieChart || nType === AscDFH.historyitem_type_DoughnutChart) {
+            return true;
+        }
+        const aCharts = this.parent && this.parent.charts || [this];
+        return this.series.length === 1 && aCharts.every((oChart) => oChart === this || oChart.series.length === 0);
     };
     CChartBase.prototype.sortSeries = function() {
         var aAllSeries = [].concat(this.series);
@@ -7426,6 +7585,9 @@
                 if(bCanMove) {
                     oNewSeries = oChart.getEmptySeries();
                     oSeries.fillObject(oNewSeries);
+                    if (oSeries.getObjectType() !== AscDFH.historyitem_type_BarSeries) {
+                        oNewSeries.checkInvertIfNegative();
+                    }
                     this.removeSeries(this.getSeriesArrayIdx(oSeries));
                     oChart.addSer(oNewSeries);
 	                oNewSeries.checkSeriesAfterChangeType(nType);
@@ -7730,6 +7892,11 @@
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_BarChart_SetShape, this.shape, pr));
         this.shape = pr;
     };
+	CChartBase.prototype.createEmptySeries = function () {
+		const series = this.getEmptySeries();
+		series.checkInvertIfNegative();
+		return series;
+	};
     CBarChart.prototype.getEmptySeries = function() {
         return new CBarSeries();
     };
@@ -7967,6 +8134,7 @@
         CChartBase.call(this);
         this.dropLines = null;
         this.grouping = null;
+        this.gapDepth = null;
     }
 
     InitClass(CAreaChart, CChartBase, AscDFH.historyitem_type_AreaChart);
@@ -8031,6 +8199,12 @@
             oCopy.setDropLines(this.dropLines.createDuplicate());
         if(AscFormat.isRealNumber(this.grouping) && oCopy.setGrouping)
             oCopy.setGrouping(this.grouping);
+        if(AscFormat.isRealNumber(this.gapDepth) && oCopy.setGapDepth)
+            oCopy.setGapDepth(this.gapDepth);
+    };
+    CAreaChart.prototype.setGapDepth = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_AreaChart_SetGapDepth, this.gapDepth, pr));
+        this.gapDepth = pr;
     };
     CAreaChart.prototype.setDropLines = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_AreaChart_SetDropLines, this.dropLines, pr));
@@ -8395,6 +8569,7 @@
         this.mergeBase(oAxis);
     };
     CAxisBase.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         oCopy.merge(this);
     };
     CAxisBase.prototype.getSourceFormatCode = function() {
@@ -9723,6 +9898,89 @@
         this.dPt.push(pr);
         this.setParentToChild(pr);
     };
+	/**
+	 * The color the file gives for negative columns with a solid fill. Office keeps it in an extension of the series.
+	 * @returns {?CUniFill}
+	 */
+	CBarSeries.prototype.getInvertedSolidFill = function () {
+		const ext = this.getKeptExt().filter(function (xml) {return xml.indexOf("invertSolidFillFmt") !== -1;})[0];
+		const match = ext && /<(?:\w+:)?(srgbClr|schemeClr|sysClr)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?\1>)/.exec(ext);
+		if (!match) {
+			return null;
+		}
+		const value = (/\blastClr="([0-9A-Fa-f]{6})"/.exec(match[2]) || /\bval="(\w+)"/.exec(match[2]) || [])[1];
+		const uniColor = new AscFormat.CUniColor();
+		if (match[1] === "schemeClr") {
+			uniColor.setColor(new AscFormat.CSchemeColor());
+			uniColor.color.setId(AscFormat.ClrMap.prototype.SchemeClr_GetBYTECode(value));
+		} else {
+			if (!/^[0-9A-Fa-f]{6}$/.test(value)) {
+				return null;
+			}
+			const rgb = parseInt(value, 16);
+			uniColor.setColor(new AscFormat.CRGBColor());
+			uniColor.color.setColor(rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF);
+		}
+		const mods = new AscFormat.CColorModifiers();
+		(match[3] || "").replace(/<(?:\w+:)?(\w+)\s+val="(-?\d+)"/g, function (text, name, val) {
+			mods.addMod(name, parseInt(val, 10));
+			return text;
+		});
+		uniColor.setMods(mods);
+		return AscFormat.CreateUniFillByUniColor(uniColor);
+	};
+	/**
+	 * Gives negative columns the colors Office gives them. A point with settings of its own doesn't look at the series.
+	 * @param {function(CUniFill|CLn)} calculate - calculates the colors of a fill or a line
+	 */
+	CBarSeries.prototype.invertNegativePoints = function (calculate) {
+		const points = this.getNumPts();
+		for (let i = 0; i < points.length; ++i) {
+			const point = points[i];
+			const dPt = this.getDptByIdx(point.idx);
+			const fill = point.brush && point.brush.fill;
+			point.isInverted = !!fill && point.val < 0 && isInvertIfNegative(dPt || this);
+			if (point.isInverted) {
+				AscFormat.ExecuteNoHistory(this.invertPoint, this, [point, dPt, calculate]);
+			}
+		}
+	};
+	CBarSeries.prototype.invertPoint = function (point, dPt, calculate) {
+		const ownLine = dPt && dPt.spPr && dPt.spPr.ln && dPt.spPr.ln.Fill ? dPt.spPr.ln : this.spPr && this.spPr.ln;
+		invertChartPoint(point, ownLine, this.getInvertedSolidFill(), calculate);
+	};
+	/**
+	 * @param {{brush: CUniFill, pen: CLn}} point - gets the inverted colors
+	 * @param {?CLn} ownLine - the line the file gives
+	 * @param {?CUniFill} ownFill - the inverted color the file gives
+	 * @param {function(CUniFill|CLn)} calculate
+	 */
+	function invertChartPoint(point, ownLine, ownFill, calculate) {
+		const fill = point.brush.fill;
+		if (fill instanceof AscFormat.CSolidFill) {
+			point.brush = ownFill || AscFormat.CreateSolidFillRGB(255, 255, 255);
+			const lineFill = ownLine && ownLine.Fill && ownLine.Fill.fill;
+			if (!ownFill && (!lineFill || lineFill instanceof AscFormat.CNoFill)) {
+				// a white column without a line would not be seen
+				point.pen = new AscFormat.CLn();
+				point.pen.setW(9525);
+				point.pen.setFill(AscFormat.CreateSolidFillRGB(0, 0, 0));
+				calculate(point.pen);
+			}
+		} else if (fill instanceof AscFormat.CPattFill) {
+			point.brush = point.brush.createDuplicate();
+			point.brush.fill.fgClr = fill.bgClr;
+			point.brush.fill.bgClr = fill.fgClr;
+		} else if (fill instanceof AscFormat.CGradFill) {
+			point.brush = point.brush.createDuplicate();
+			point.brush.fill.colors.reverse().forEach(function (stop) {
+				stop.pos = 100000 - stop.pos;
+			});
+		} else {
+			return;
+		}
+		calculate(point.brush);
+	}
     CBarSeries.prototype.setInvertIfNegative = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsBool(this, AscDFH.historyitem_BarSeries_SetInvertIfNegative, this.invertIfNegative, pr));
         this.invertIfNegative = pr;
@@ -9837,8 +10095,22 @@
             spPr.setLn(ln);
             scatterSer.setSpPr(spPr);
             scatterSer.setSmooth(false);
+
+            var fileSer = new AscFormat.CBubbleSeries();
+            if (null != bubbleSer.spPr)
+                fileSer.setSpPr(bubbleSer.spPr);
+            if (null != bubbleSer.bubbleSize)
+                fileSer.setBubbleSize(bubbleSer.bubbleSize);
+            if (null != bubbleSer.bubble3D)
+                fileSer.setBubble3D(bubbleSer.bubble3D);
+            if (null != bubbleSer.invertIfNegative)
+                fileSer.setInvertIfNegative(bubbleSer.invertIfNegative);
+            scatterSer.setFileSeries(fileSer);
             oScatter.addSer(scatterSer);
         }
+        var oFileChart = new AscFormat.CBubbleChart();
+        oFileChart.mergeWithoutSeries(this);
+        oScatter.setFileChart(oFileChart);
         return oScatter;
     };
 
@@ -10041,6 +10313,7 @@
         this.Refresh_RecalcData2();
     };
     CDLbls.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         oCopy.setDelete(this.bDelete);
         oCopy.removeAllDLbls();
         for(var i = 0; i < this.dLbl.length; ++i) {
@@ -10375,6 +10648,9 @@
     }
 
     InitClass(CDPt, CBaseChartObject, AscDFH.historyitem_type_DPt);
+	CDPt.prototype.handleUpdateFill = CDPt.prototype.handleUpdateLn = function() {
+		this.onChartInternalUpdate();
+	};
     CDPt.prototype.getChildren = function() {
         var aRet = [];
         aRet.push(this.marker);
@@ -10383,6 +10659,7 @@
         return aRet;
     };
     CDPt.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         oCopy.setBubble3D(this.bubble3D);
         oCopy.setExplosion(this.explosion);
         oCopy.setIdx(this.idx);
@@ -10401,6 +10678,23 @@
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsBool(this, AscDFH.historyitem_DPt_SetBubble3D, this.bubble3D, pr));
         this.bubble3D = pr;
     };
+	/**
+	 * Takes over the settings that a new chart style doesn't change.
+	 * @param {CDPt[]} oldPoints - the points of the series before the change
+	 */
+	CDPt.prototype.copyKeptSettings = function (oldPoints) {
+		const idx = this.idx;
+		const oldPoint = oldPoints.filter(function (point) {return point.idx === idx;})[0];
+		if (!oldPoint) {
+			return;
+		}
+		if (AscFormat.isRealBool(oldPoint.invertIfNegative)) {
+			this.setInvertIfNegative(oldPoint.invertIfNegative);
+		}
+		if (oldPoint.explosion !== null) {
+			this.setExplosion(oldPoint.explosion);
+		}
+	};
     CDPt.prototype.setExplosion = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_DPt_SetExplosion, this.explosion, pr));
         this.explosion = pr;
@@ -10644,6 +10938,7 @@
         return aRet;
     };
     CErrBars.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         oCopy.setErrBarType(this.errBarType);
         oCopy.setErrDir(this.errDir);
         oCopy.setErrValType(this.errValType);
@@ -10668,12 +10963,13 @@
         this.errDir = pr;
     };
     CErrBars.prototype.setErrValType = function(pr) {
-        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_ErrBars_SetErrValType, this.errDir, pr));
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_ErrBars_SetErrValType, this.errValType, pr));
         this.errValType = pr;
     };
     CErrBars.prototype.setMinus = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_ErrBars_SetMinus, this.minus, pr));
         this.minus = pr;
+        this.onChangeDataRefs();
         this.setParentToChild(pr);
     };
     CErrBars.prototype.setNoEndCap = function(pr) {
@@ -10683,6 +10979,7 @@
     CErrBars.prototype.setPlus = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_ErrBars_SetPlus, this.plus, pr));
         this.plus = pr;
+        this.onChangeDataRefs();
         this.setParentToChild(pr);
     };
     CErrBars.prototype.setSpPr = function(pr) {
@@ -10703,6 +11000,9 @@
     };
     CErrBars.prototype.handleUpdateLn = function() {
         this.pen = null;
+    };
+    CErrBars.prototype.Refresh_RecalcData = function() {
+        this.onChartInternalUpdate();
     };
     CErrBars.prototype.update = function() {
         if(this.plus) {
@@ -10738,15 +11038,23 @@
     };
     CErrBars.prototype.getMinusDataRefs = function() {
         if(this.minus) {
-            this.minus.getDataRefs();
+            return this.minus.getDataRefs();
         }
         return new CDataRefs([]);
     };
     CErrBars.prototype.getPlusDataRefs = function() {
         if(this.plus) {
-            this.plus.getDataRefs();
+            return this.plus.getDataRefs();
         }
         return new CDataRefs([]);
+    };
+    CErrBars.prototype.collectRefs = function(aRefs) {
+        if(this.plus) {
+            this.plus.collectRefs(aRefs);
+        }
+        if(this.minus) {
+            this.minus.collectRefs(aRefs);
+        }
     };
     CErrBars.prototype.getPen = function() {
         if(this.pen === null) {
@@ -10774,6 +11082,83 @@
 			default: val = null;
 		}
 		return val;
+	};
+	CErrBars.prototype.setCustomValues = function (sPlus, sMinus) {
+		this.setErrValType(AscFormat.st_errvaltypeCUST);
+		if (typeof sPlus === "string" && sPlus.length > 0) {
+			if (!this.plus) {
+				this.setPlus(new CMinusPlus());
+			}
+			this.plus.setValues(sPlus);
+			if (this.plus.isValid()) {
+				this.plus.updateWithHistory();
+			} else {
+				this.setPlus(null);
+			}
+		} else {
+			this.setPlus(null);
+		}
+		if (typeof sMinus === "string" && sMinus.length > 0) {
+			if (!this.minus) {
+				this.setMinus(new CMinusPlus());
+			}
+			this.minus.setValues(sMinus);
+			if (this.minus.isValid()) {
+				this.minus.updateWithHistory();
+			} else {
+				this.setMinus(null);
+			}
+		} else {
+			this.setMinus(null);
+		}
+	};
+	CErrBars.prototype.getCustomPlusFormula = function () {
+		if (this.plus && this.plus.isValid()) {
+			return CSeriesBase.prototype.checkR1C1ModeForExternal.call(this, this.plus.getFormula());
+		}
+		return "";
+	};
+	CErrBars.prototype.getCustomMinusFormula = function () {
+		if (this.minus && this.minus.isValid()) {
+			return CSeriesBase.prototype.checkR1C1ModeForExternal.call(this, this.minus.getFormula());
+		}
+		return "";
+	};
+	CErrBars.prototype.getCustomPlusValues = function () {
+		if (this.plus && this.plus.isValid()) {
+			return this.plus.getValues(this.plus.getValuesCount());
+		}
+		return [];
+	};
+	CErrBars.prototype.getCustomMinusValues = function () {
+		if (this.minus && this.minus.isValid()) {
+			return this.minus.getValues(this.minus.getValuesCount());
+		}
+		return [];
+	};
+	CErrBars.prototype.isValidCustomValue = function (sVal) {
+		return AscFormat.ExecuteNoHistory(function () {
+			if (sVal === "" || sVal === null || sVal === undefined) {
+				return Asc.c_oAscError.ID.No;
+			}
+			const oMinusPlus = new CMinusPlus();
+			return oMinusPlus.setValues(sVal).getError();
+		}, this, []);
+	};
+	CErrBars.prototype.getCustomValuePreview = function (sVal) {
+		return AscFormat.ExecuteNoHistory(function () {
+			if (typeof sVal !== "string" || !sVal.length) {
+				return "";
+			}
+			const oMinusPlus = new CMinusPlus();
+			const res = oMinusPlus.setValues(sVal);
+			if (res && res.isSuccessful && res.isSuccessful() && oMinusPlus.isValid()) {
+				oMinusPlus.updateWithHistory();
+				const vals = oMinusPlus.getValues(oMinusPlus.getValuesCount());
+				return Array.isArray(vals) && vals.length ? vals.join("; ") : "";
+			}
+			return "";
+		}, this, []);
 	};
 
     function CLayout() {
@@ -10917,6 +11302,7 @@
         return aRet;
     };
     CLegend.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         if(this.layout) {
             oCopy.setLayout(this.layout.createDuplicate());
         }
@@ -11160,7 +11546,7 @@
         return null;
     };
     CLegend.prototype.getPropsPos = function() {
-        var nLegendPos = c_oAscChartLegendShowSettings.bottom;
+        var nLegendPos = c_oAscChartLegendShowSettings.right;
         if(AscFormat.isRealNumber(this.legendPos)) {
             nLegendPos = this.legendPos;
         }
@@ -11233,6 +11619,7 @@
         this.marker = null;
         this.smooth = false;
         this.upDownBars = null;
+        this.gapDepth = null;
     }
 
     InitClass(CLineChart, CChartBase, AscDFH.historyitem_type_LineChart);
@@ -11339,6 +11726,12 @@
             oCopy.setMarker(this.marker);
         if(AscFormat.isRealBool(this.smooth) && oCopy.setSmooth)
             oCopy.setSmooth(this.smooth);
+        if(AscFormat.isRealNumber(this.gapDepth) && oCopy.setGapDepth)
+            oCopy.setGapDepth(this.gapDepth);
+    };
+    CLineChart.prototype.setGapDepth = function(pr) {
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_LineChart_SetGapDepth, this.gapDepth, pr));
+        this.gapDepth = pr;
     };
     CLineChart.prototype.setDropLines = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_LineChart_SetDropLines, this.dropLines, pr));
@@ -11742,6 +12135,9 @@
     }
 
     InitClass(CMarker, CBaseChartObject, AscDFH.historyitem_type_Marker);
+	CMarker.prototype.handleUpdateFill = CMarker.prototype.handleUpdateLn = function() {
+		this.onChartInternalUpdate();
+	};
     CMarker.prototype.getChildren = function() {
         return [this.spPr];
     };
@@ -11888,11 +12284,83 @@
         }
         return new CDataRefs([]);
     };
+    CMinusPlus.prototype.collectRefs = function(aRefs) {
+        if(this.numRef) {
+            aRefs.push(this.numRef);
+        }
+    };
     CMinusPlus.prototype.isValid = function() {
         if(this.numRef || this.numLit) {
             return true;
         }
         return false;
+    };
+    CMinusPlus.prototype.setValues = function(sValues) {
+        var oResult;
+        if(typeof sValues === "string" && sValues.length > 0) {
+            oResult = new CParseResult();
+            fParseNumLit(sValues, false, oResult);
+            if(oResult.isSuccessful()) {
+                if(this.numRef) {
+                    this.setNumRef(null);
+                }
+                this.setNumLit(oResult.getObject());
+            }
+            else {
+                oResult = new CParseResult();
+                fParseNumRef(sValues, false, oResult);
+                if(oResult.isSuccessful()) {
+                    if(this.numLit) {
+                        this.setNumLit(null);
+                    }
+                    this.setNumRef(oResult.getObject());
+                }
+            }
+        }
+        else {
+            oResult = new CParseResult();
+            oResult.setError(Asc.c_oAscError.ID.No);
+            if(this.numLit) {
+                this.setNumLit(null);
+            }
+            if(this.numRef) {
+                this.setNumRef(null);
+            }
+        }
+        return oResult;
+    };
+    CMinusPlus.prototype.getValuesCount = function() {
+        if(this.numLit) {
+            return this.numLit.getPtCount();
+        }
+        if(this.numRef) {
+            return this.numRef.getValuesCount();
+        }
+        return 0;
+    };
+    CMinusPlus.prototype.getValues = function(nMaxValues) {
+        if(this.numLit) {
+            return this.numLit.getValues(nMaxValues);
+        }
+        if(this.numRef) {
+            return this.numRef.getValues(nMaxValues);
+        }
+        return [];
+    };
+    CMinusPlus.prototype.getFormula = function() {
+        if(this.numLit) {
+            return this.numLit.getFormula();
+        }
+        if(this.numRef) {
+            return this.numRef.getFormula();
+        }
+        return "";
+    };
+    CMinusPlus.prototype.getRefFormula = function() {
+        if(this.numRef) {
+            return this.numRef.getFormula();
+        }
+        return null;
     };
 
     function CMultiLvlStrCache() {
@@ -12101,6 +12569,9 @@
         this.onChangeDataRefs();
     };
     CChartRefBase.prototype.setF = function(pr) {
+        if(this.keptExt && this.f && this.f !== pr) {
+            this.setKeptExt(null); // It has the references without the filter
+        }
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsString(this, AscDFH.historyitem_NumRef_SetF, this.f, pr));
         this.internalSetFormula(pr);
         this.onUpdate();
@@ -12110,9 +12581,19 @@
         oDataRefs.setRef(this);
         return oDataRefs;
     };
-    CChartRefBase.prototype.handleOnMoveRange = function(oRangeFrom, oRangeTo, isResize) {
+	/** The formula, which newer charts keep in an object of its own */
+	CChartRefBase.prototype.getFormulaText = function () {
+		return this.f && "string" !== typeof this.f ? this.f.content : this.f;
+	};
+	CChartRefBase.prototype.setFormulaText = function (text) {
+		if (this.f && "string" !== typeof this.f)
+			this.f.setContent(text);
+		else
+			this.setF(text);
+	};
+    CChartRefBase.prototype.handleOnMoveRange = function(oRangeFrom, oRangeTo) {
         var oDataRefs = this.getDataRefs();
-        oDataRefs.move(oRangeFrom, oRangeTo, isResize);
+        oDataRefs.move(oRangeFrom, oRangeTo);
         var sFormula = oDataRefs.getFormula();
         if(typeof sFormula === "string" && sFormula.length > 0) {
             this.setF(sFormula);
@@ -12154,6 +12635,7 @@
         }
     };
     CChartRefBase.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         oCopy.setF(this.f);
     };
 
@@ -12261,6 +12743,9 @@
 		} else {
 			let oCurObjectForCheck = this;
 			while (!oSeries && oCurObjectForCheck) {
+				if (oCurObjectForCheck.getObjectType && oCurObjectForCheck.getObjectType() === AscDFH.historyitem_type_ErrBars) {
+					break;
+				}
 				if (isObjectSeries(oCurObjectForCheck)) {
 					oSeries = oCurObjectForCheck;
 				} else {
@@ -12772,9 +13257,6 @@
     };
     COfPieChart.prototype.getChildren = function() {
         var aRet = CChartBase.prototype.getChildren.call(this);
-        for(var i = 0; i < this.custSplit.length; ++i) {
-            aRet.push(this.custSplit[i]);
-        }
         aRet.push(this.serLines);
         return aRet;
     };
@@ -12783,7 +13265,7 @@
         var i;
         if(oCopy.addCustSplit) {
             for(i = 0; i < this.custSplit.length; ++i) {
-                oCopy.addCustSplit(this.custSplit[i].createDuplicate());
+                oCopy.addCustSplit(this.custSplit[i]);
             }
         }
         if(this.gapWidth !== null && oCopy.setGapWidth) {
@@ -12818,9 +13300,8 @@
         }
     };
     COfPieChart.prototype.addCustSplit = function(pr) {
-        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsContent(this, AscDFH.historyitem_OfPieChart_AddCustSplit, this.custSplit.length, [pr], true));
+        AscCommon.History.CanAddChanges() && AscCommon.History.Add(new AscDFH.CChangesDrawingsContentLong(this, AscDFH.historyitem_OfPieChart_AddCustSplit, this.custSplit.length, [pr], true));
         this.custSplit.push(pr);
-        this.setParentToChild(pr);
     };
     COfPieChart.prototype.setGapWidth = function(pr) {
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_OfPieChart_SetGapWidth, this.gapWidth, pr));
@@ -12857,6 +13338,9 @@
             oPie.addSer(this.series[i]);
         }
         oPie.setFirstSliceAng(0);
+        var oFileChart = new AscFormat.COfPieChart();
+        oFileChart.mergeWithoutSeries(this);
+        oPie.setFileChart(oFileChart);
         return oPie;
     };
 
@@ -12993,6 +13477,7 @@
             return true;
         }
         this.parent.check3DOptions(nType);
+        this.setFileChart(null);
         return true;
     };
 
@@ -13633,6 +14118,7 @@
         var bLine = getIsLineByType(nNewType);
         var bSmooth = getIsSmoothByType(nNewType);
         this.setLineParams(bMarker, bLine, bSmooth);
+        this.setFileChart(null);
         return true;
     };
 
@@ -14370,7 +14856,7 @@
         var oView3D = oCS && oCS.chart.view3D;
         var nType = Asc.c_oAscChartTypeSettings.unknown;
         if(this.isWireframe()) {
-            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && oView3D.rAngAx === false && oView3D.perspective === 0) {
+            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && !oView3D.rAngAx && oView3D.perspective === 0) {
                 nType = Asc.c_oAscChartTypeSettings.contourWireframe;
             }
             else {
@@ -14378,7 +14864,7 @@
             }
         }
         else {
-            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && oView3D.rAngAx === false && oView3D.perspective === 0) {
+            if(oView3D && oView3D.rotX === 90 && oView3D.rotY === 0 && !oView3D.rAngAx && oView3D.perspective === 0) {
                 nType = Asc.c_oAscChartTypeSettings.contourNormal;
             }
             else {
@@ -14633,6 +15119,7 @@
         return aRet;
     };
     CTitle.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         if(this.layout) {
             oCopy.setLayout(this.layout.createDuplicate());
         }
@@ -14994,6 +15481,7 @@
         return [this.spPr];
     };
     CTrendLine.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         if(AscFormat.isRealNumber(this.backward)) {
             oCopy.setBackward(this.backward);
         }
@@ -15886,6 +16374,7 @@
         return aRet;
     };
     CChart.prototype.fillObject = function(oCopy, oIdMap) {
+        this.copyKeptExt(oCopy);
         oCopy.setAutoTitleDeleted(this.autoTitleDeleted);
         if(this.backWall) {
             oCopy.setBackWall(this.backWall.createDuplicate());
@@ -15974,6 +16463,12 @@
         this.setParentToChild(sideWall);
     };
     CChart.prototype.setTitle = function(title) {
+        // Without this a chart with one series gets the name of the series as its title when it is opened again
+        if (!title && this.title && !this.autoTitleDeleted) {
+            this.setAutoTitleDeleted(true);
+        } else if (title && this.autoTitleDeleted) {
+            this.setAutoTitleDeleted(false);
+        }
         AscCommon.History.CanAddChanges() && AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_Chart_SetTitle, this.title, title));
         this.title = title;
         this.setParentToChild(title);
@@ -18072,17 +18567,6 @@
         }
         return false;
     };
-    CDataRefs.prototype.hasIntersectionForInsertColRow = function(oRange, isInsertCol) {
-        if(this.aRefs.length === 0) {
-            return false;
-        }
-        for(var nRange = 0; nRange < this.aRefs.length; ++nRange) {
-            if(!this.aRefs[nRange].isIntersectForInsertColRow(oRange, isInsertCol)) {
-                return false;
-            }
-        }
-        return true;
-    };
     CDataRefs.prototype.isInside = function(oRange) {
         if(this.aRefs.length === 0) {
             return false;
@@ -18112,23 +18596,50 @@
             }
         }
     };
-    CDataRefs.prototype.move = function(oRangeFrom, oRangeTo, isResize) {
+	/**
+	 * Is this how the reference is written, or does the text name a table or a range that follows its cells by itself?
+	 * @param {string} text
+	 * @returns {boolean}
+	 */
+	CDataRefs.prototype.isWrittenAs = function (text) {
+		const plain = function (formula) {
+			return formula.replace(/^=/, "").replace(/[$'()\s]/g, "").toLowerCase();
+		};
+		return plain(this.getFormula()) === plain(text);
+	};
+	/**
+	 * Follows cells that were inserted or deleted
+	 * @param {AscCommonExcel.Worksheet} worksheet
+	 * @param {Asc.Range} bbox - the cells inserted or deleted
+	 * @param {AscCommon.CellBase} offset - how far the cells after them move
+	 */
+	CDataRefs.prototype.shift = function (worksheet, bbox, offset) {
+		const text = this.ref && this.ref.getFormulaText();
+		if (!text || !this.aRefs.length || !this.isWrittenAs(text))
+			return;
+		let isChanged = false;
+		const left = this.aRefs.filter(function (ref) {
+			if (ref.worksheet !== worksheet || !bbox.isIntersectForShift(ref.bbox, offset))
+				return true;
+			isChanged = true;
+			return ref.bbox.forShift(bbox, offset);
+		});
+		if (!isChanged)
+			return;
+		this.aRefs = left;
+		const formula = left.length ? this.getFormula() : AscCommon.parserHelp.getEscapeSheetName(worksheet.getName()) + "!#REF!";
+		this.ref.setFormulaText(left.length > 1 ? "(" + formula + ")" : formula);
+	};
+    CDataRefs.prototype.move = function(oRangeFrom, oRangeTo) {
         var nDiffR = oRangeTo.bbox.r1 - oRangeFrom.bbox.r1;
         var nDiffC = oRangeTo.bbox.c1 - oRangeFrom.bbox.c1;
-        var nDIffCRange = oRangeTo.bbox.c2 - oRangeTo.bbox.c1;
-        var nDIffRRange = oRangeTo.bbox.r2 - oRangeTo.bbox.r1;
         for(var nRef = 0; nRef < this.aRefs.length; ++nRef) {
             var oRef = this.aRefs[nRef];
             if(oRef.worksheet === oRangeFrom.worksheet) {
                 oRef.bbox.r2 += nDiffR;
                 oRef.bbox.c2 += nDiffC;
-                if (isResize) {
-                    oRef.bbox.r1 += nDiffR - nDIffRRange;
-                    oRef.bbox.c1 += nDiffC - nDIffCRange;
-                } else {
-                    oRef.bbox.r1 += nDiffR;
-                    oRef.bbox.c1 += nDiffC;
-                }
+                oRef.bbox.r1 += nDiffR;
+                oRef.bbox.c1 += nDiffC;
             }
         }
     };
@@ -18145,13 +18656,6 @@
     CDataRefs.prototype.collectRefsInsideRange = function(oRange, aRefs) {
         if(this.ref) {
             if(this.isInside(oRange)) {
-                aRefs.push(this.ref);
-            }
-        }
-    };
-    CDataRefs.prototype.collectRefsIntersectsForInsertColRow = function(oRange, aRefs, isInsertCol) {
-        if(this.ref) {
-            if(this.hasIntersectionForInsertColRow(oRange, isInsertCol)) {
                 aRefs.push(this.ref);
             }
         }
@@ -18192,6 +18696,10 @@
             this.tx = oSeries.getTxDataRefs();
             this.errBarsMinus = oSeries.getErrBarsMinusDataRefs();
             this.errBarsPlus = oSeries.getErrBarsPlusDataRefs();
+            // Only has to follow the sheet, like the error bars
+            if(oSeries.fileSeries && oSeries.fileSeries.bubbleSize) {
+                this.errBarsPlus.push(oSeries.fileSeries.bubbleSize.getDataRefs());
+            }
         }
         else {
             this.val = new CDataRefs([]);
@@ -18400,9 +18908,6 @@
 			this.errBarsPlus[nIdx].collectInsideAndIntersectionRefs(aRanges, aCollectedRefs);
 		}
 	};
-    CSeriesDataRefs.prototype.collectIntersectionRefsForInsertColRow = function(oRange, aCollectedRefs, isInsertCol) {
-        this.val.collectRefsIntersectsForInsertColRow(oRange, aCollectedRefs, isInsertCol);
-    };
     CSeriesDataRefs.prototype.getAscSeries = function() {
         var oSeria = new AscFormat.asc_CChartSeria();
         oSeria.Val.Formula = this.val.getFormula();
@@ -18656,13 +19161,23 @@
 
     };
     CChartDataRefs.prototype.checkBoundsByWs = function() {
+        var nSeries, nIdx, oSerRef;
         if(this.info !== 0) {
             this.val.collectBoundsByWS(this.boundsByWS);
             this.cat.collectBoundsByWS(this.boundsByWS);
             this.tx.collectBoundsByWS(this.boundsByWS);
+            for(nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
+                oSerRef = this.seriesRefs[nSeries];
+                for(nIdx = 0; nIdx < oSerRef.errBarsMinus.length; ++nIdx) {
+                    oSerRef.errBarsMinus[nIdx].collectBoundsByWS(this.boundsByWS);
+                }
+                for(nIdx = 0; nIdx < oSerRef.errBarsPlus.length; ++nIdx) {
+                    oSerRef.errBarsPlus[nIdx].collectBoundsByWS(this.boundsByWS);
+                }
+            }
         }
         else {
-            for(var nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
+            for(nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
                 this.seriesRefs[nSeries].collectBoundsByWS(this.boundsByWS);
             }
         }
@@ -19233,6 +19748,7 @@
         if(!oSheetBounds.isIntersect(oRange)) {
             return false;
         }
+        var nSeries, nIdx, oSerRef;
         if(this.info !== 0) {
             if(this.val.hasIntersection(oRange)) {
                 return true;
@@ -19243,9 +19759,22 @@
             if(this.tx.hasIntersection(oRange)) {
                 return true;
             }
+            for(nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
+                oSerRef = this.seriesRefs[nSeries];
+                for(nIdx = 0; nIdx < oSerRef.errBarsMinus.length; ++nIdx) {
+                    if(oSerRef.errBarsMinus[nIdx].hasIntersection(oRange)) {
+                        return true;
+                    }
+                }
+                for(nIdx = 0; nIdx < oSerRef.errBarsPlus.length; ++nIdx) {
+                    if(oSerRef.errBarsPlus[nIdx].hasIntersection(oRange)) {
+                        return true;
+                    }
+                }
+            }
         }
         else {
-            for(var nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
+            for(nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
                 if(this.seriesRefs[nSeries].hasIntersection(oRange)) {
                     return true;
                 }
@@ -19269,11 +19798,19 @@
             this.labelsRefs[nLblRef].collectRefsInsideRange(oRange, aRefs);
         }
     };
-    CChartDataRefs.prototype.collectRefsInsideRangeForInsertColRow = function(oRange, aRefs, isInsertCol) {
-        for(var nSeries = 0; nSeries < this.seriesRefs.length; ++nSeries) {
-            this.seriesRefs[nSeries].collectIntersectionRefsForInsertColRow(oRange, aRefs, isInsertCol);
-        }
-    };
+	/** Follows cells that were inserted or deleted, see CDataRefs.shift */
+	CChartDataRefs.prototype.shift = function (worksheet, bbox, offset) {
+		const shiftRefs = function (refs) {
+			refs.shift(worksheet, bbox, offset);
+		};
+		this.seriesRefs.forEach(function (series) {
+			[series.val, series.cat, series.tx].concat(series.errBarsMinus, series.errBarsPlus).forEach(shiftRefs);
+			const labels = series.series && series.series.datalabelsRange;
+			if (labels)
+				shiftRefs(labels.getDataRefs());
+		});
+		this.labelsRefs.forEach(shiftRefs);
+	};
     CChartDataRefs.prototype.collectIntersectionRefs = function(aRanges, aCollectedRefs) {
         if(!Array.isArray(aRanges) || aRanges.length === 0) {
             return;
@@ -19758,6 +20295,7 @@
         this.defRPr = null;
         this.bodyPr = null;
         this.spPr = null;
+        this.mods = null; // what may be changed, the editor only keeps it
     }
 
     InitClass(CStyleEntry, CBaseFormatObject, AscDFH.historyitem_type_ChartStyleEntry);
@@ -19766,7 +20304,7 @@
             oCopy.setType(this.type);
         }
         if(this.lineWidthScale !== null) {
-            oCopy.setLineWidthScale(this.lineWidthScale.createDuplicate());
+            oCopy.setLineWidthScale(this.lineWidthScale);
         }
         if(this.lnRef) {
             oCopy.setLnRef(this.lnRef.createDuplicate());
@@ -19788,6 +20326,9 @@
         }
         if(this.spPr) {
             oCopy.setSpPr(this.spPr.createDuplicate());
+        }
+        if(this.mods) {
+            oCopy.setMods(this.mods);
         }
     };
     CStyleEntry.prototype.setType = function(pr) {
@@ -19825,6 +20366,10 @@
     CStyleEntry.prototype.setSpPr = function(pr) {
         AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_ChartStyleEntrySpPr, this.spPr, pr));
         this.spPr = pr;
+    };
+    CStyleEntry.prototype.setMods = function(pr) {
+        AscCommon.History.Add(new CChangesDrawingsString(this, AscDFH.historyitem_ChartStyleEntryMods, this.mods, pr));
+        this.mods = pr;
     };
     CStyleEntry.prototype.readAttribute = function(nType, pReader) {
     };
@@ -20043,6 +20588,8 @@
     window['AscFormat'].CValAx = CValAx;
     window['AscFormat'].CBandFmt = CBandFmt;
     window['AscFormat'].CBarSeries = CBarSeries;
+	window['AscFormat'].isInvertIfNegative = isInvertIfNegative;
+	window['AscFormat'].invertChartPoint = invertChartPoint;
     window['AscFormat'].CBubbleChart = CBubbleChart;
     window['AscFormat'].CBubbleSeries = CBubbleSeries;
     window['AscFormat'].CCat = CCat;

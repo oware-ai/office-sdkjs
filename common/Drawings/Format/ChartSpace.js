@@ -73,6 +73,8 @@ function(window, undefined) {
 
 	const EFFECT_NONE = 0;
 	const EFFECT_SUBTLE = 1;
+	// How a file gives the style of a chart: not at all, as c:style, or as c14:style with c:style
+	const CHART_STYLE_FORM = {none: 0, old: 1, both: 2};
 	const EFFECT_MODERATE = 2;
 	const EFFECT_INTENSE = 3;
 
@@ -146,6 +148,36 @@ function(window, undefined) {
 					RGBA.B = 255;
 				}
 			}
+		}
+	}
+
+	/**
+	 * The tint of a default chart line gets lost when the line style of the theme is applied, which makes a black text
+	 * color stay black. Such a line gets the tinted color back. A line the file colors itself keeps its color.
+	 * @param {CLn} line - the line with its color calculated
+	 * @param {CUniFill} [defaultFill] - the color the chart style gives; left out, the line keeps what was found before
+	 * @param {?CLn} [ownLine] - what the file says about the line
+	 */
+	function checkDefaultLineTint(line, defaultFill, ownLine) {
+		if (!line) {
+			return;
+		}
+		if (defaultFill) {
+			const color = defaultFill.fill && defaultFill.fill.color;
+			const hasTint = !!(color && color.Mods && color.Mods.Mods.length > 0);
+			line.isDefaultTint = hasTint && !(ownLine && ownLine.Fill);
+		}
+		if (line.isDefaultTint) {
+			checkBlackUnifill(line.Fill, true);
+		}
+	}
+
+	/**
+	 * A point that got the colors it is shown with must not be inverted once more.
+	 */
+	function checkInvertedPoint(point, dPt) {
+		if (point.isInverted) {
+			dPt.setInvertIfNegative(false);
 		}
 	}
 
@@ -326,6 +358,17 @@ function(window, undefined) {
 					return this.defaultLineStyles[(index - 1) % 48];
 				}
 				return this.defaultLineStyles[2];
+			},
+
+			// Axes and gridlines of a chart that has no style have the text color without a tint
+			getLineStyleWithoutChartStyle: function () {
+				if (!this.lineStyleWithoutChartStyle) {
+					this.lineStyleWithoutChartStyle = AscFormat.ExecuteNoHistory(function () {
+						const color = CreateUnifillSolidFillSchemeColor;
+						return new ChartLineStyle(color(15, 0), color(15, 0.5), color(15, 0.75), color(15, 0), EFFECT_SUBTLE);
+					}, this, []);
+				}
+				return this.lineStyleWithoutChartStyle;
 			}
 		};
 	CHART_STYLE_MANAGER = new CChartStyleManager();
@@ -1958,6 +2001,7 @@ function(window, undefined) {
 		this.roundedCorners = false;
 		this.spPr = null;
 		this.style = 2;
+		this.fileStyle = null;//how the file gives the style, see setStyleForm
 		this.txPr = null;
 		this.themeOverride = null;
 		this.userShapes = [];//userShapes
@@ -1968,6 +2012,8 @@ function(window, undefined) {
 		this.dataRefs = null;
 		this.pathMemory = new CPathMemory();
 		this.cachedCanvas = null;
+		// Set while only a part of the chart is drawn, to animate the parts one by one
+		this.drawnPart = null;
 		this.ptsCount = 0;
 		this.isSparkline = false;
 		this.selection =
@@ -2067,6 +2113,7 @@ function(window, undefined) {
 			this.spPr.setXfrm(oXfrm ? oXfrm.createDuplicate() : null)
 		}
 		this.setStyle(oChartSpace.style);
+		this.fileStyle = oChartSpace.fileStyle;
 		if (oChartSpace.txPr) {
 			this.setTxPr(oChartSpace.txPr.createDuplicate())
 		}
@@ -4434,9 +4481,7 @@ function(window, undefined) {
 								}
 							}
 							if (!oDataPoint) {
-								oDataPoint = new AscFormat.CDPt();
-								oDataPoint.setIdx(pt.idx);
-								oSeries.addDPt(oDataPoint);
+								oDataPoint = oSeries.createDPt(pt.idx);
 							}
 							if (this.selection.markers) {
 								if (pt.compiledMarker) {
@@ -4448,6 +4493,7 @@ function(window, undefined) {
 									unifill2 = AscFormat.CorrectUniFill(unifill, pt.compiledMarker.brush, this.getEditorType());
 									unifill2.convertToPPTXMods();
 									oDataPoint.marker.spPr.setFill(unifill2);
+									checkInvertedPoint(pt, oDataPoint);
 								}
 							} else {
 								if (!oDataPoint.spPr) {
@@ -4457,6 +4503,7 @@ function(window, undefined) {
 								unifill2 = AscFormat.CorrectUniFill(unifill, pt.brush, this.getEditorType());
 								unifill2.convertToPPTXMods();
 								oDataPoint.spPr.setFill(unifill2);
+								checkInvertedPoint(pt, oDataPoint);
 							}
 							break;
 						}
@@ -4715,9 +4762,7 @@ function(window, undefined) {
 								}
 							}
 							if (!oDataPoint) {
-								oDataPoint = new AscFormat.CDPt();
-								oDataPoint.setIdx(pt.idx);
-								oSeries.addDPt(oDataPoint);
+								oDataPoint = oSeries.createDPt(pt.idx);
 							}
 							if (this.selection.markers) {
 								if (pt.compiledMarker) {
@@ -4972,6 +5017,7 @@ function(window, undefined) {
 			copy.setClrMapOvr(this.clrMapOvr.createDuplicate());
 		}
 		copy.setDate1904(this.date1904);
+		this.copyKeptExt(copy);
 		if (this.externalData) {
 			const oCopyExternalData = {};
 			if (this.externalData.m_autoUpdate)
@@ -5002,6 +5048,7 @@ function(window, undefined) {
 			copy.spPr.setParent(copy);
 		}
 		copy.setStyle(this.style);
+		copy.fileStyle = this.fileStyle;
 		if (this.txPr) {
 			copy.setTxPr(this.txPr.createDuplicate(oPr))
 		}
@@ -5011,6 +5058,7 @@ function(window, undefined) {
 		copy.setThemeOverride(this.themeOverride);
 		copy.setBDeleted(this.bDeleted);
 		copy.setLocks(this.locks);
+		this.copyMacro(copy);
 		if (this.chartStyle && this.chartColors) {
 			copy.setChartStyle(this.chartStyle.createDuplicate());
 			copy.setChartColors(this.chartColors.createDuplicate());
@@ -5570,6 +5618,75 @@ function(window, undefined) {
 		AscCommon.History.Add(new CChangesDrawingsLong(this, AscDFH.historyitem_ChartSpace_SetStyle, this.style, style));
 		this.style = style;
 		this.handleUpdateStyle();
+	};
+	/**
+	 * Office draws a chart without a style differently from one with style 2, so a style is written back in the
+	 * form it was read, until it is changed
+	 * @param {number} form - one of CHART_STYLE_FORM
+	 */
+	CChartSpace.prototype.setStyleForm = function (form) {
+		this.fileStyle = {form: form, style: this.style};
+	};
+	CChartSpace.prototype.getStyleForm = function () {
+		return this.fileStyle && this.fileStyle.style === this.style ? this.fileStyle.form : CHART_STYLE_FORM.both;
+	};
+	/**
+	 * The height of one line of the labels of an axis, in mm. 0 when the axis shows no labels.
+	 * @param {CAxisBase} axis
+	 * @param {boolean} [addDistance] - with the space between the labels and the axis
+	 */
+	CChartSpace.prototype.getAxisLabelHeight = function (axis, addDistance) {
+		if (!axis || axis.bDelete || axis.tickLblPos === Asc.c_oAscTickLabelsPos.TICK_LABEL_POSITION_NONE) {
+			return 0;
+		}
+		return AscFormat.ExecuteNoHistory(function () {
+			const labels = new CLabelsBox(["0"], axis, this);
+			const label = labels.aLabels[0];
+			const content = label && label.tx && label.tx.rich && label.tx.rich.content;
+			if (!content) {
+				return 0;
+			}
+			content.Reset(0, 0, 20000, 20000);
+			content.Recalculate_Page(0, true);
+			return content.GetSummaryHeight() + (addDistance ? labels.getLabelsOffset() : 0);
+		}, this, []);
+	};
+	/**
+	 * Width of the widest label of an axis, 0 when the axis doesn't show labels
+	 * @param {CAxisBase} axis
+	 * @param {number[]} [values] - the values to show on a value axis
+	 */
+	CChartSpace.prototype.getAxisLabelWidth = function (axis, values) {
+		if (!axis || axis.bDelete || axis.tickLblPos === Asc.c_oAscTickLabelsPos.TICK_LABEL_POSITION_NONE) {
+			return 0;
+		}
+		return AscFormat.ExecuteNoHistory(function () {
+			const scale = axis.scale;
+			axis.scale = values || scale;
+			const strings = this.getLabelsForAxis(axis);
+			axis.scale = scale;
+			const longest = strings.reduce(function (result, string) {
+				return typeof string === "string" && string.length > result.length ? string : result;
+			}, "");
+			return longest ? Math.max(0, new CLabelsBox([longest], axis, this).maxMinWidth) : 0;
+		}, this, []);
+	};
+	/**
+	 * The text size of the labels of an axis in points
+	 * @param {CAxisBase} axis
+	 */
+	CChartSpace.prototype.getAxisLabelFontSize = function (axis) {
+		return AscFormat.ExecuteNoHistory(function () {
+			const label = new CLabelsBox(["0"], axis, this).aLabels[0];
+			const content = label && label.tx && label.tx.rich && label.tx.rich.content;
+			return content ? content.Content[0].Get_FirstTextPr2().FontSize : 10;
+		}, this, []);
+	};
+	CChartSpace.prototype.getDefaultLineStyle = function () {
+		if (CHART_STYLE_FORM.none === this.getStyleForm()) {
+			return CHART_STYLE_MANAGER.getLineStyleWithoutChartStyle();
+		}
+		return CHART_STYLE_MANAGER.getDefaultLineStyleByIndex(this.style);
 	};
 	CChartSpace.prototype.setTxPr = function (txPr) {
 		AscCommon.History.Add(new CChangesDrawingsObject(this, AscDFH.historyitem_ChartSpace_SetTxPr, this.txPr, txPr));
@@ -6215,7 +6332,7 @@ function(window, undefined) {
 		if (b_recalc_legend && this.chart && this.chart.legend) {
 			var bResetLegendPos = false;
 			if (!AscFormat.isRealNumber(this.chart.legend.legendPos)) {
-				this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.bottom;
+				this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.right;
 				bResetLegendPos = true;
 			}
 			var pos = this.chartObj.recalculatePositionText(this.chart.legend);
@@ -7732,6 +7849,29 @@ function(window, undefined) {
 	CChartSpace.prototype.hitInTextRect = function () {
 		return false;
 	};
+	/**
+	 * If the legend lists the points of the only series: they have different colors or formats of their own
+	 */
+	function isLegendOfPoints(chart, series) {
+		if (series.length !== 1) {
+			return false;
+		}
+		if (chart.isVaryColors && chart.isVaryColors()) {
+			return true;
+		}
+		return Array.isArray(series[0].dPt) && series[0].dPt.some(function (dPt) { return dPt.spPr; });
+	}
+	function isChartOfLines(chart) {
+		switch (chart.getObjectType()) {
+			case AscDFH.historyitem_type_LineChart:
+			case AscDFH.historyitem_type_ScatterChart:
+				return true;
+			case AscDFH.historyitem_type_RadarChart:
+				return chart.radarStyle !== AscFormat.RADAR_STYLE_FILLED;
+			default:
+				return false;
+		}
+	}
 	CChartSpace.prototype.recalculateLegend = function () {
 		if (this.chart && this.chart.legend) {
 			let aCharts = this.isChartEx() ? [this.chart.plotArea.plotAreaRegion] : this.chart.plotArea.charts;
@@ -7819,11 +7959,7 @@ function(window, undefined) {
 			const bSurfaceChart = oFirstChart && (oFirstChart.getObjectType() === AscDFH.historyitem_type_SurfaceChart);
 			const bRadarChart = oFirstChart && (oFirstChart.getObjectType() === AscDFH.historyitem_type_RadarChart);
 
-			// Check if single series has custom point formatting (dPt with spPr)
-			const bHasCustomDPt = series.length === 1 && Array.isArray(series[0].dPt) &&
-				series[0].dPt.some(function(dPt) { return dPt.spPr; });
-
-			let bSeriesLegend = aCharts.length > 1 || (bNoPieChart && (!((oFirstChart.varyColors || bHasCustomDPt) && series.length === 1) || bSurfaceChart || bRadarChart));
+			let bSeriesLegend = aCharts.length > 1 || (bNoPieChart && (!isLegendOfPoints(oFirstChart, series) || bSurfaceChart || bRadarChart));
 			if (bSeriesLegend) {
 				if (bSurfaceChart) {
 					this.legendLength = this.chart.plotArea.charts[0].compiledBandFormats.length;
@@ -7905,9 +8041,10 @@ function(window, undefined) {
 							if(ser.compiledSeriesMarker) {
 								var pts = ser.getNumPts();
 								union_marker.marker = AscFormat.CreateMarkerGeometryByType(ser.compiledSeriesMarker.symbol);
-								if(pts[0] && pts[0].compiledMarker) {
-									union_marker.marker.brush = pts[0].compiledMarker.brush;
-									union_marker.marker.pen = pts[0].compiledMarker.pen;
+								const colored = AscFormat.CBubbles.getLegendMarker(ser, pts);
+								if(colored) {
+									union_marker.marker.brush = colored.brush;
+									union_marker.marker.pen = colored.pen;
 
 								}
 							}
@@ -8102,7 +8239,7 @@ function(window, undefined) {
 					var bResetLegendPos = false;
 					if (!AscFormat.isRealNumber(this.chart.legend.legendPos)) {
 						bResetLegendPos = true;
-						this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.bottom;
+						this.chart.legend.legendPos = Asc.c_oAscChartLegendShowSettings.right;
 					}
 
 					this.checkPrecalculateChartObject();
@@ -8685,7 +8822,7 @@ function(window, undefined) {
 		}
 		if (this.pen) {
 			this.pen.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-			checkBlackUnifill(this.pen.Fill, true);
+			checkDefaultLineTint(this.pen);
 		}
 		if (this.chart) {
 			if (this.chart.title) {
@@ -8707,15 +8844,15 @@ function(window, undefined) {
 					var oAxis = this.chart.plotArea.axId[t];
 					if (oAxis.compiledTickMarkLn) {
 						oAxis.compiledTickMarkLn.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-						checkBlackUnifill(oAxis.compiledTickMarkLn.Fill, true);
+						checkDefaultLineTint(oAxis.compiledTickMarkLn);
 					}
 					if (oAxis.compiledMajorGridLines) {
 						oAxis.compiledMajorGridLines.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-						checkBlackUnifill(oAxis.compiledMajorGridLines.Fill, true);
+						checkDefaultLineTint(oAxis.compiledMajorGridLines);
 					}
 					if (oAxis.compiledMinorGridLines) {
 						oAxis.compiledMinorGridLines.calculate(parents.theme, parents.slide, parents.layout, parents.master, RGBA, this.clrMapOvr);
-						checkBlackUnifill(oAxis.compiledMinorGridLines.Fill, true);
+						checkDefaultLineTint(oAxis.compiledMinorGridLines);
 					}
 					if (oAxis.title) {
 						if (oAxis.title.brush) {
@@ -8976,15 +9113,14 @@ function(window, undefined) {
 									}
 								}
 								if (!oDataPoint) {
-									oDataPoint = new AscFormat.CDPt();
-									oDataPoint.setIdx(pt.idx);
-									seriesCopy[i].addDPt(oDataPoint);
+									oDataPoint = seriesCopy[i].createDPt(pt.idx);
 								}
 								fSaveChartObjectSourceFormatting(pt, oDataPoint, oTheme, oColorMap);
+								checkInvertedPoint(pt, oDataPoint);
 								if (pt.compiledMarker) {
 									var oMarker = pt.compiledMarker.createDuplicate();
 									oDataPoint.setMarker(oMarker);
-									fSaveChartObjectSourceFormatting(pt.compiledMarker, oMarker, oTheme, oColorMap);
+									fSaveChartObjectSourceFormatting(AscFormat.CBubbles.getFlatMarker(pt.compiledMarker), oMarker, oTheme, oColorMap);
 								}
 							}
 						}
@@ -9247,7 +9383,7 @@ function(window, undefined) {
 			}
 		}
 		this.pen = default_line;
-		checkBlackUnifill(this.pen.Fill, true);
+		checkDefaultLineTint(this.pen, fill, this.spPr && this.spPr.ln);
 	};
 	CChartSpace.prototype.recalculateChartBrush = function () {
 		var default_brush;
@@ -9310,7 +9446,7 @@ function(window, undefined) {
 						B: 0,
 						A: 255
 					}, oThis.clrMapOvr);
-					checkBlackUnifill(compiled_grid_lines.Fill, true);
+					checkDefaultLineTint(compiled_grid_lines, defaultStyle, spPr && spPr.ln);
 					if (spPr && spPr.ln) {
 						compiled_grid_lines.merge(spPr.ln);
 						compiled_grid_lines.calculate(parents.theme, parents.slide, parents.layout, parents.master, {
@@ -9319,6 +9455,7 @@ function(window, undefined) {
 							B: 0,
 							A: 255
 						}, oThis.clrMapOvr);
+						checkDefaultLineTint(compiled_grid_lines);
 					}
 
 					return compiled_grid_lines;
@@ -9334,9 +9471,9 @@ function(window, undefined) {
 					B: 0,
 					A: 255
 				}, oThis.clrMapOvr);
-				checkBlackUnifill(axis.compiledTickMarkLn.Fill, true);
+				checkDefaultLineTint(axis.compiledTickMarkLn, defaultStyle.axisAndMajorGridLines, axis.spPr && axis.spPr.ln);
 			};
-			var default_style = CHART_STYLE_MANAGER.getDefaultLineStyleByIndex(this.style);
+			var default_style = this.getDefaultLineStyle();
 			var parent_objects = this.getParentObjects();
 			var subtle_line;
 			if (parent_objects.theme && parent_objects.theme.themeElements
@@ -9709,8 +9846,7 @@ function(window, undefined) {
 				for (let nChart = 0; nChart < aCharts.length; ++nChart) {
 					let oChart = aCharts[nChart];
 					let series = oChart.series;
-					if (oChart.varyColors
-						&& (series.length === 1 || oChart.getObjectType() === AscDFH.historyitem_type_PieChart || oChart.getObjectType() === AscDFH.historyitem_type_DoughnutChart)) {
+					if (oChart.isColoredByPoint()) {
 						var base_fills2 = getArrayFillsFromBase(style.fill2, getMaxIdx(series));
 						for (var ii = 0; ii < series.length; ++ii) {
 							var ser = series[ii];
@@ -9747,7 +9883,7 @@ function(window, undefined) {
 								ser.compiledSeriesPen.merge(ser.spPr.ln);
 
 
-							if (!(oChart.getObjectType() === AscDFH.historyitem_type_LineChart || oChart.getObjectType() === AscDFH.historyitem_type_ScatterChart)) {
+							if (!isChartOfLines(oChart)) {
 								var base_fills = getArrayFillsFromBase(style.fill2, getMaxIdx(pts));
 								for (var i = 0; i < pts.length; ++i) {
 									var compiled_brush = new AscFormat.CUniFill();
@@ -10129,9 +10265,34 @@ function(window, undefined) {
 						}
 					}
 				}
+				this.invertNegativePoints();
 			}
 
 		}
+	};
+	/**
+	 * @returns {function(CUniFill|CLn)} - calculates the colors of a fill or a line
+	 */
+	CChartSpace.prototype.getColorCalculation = function () {
+		const parents = this.getParentObjects();
+		const clrMapOvr = this.clrMapOvr;
+		return function (item) {
+			item.calculate(parents.theme, parents.slide, parents.layout, parents.master, {R: 0, G: 0, B: 0, A: 255}, clrMapOvr);
+		};
+	};
+	CChartSpace.prototype.calculateBubbleColors = function (chart) {
+		const bubbles = AscFormat.CBubbles.get(chart);
+		if (bubbles) {
+			AscFormat.ExecuteNoHistory(bubbles.calculateColors, bubbles, [this.getColorCalculation()]);
+		}
+	};
+	CChartSpace.prototype.invertNegativePoints = function () {
+		const calculate = this.getColorCalculation();
+		this.getAllSeries().forEach(function (series) {
+			if (series.getObjectType() === AscDFH.historyitem_type_BarSeries) {
+				series.invertNegativePoints(calculate);
+			}
+		});
 	};
 	CChartSpace.prototype.recalculateChartTitleEditMode = function (bWord) {
 		var old_pos_x, old_pos_y, old_pos_cx, old_pos_cy;
@@ -10197,7 +10358,7 @@ function(window, undefined) {
 						default_marker.spPr.ln.merge(parent_objects.theme.themeElements.fmtScheme.lnStyleLst[0]);
 					}
 					var RGBA = {R: 0, G: 0, B: 0, A: 255};
-					if (oCurChart.varyColors && (oCurChart.series.length === 1 || oCurChart.getObjectType() === AscDFH.historyitem_type_PieChart || oCurChart.getObjectType() === AscDFH.historyitem_type_DoughnutChart)) {
+					if (oCurChart.isColoredByPoint()) {
 						if (oCurChart.series.length < 1) {
 							return;
 						}
@@ -10207,6 +10368,7 @@ function(window, undefined) {
 						pts = ser.getNumPts();
 						var series_marker = ser.marker;
 						var brushes = getArrayFillsFromBase(fill, getMaxIdx(pts));
+						var line_fills = getArrayFillsFromBase(line, getMaxIdx(pts));
 
 						for (var i = 0; i < pts.length; ++i) {
 							var d_pt = null;
@@ -10241,10 +10403,9 @@ function(window, undefined) {
 							} else {
 								compiled_marker.spPr.setFill(AscFormat.CreateNoFillUniFill());
 							}
-							compiled_marker.spPr.Fill.merge(pts[i].brush);
 							if (!compiled_marker.spPr.ln)
 								compiled_marker.spPr.setLn(new AscFormat.CLn());
-							compiled_marker.spPr.ln.merge(pts[i].pen);
+							compiled_marker.spPr.ln.setFill(line_fills[pts[i].idx]);
 							compiled_marker.merge(series_marker);
 
 							if (d_pt) {
@@ -10346,6 +10507,7 @@ function(window, undefined) {
 						if (oCurChart.scatterStyle === AscFormat.SCATTER_STYLE_MARKER || oCurChart.scatterStyle === AscFormat.SCATTER_STYLE_LINE_MARKER || oCurChart.scatterStyle === AscFormat.SCATTER_STYLE_SMOOTH_MARKER) {
 							recalculateMarkers2();
 						}
+						this.calculateBubbleColors(oCurChart);
 						break;
 					}
 					default: {
@@ -10384,7 +10546,7 @@ function(window, undefined) {
 				B: 0,
 				A: 255
 			}, this.clrMapOvr);
-			checkBlackUnifill(compiled_grid_lines.Fill, true);
+			checkDefaultLineTint(compiled_grid_lines, defaultStyle, spPr.ln);
 			return compiled_grid_lines;
 		}
 		return null;
@@ -10412,7 +10574,7 @@ function(window, undefined) {
 	};
 	CChartSpace.prototype.recalculateGridLines = function () {
 		if (this.chart && this.chart.plotArea) {
-			var default_style = CHART_STYLE_MANAGER.getDefaultLineStyleByIndex(this.style);
+			var default_style = this.getDefaultLineStyle();
 			var parent_objects = this.getParentObjects();
 			var subtle_line;
 			if (parent_objects.theme && parent_objects.theme.themeElements
@@ -10576,6 +10738,66 @@ function(window, undefined) {
 		}
 		return ln_width;
 	};
+	/**
+	 * Draws only a series or a point, with its labels
+	 */
+	CChartSpace.prototype.drawPart = function (part, graphics) {
+		const previousPart = this.drawnPart;
+		this.drawnPart = part;
+		this.drawInternal(graphics);
+		this.drawnPart = previousPart;
+	};
+	/**
+	 * If only a part of the chart is drawn now, whether this series or point belongs to it
+	 */
+	CChartSpace.prototype.isPartDrawn = function (series, pointIdx) {
+		return !this.drawnPart || this.drawnPart.isDrawn(series, pointIdx);
+	};
+	CChartSpace.prototype.isBackgroundDrawn = function () {
+		return !this.drawnPart || this.drawnPart.isBackground();
+	};
+	CChartSpace.prototype.isDataDrawn = function () {
+		return !this.drawnPart || !this.drawnPart.isBackground();
+	};
+	CChartSpace.prototype.drawDataLabels = function (graphics) {
+		const drawLabel = function (label) {
+			if (graphics.isBoundsChecker()) {
+				// Text has no bounds of its own
+				graphics.SaveGrState();
+				graphics.transform3(label.transform, false);
+				graphics._s();
+				graphics._m(0, 0);
+				graphics._l(label.extX, 0);
+				graphics._l(label.extX, label.extY);
+				graphics._l(0, label.extY);
+				graphics._e();
+				graphics.RestoreGrState();
+			} else {
+				label.draw(graphics);
+			}
+		};
+		const series = this.getAllSeries();
+		let hasPie = false;
+		for (let i = 0; i < series.length; ++i) {
+			const ser = series[i];
+			if (ser.parent.getObjectType() === AscDFH.historyitem_type_PieChart) {
+				if (hasPie) {
+					continue;
+				}
+				hasPie = true;
+			}
+			const pts = ser.getNumPts();
+			for (let j = 0; j < pts.length; ++j) {
+				if (pts[j].compiledDlb && this.isPartDrawn(ser, pts[j].idx)) {
+					drawLabel(pts[j].compiledDlb);
+				}
+			}
+			const trendline = ser.getLastTrendline();
+			if (trendline && trendline.trendlineLbl && this.isPartDrawn(ser)) {
+				drawLabel(trendline.trendlineLbl);
+			}
+		}
+	};
 	CChartSpace.prototype.drawInternal = function (graphics) {
 		var oClipRect = this.getClipRect();
 		if (oClipRect) {
@@ -10612,28 +10834,9 @@ function(window, undefined) {
 				// graphics._l(oChartSize.startX + 0, oChartSize.startY + oChartSize.h);
 				// graphics._z();
 				// graphics.ds();
-				var series = this.getAllSeries();
-				let bPie = false;
-				for (var i = 0; i < series.length; ++i) {
-					var ser = series[i];
-					if(ser.parent.getObjectType() === AscDFH.historyitem_type_PieChart) {
-						if(bPie) {
-							continue;
-						}
-						bPie = true;
-					}
-					var pts = ser.getNumPts();
-					for (var j = 0; j < pts.length; ++j) {
-						if (pts[j].compiledDlb) {
-							pts[j].compiledDlb.draw(graphics);
-						}
-					}
-					const trendline = ser.getLastTrendline();
-					let oTrendlineLbl = trendline && trendline.trendlineLbl;
-					if(oTrendlineLbl) {
-						oTrendlineLbl.draw(graphics);
-					}
-				}
+				this.drawDataLabels(graphics);
+			}
+			if (this.chart.plotArea && this.isBackgroundDrawn()) {
 				for (var i = 0; i < this.chart.plotArea.axId.length; ++i) {
 					var oAxis = this.chart.plotArea.axId[i];
 					if (oAxis.title) {
@@ -10644,14 +10847,14 @@ function(window, undefined) {
 					}
 				}
 			}
-			if (this.chart.title) {
+			if (this.chart.title && this.isBackgroundDrawn()) {
 				this.chart.title.draw(graphics);
 			}
-			if (this.chart.legend) {
+			if (this.chart.legend && this.isBackgroundDrawn()) {
 				this.chart.legend.draw(graphics);
 			}
 		}
-		for (var i = 0; i < this.userShapes.length; ++i) {
+		for (var i = 0; i < this.userShapes.length && this.isBackgroundDrawn(); ++i) {
 			if (this.userShapes[i].object) {
 				this.userShapes[i].object.draw(graphics);
 			}
@@ -10690,7 +10893,7 @@ function(window, undefined) {
 			oldShowParaMarks = editor.ShowParaMarks;
 			editor.ShowParaMarks = false;
 		}
-		if (!this.checkDrawingCache(graphics)) {
+		if (this.drawnPart || !this.checkDrawingCache(graphics)) {
 			this.drawInternal(graphics);
 		}
 		if (editor) {
@@ -10812,6 +11015,9 @@ function(window, undefined) {
 		}
 	};
 	CChartSpace.prototype.Search = function (SearchEngine, Type) {
+		if (this.isHiddenObject()) {
+			return;
+		}
 		var titles = this.getAllTitles();
 		for (var i = 0; i < titles.length; ++i) {
 			titles[i].Search(SearchEngine, Type)
@@ -10914,7 +11120,8 @@ function(window, undefined) {
 		}
 		AscCommon.History.Create_NewPoint(0);
 		var oSeries;
-		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.getEmptySeries();
+		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.createEmptySeries();
+		oSeries.clearKeptExt();
 		oSeries.setName(sName);
 		oSeries.setValues(sValues);
 		this.setNewSeriesIdxAndOrder(oSeries);
@@ -10937,7 +11144,8 @@ function(window, undefined) {
 		}
 		AscCommon.History.Create_NewPoint(0);
 		var oSeries;
-		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.getEmptySeries();
+		oSeries = oLastChart.series[0] ? oLastChart.series[0].createDuplicate() : oLastChart.createEmptySeries();
+		oSeries.clearKeptExt();
 		oSeries.setName(sName);
 		oSeries.setYValues(sYValues);
 		oSeries.setXValues(sXValues);
@@ -10957,10 +11165,6 @@ function(window, undefined) {
 	CChartSpace.prototype.collectRefsInsideRange = function (oRange, aRefs) {
 		var oDataRange = this.getDataRefs();
 		oDataRange.collectRefsInsideRange(oRange, aRefs);
-	};
-	CChartSpace.prototype.collectRefsInsideRangeForInsertColRow = function (oRange, aRefs, isInsertCol) {
-		var oDataRange = this.getDataRefs();
-		oDataRange.collectRefsInsideRangeForInsertColRow(oRange, aRefs, isInsertCol);
 	};
 	CChartSpace.prototype.collectIntersectionRefs = function (aRanges, aRefs) {
 		if (!Array.isArray(aRanges) || aRanges.length === 0) {
@@ -11084,9 +11288,10 @@ function(window, undefined) {
 				oLastSeries = oLastChart.series[oLastChart.series.length - 1];
 				if (oLastSeries) {
 					oSeries = oLastSeries.createDuplicate();
+					oSeries.clearKeptExt();
 					oLastSeries.parent.addSerSilent(oSeries);
 				} else {
-					oSeries = oLastChart.getEmptySeries();
+					oSeries = oLastChart.createEmptySeries();
 					oLastChart.addSerSilent(oSeries);
 				}
 				oSeries.setIdx(nRef);
@@ -11828,9 +12033,7 @@ function(window, undefined) {
 
 			oDataPoint = oSeries.dPt[nDataPoint];
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nDataPoint);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nDataPoint);
 				if (!oDataPoint.spPr) {
 					oDataPoint.setSpPr(new AscFormat.CSpPr());
 					oDataPoint.spPr.setParent(oDataPoint);
@@ -11862,9 +12065,7 @@ function(window, undefined) {
 
 			oDataPoint = oSeries.dPt[nDataPoint];
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nDataPoint);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nDataPoint);
 				if (!oDataPoint.spPr) {
 					oDataPoint.setSpPr(new AscFormat.CSpPr());
 					oDataPoint.spPr.setParent(oDataPoint);
@@ -11933,9 +12134,7 @@ function(window, undefined) {
 			}
 
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nMarker);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nMarker);
 			}
 
 			if (oPt.compiledMarker) {
@@ -12002,9 +12201,7 @@ function(window, undefined) {
 			}
 
 			if (!oDataPoint) {
-				oDataPoint = new AscFormat.CDPt();
-				oDataPoint.setIdx(nMarker);
-				oSeries.addDPt(oDataPoint);
+				oDataPoint = oSeries.createDPt(nMarker);
 			}
 
 			if (oPt.compiledMarker) {
@@ -14363,6 +14560,7 @@ function(window, undefined) {
 	window['AscFormat'].DISP_BLANKS_AS_SPAN = DISP_BLANKS_AS_SPAN;
 	window['AscFormat'].DISP_BLANKS_AS_ZERO = DISP_BLANKS_AS_ZERO;
 	window['AscFormat'].checkBlackUnifill = checkBlackUnifill;
+	window['AscFormat'].checkDefaultLineTint = checkDefaultLineTint;
 	window['AscFormat'].CreateUnifillSolidFillSchemeColorByIndex = CreateUnifillSolidFillSchemeColorByIndex;
 	window['AscFormat'].CreateUniFillSchemeColorWidthTint = CreateUniFillSchemeColorWidthTint;
 	window['AscFormat'].G_O_VISITED_HLINK_COLOR = G_O_VISITED_HLINK_COLOR;
@@ -14400,6 +14598,7 @@ function(window, undefined) {
 
 	window['AscFormat'].initStyleManager = initStyleManager;
 	window['AscFormat'].CHART_STYLE_MANAGER = CHART_STYLE_MANAGER;
+	window['AscFormat'].CHART_STYLE_FORM = CHART_STYLE_FORM;
 	window['AscFormat'].g_oChartStyleCache = oChartStyleCache;
 	window['AscFormat'].CheckParagraphTextPr = CheckParagraphTextPr;
 	window['AscFormat'].CheckObjectTextPr = CheckObjectTextPr;

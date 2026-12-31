@@ -863,6 +863,26 @@
 		this.CompleteTrackChanges();
 		return this.Changes;
 	};
+	/**
+	 * Get all changes in the order of the document, without the marks around moved text
+	 * @returns {CRevisionsChange[]}
+	 */
+	CTrackRevisionsManager.prototype.GetOrderedChanges = function()
+	{
+		let result = [];
+		for (let index = 0; index < this.ChangesOutline.length; ++index)
+		{
+			// The changes of a removed paragraph or table stay in the list
+			let element = this.ChangesOutline[index];
+			let changes = element.IsUseInDocument() && this.Changes[element.GetId()] || [];
+			for (let changeIndex = 0; changeIndex < changes.length; ++changeIndex)
+			{
+				if (c_oAscRevisionsChangeType.MoveMark !== changes[changeIndex].GetType())
+					result.push(changes[changeIndex]);
+			}
+		}
+		return result;
+	};
 	CTrackRevisionsManager.prototype.IsAllChecked = function()
 	{
 		return (!this.CheckArray.length && !haveElementToCheck());

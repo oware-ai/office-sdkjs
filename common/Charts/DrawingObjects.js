@@ -907,6 +907,7 @@ CSparklineView.prototype.initFromSparkline = function(oSparkline, oSparklineGrou
 
                 var oDPt = new AscFormat.CDPt();
                 oDPt.idx = nIdx;
+                oDPt.invertIfNegative = false;
                 oDPt.spPr = new AscFormat.CSpPr();
                 if(oExcelColor ) {
                     oDPt.spPr.Fill = CreateUniFillFromExcelColor(oExcelColor);
@@ -1772,7 +1773,7 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
         return bUpdateExtents;
     };
     DrawingBase.prototype.draw = function (graphics) {
-        if(this.graphicObject) {
+        if(this.graphicObject && !AscCommon.IsHiddenObj(this.graphicObject)) {
             this.graphicObject.draw(graphics);
         }
     };
@@ -1853,9 +1854,6 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
         let bIsShape = this.graphicObject.isShape();
         let bIsImage = this.graphicObject.isImage();
         if((bIsShape || bIsImage) && !this.graphicObject.spPr) {
-            return;
-        }
-        if(AscCommon.IsHiddenObj(this.graphicObject)) {
             return;
         }
         this.graphicObject.setBDeleted(false);
@@ -2531,9 +2529,17 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
 		Asc.editor.wbModel.mathTrackHandler.Update();
     };
 
+    // Chart bounds leave out the outline, so keep drawings that end this close to the printed area
+    const PRINT_AREA_MARGIN_MM = 10;
     _this.print = function(oOptions) {
+        const oArea = oOptions.printArea;
         for(var nObject = 0; nObject < aObjects.length; ++nObject) {
             var oDrawing = aObjects[nObject];
+            const oBounds = oArea && oDrawing.graphicObject && oDrawing.graphicObject.bounds;
+            if (oBounds && !oArea.isIntersect(oBounds.l - PRINT_AREA_MARGIN_MM, oBounds.t - PRINT_AREA_MARGIN_MM,
+                oBounds.r + PRINT_AREA_MARGIN_MM, oBounds.b + PRINT_AREA_MARGIN_MM)) {
+                continue;
+            }
             oDrawing.draw(oOptions.ctx.DocumentRenderer);
         }
     };
@@ -2606,6 +2612,9 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
     _this.getMaxColRow = function() {
         var r = -1, c = -1;
         aObjects.forEach(function (item) {
+            if (AscCommon.IsHiddenObj(item.graphicObject)) {
+                return;
+            }
             r = Math.max(r, item.boundsFromTo.to.row);
             c = Math.max(c, item.boundsFromTo.to.col);
         });
@@ -3019,7 +3028,7 @@ CSparklineView.prototype.setMinMaxValAx = function(minVal, maxVal, oSparklineGro
 				return;
 
 			worksheet.setSelectionShape(true);
-			_this.controller.addChartDrawingObject(chart);
+			return _this.controller.addChartDrawingObject(chart);
 		} else if (isObject(chart) && chart["binary"])
 		{
             if (window["IS_NATIVE_EDITOR"])

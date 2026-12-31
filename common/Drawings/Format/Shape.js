@@ -1543,6 +1543,9 @@
 		};
 
 		CShape.prototype.Search = function (SearchEngine, Type) {
+			if (this.isHiddenObject()) {
+				return;
+			}
 			if (this.textBoxContent) {
 				var dd = this.getDrawingDocument();
 				dd.StartSearchTransform(this.transformText);
@@ -2036,9 +2039,15 @@
 		};
 
 
+		CShape.prototype.checkTextBodyForPaddings = function () {
+			if (!this.bWordShape && !this.txBody && this.canEditText()) {
+				this.createTextBodyOnEdit();
+			}
+		};
 		CShape.prototype.setPaddings = function (paddings, props) {
 			props = props || {};
 			if (paddings) {
+				this.checkTextBodyForPaddings();
 				var new_body_pr = this.getBodyPr();
 				if (new_body_pr) {
 					new_body_pr = new_body_pr.createDuplicate();
@@ -2815,6 +2824,7 @@
 			copy.setWordShape(this.bWordShape);
 			copy.setBDeleted(this.bDeleted);
 			copy.setLocks(this.locks);
+			this.copyMacro(copy);
 			if (!oPr || false !== oPr.cacheImage) {
 				copy.cachedImage = this.getBase64Img();
 				copy.cachedPixH = this.cachedPixH;
@@ -3114,18 +3124,13 @@
 			if (this.brush.fill && this.brush.fill.type === Asc.c_oAscFill.FILL_TYPE_GRAD) {
 				var oGradFill = this.brush.fill;
 				if (!oGradFill.lin && !oGradFill.path) {
-					if (oStyleBrush &&
-						oStyleBrush.fill &&
-						oStyleBrush.fill.type === Asc.c_oAscFill.FILL_TYPE_GRAD &&
-						oStyleBrush.fill.lin) {
-						oLin = oStyleBrush.fill.lin.createDuplicate();
-					} else {
-						oLin = new AscFormat.GradLin();
-						oLin.setScale(false);
-						oLin.setAngle(0);
-						oGradFill.setLin(oLin);
-					}
+					oLin = new AscFormat.GradLin();
+					oLin.setScale(null);
+					oLin.setAngle(null);
 					oGradFill.setLin(oLin);
+				}
+				if (oGradFill.lin) {
+					oGradFill.lin.inherit(oStyleBrush && oStyleBrush.fill && oStyleBrush.fill.lin);
 				}
 			}
 		};

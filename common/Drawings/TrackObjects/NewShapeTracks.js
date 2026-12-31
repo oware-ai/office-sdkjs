@@ -117,6 +117,81 @@
     SHAPE_ASPECTS["accentBorderCallout2"] = 914400/612648;
     SHAPE_ASPECTS["accentBorderCallout3"] = 914400/612648;
 
+/**
+ * What the theme says about new shapes: "Set as default shape", "line" or "text box"
+ */
+function getShapeDefaults(theme, presetGeom)
+{
+    if(!theme)
+        return null;
+    if(presetGeom && presetGeom.indexOf("textRect") === 0)
+        return theme.txDef;
+    return presetGeom === "line" || AscFormat.isConnectorPreset(presetGeom) ? theme.lnDef : theme.spDef;
+}
+function applyFormatDefaults(shape, defaults)
+{
+    if(defaults.style)
+    {
+        shape.setStyle(defaults.style.createDuplicate());
+    }
+    if(!defaults.spPr)
+        return;
+    if(defaults.spPr.Fill)
+    {
+        shape.spPr.setFill(defaults.spPr.Fill.createDuplicate());
+    }
+    if(defaults.spPr.ln)
+    {
+        const ln = shape.spPr.ln ? shape.spPr.ln.createDuplicate() : new AscFormat.CLn();
+        ln.merge(defaults.spPr.ln);
+        shape.spPr.setLn(ln);
+    }
+    if(defaults.spPr.effectProps)
+    {
+        shape.spPr.setEffectPr(defaults.spPr.effectProps.createDuplicate());
+    }
+}
+/**
+ * The way a text box was drawn decides on its width and direction
+ */
+function mergeTextBoxDefaults(bodyPr, defaults)
+{
+    if(!defaults || !defaults.bodyPr)
+        return;
+    const wrap = bodyPr.wrap;
+    const vert = bodyPr.vert;
+    bodyPr.merge(defaults.bodyPr);
+    bodyPr.wrap = wrap;
+    if(vert === AscFormat.nVertTTvert)
+    {
+        bodyPr.vert = vert;
+    }
+}
+function applyListDefaults(shape, defaults)
+{
+    const lstStyle = defaults && defaults.lstStyle;
+    if(shape.txBody && lstStyle && lstStyle.levels.some(function(level) {return !!level;}))
+    {
+        shape.txBody.setLstStyle(lstStyle.createDuplicate());
+    }
+}
+function applyTextDefaults(shape, defaults, isWord)
+{
+    const empty     = new AscFormat.CBodyPr();
+    const hasBodyPr = defaults.bodyPr && Object.keys(empty).some(function(key) {
+        return null === empty[key] && "parent" !== key && null !== defaults.bodyPr[key] && undefined !== defaults.bodyPr[key];
+    });
+    const hasList   = !isWord && defaults.lstStyle && defaults.lstStyle.levels.some(function(level) {return !!level;});
+    if(!hasBodyPr && !hasList)
+        return;
+    isWord ? shape.createTextBoxContent() : shape.createTextBody();
+    const owner  = isWord ? shape : shape.txBody;
+    const bodyPr = owner.bodyPr.createDuplicate();
+    bodyPr.merge(defaults.bodyPr);
+    owner.setBodyPr(bodyPr);
+    applyListDefaults(shape, defaults);
+}
+
 function NewShapeTrack(presetGeom, startX, startY, theme, master, layout, slide, pageIndex, drawingsController, nPlaceholderType, bVertical, bSkipCheckConnector)
 {
     this.presetGeom = presetGeom;
@@ -185,7 +260,7 @@ function NewShapeTrack(presetGeom, startX, startY, theme, master, layout, slide,
             this.arrowsCount = 2;
         }
 
-        var spDef = theme.spDef;
+        var spDef = getShapeDefaults(theme, presetGeom);
         let isTextRect = presetGeom && (presetGeom.indexOf("textRect") === 0);
         if(!isTextRect)
         {
@@ -776,6 +851,12 @@ function NewShapeTrack(presetGeom, startX, startY, theme, master, layout, slide,
                 if(this.presetGeom === "textRectVertical") {
                     body_pr.setVert(AscFormat.nVertTTvert);
                 }
+                const textDefaults = isPdf ? null : getShapeDefaults(this.theme, this.presetGeom);
+                if(textDefaults)
+                {
+                    applyFormatDefaults(shape, textDefaults);
+                }
+                mergeTextBoxDefaults(body_pr, textDefaults);
                 if(bFromWord)
                 {
                     shape.setTextBoxContent(new CDocumentContent(shape, DrawingDocument, 0, 0, 0, 0, false, false, false));
@@ -790,8 +871,10 @@ function NewShapeTrack(presetGeom, startX, startY, theme, master, layout, slide,
                     var bNeedCheckExtents = false;
                     if(drawingObjects){
                         if((drawingObjects.cSld || Asc.editor.isPdfEditor()) && !this.isPlaceholderTrack()) {
-                            body_pr.textFit = new AscFormat.CTextFit();
-                            body_pr.textFit.type = AscFormat.text_fit_Auto;
+                            if(!textDefaults || !textDefaults.bodyPr || !textDefaults.bodyPr.textFit) {
+                                body_pr.textFit = new AscFormat.CTextFit();
+                                body_pr.textFit.type = AscFormat.text_fit_Auto;
+                            }
                             if (isClickMouseEvent) {
                                 body_pr.wrap = AscFormat.nTWTNone;
                             } else {
@@ -803,6 +886,7 @@ function NewShapeTrack(presetGeom, startX, startY, theme, master, layout, slide,
                             body_pr.vertOverflow = AscFormat.nVOTClip;
                         }
                     }
+                    applyListDefaults(shape, textDefaults);
                     shape.txBody.setBodyPr(body_pr);
                     if(bNeedCheckExtents){
                         var dOldX = shape.spPr.xfrm.offX;
@@ -841,30 +925,13 @@ function NewShapeTrack(presetGeom, startX, startY, theme, master, layout, slide,
                     }
                     shape.spPr.setLn(ln);
                 }
-                var spDef = this.theme && this.theme.spDef;
-                if(spDef)
+                const defaults = getShapeDefaults(this.theme, this.presetGeom);
+                if(defaults)
                 {
-                    if(spDef.style)
+                    applyFormatDefaults(shape, defaults);
+                    if(defaults === this.theme.spDef)
                     {
-                        shape.setStyle(spDef.style.createDuplicate());
-                    }
-                    if(spDef.spPr)
-                    {
-                        if(spDef.spPr.Fill)
-                        {
-                            shape.spPr.setFill(spDef.spPr.Fill.createDuplicate());
-                        }
-                        if(spDef.spPr.ln)
-                        {
-                            if(shape.spPr.ln)
-                            {
-                                shape.spPr.ln.merge(spDef.spPr.ln);
-                            }
-                            else
-                            {
-                                shape.spPr.setLn(spDef.spPr.ln.createDuplicate());
-                            }
-                        }
+                        applyTextDefaults(shape, defaults, bFromWord);
                     }
                 }
             }

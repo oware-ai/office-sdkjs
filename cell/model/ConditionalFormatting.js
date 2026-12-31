@@ -646,17 +646,6 @@
 		}
 	};
 
-	CConditionalFormattingRule.prototype.updateFormulas = function (ws) {
-		if (this.aRuleElements && this.aRuleElements.length) {
-			for (let i = 0; i < this.aRuleElements.length; i++) {
-				let _formula = this.aRuleElements[i] && this.aRuleElements[i]._f && this.aRuleElements[i].getFormula && this.aRuleElements[i].getFormula(ws);
-				if (_formula && _formula.Formula && this.aRuleElements[i] && this.aRuleElements[i].Text && this.aRuleElements[i].Text !== _formula.Formula) {
-					this.aRuleElements[i].Text = this.aRuleElements[i].getFormulaStr();
-				}
-			}
-		}
-	};
-
 	CConditionalFormattingRule.prototype.getUnionRange = function (opt_ranges) {
 		var res = null;
 
@@ -1000,12 +989,21 @@
 		}
 		return res.length ? res : null;
 	};
-	CConditionalFormattingRule.prototype.getIndexRule = function (values, ws, value) {
+	/**
+	 * The values from which on the cells get the next icon. They are the same for all cells
+	 */
+	CConditionalFormattingRule.prototype.getThresholds = function (ws) {
+		let values = ws._getValuesForConditionalFormatting(this.ranges, true);
+		return this._getCFVOs().map(function (cfvo) {
+			return this._getValue(values, cfvo, ws);
+		}, this);
+	};
+	CConditionalFormattingRule.prototype.getIndexRule = function (values, ws, value, thresholds) {
 		var valueCFVO;
 		var aCFVOs = this._getCFVOs();
 		var bReverse = this.aRuleElements && this.aRuleElements[0] && this.aRuleElements[0].Reverse;
 		for (var i = aCFVOs.length - 1; i >= 0; --i) {
-			valueCFVO = this._getValue(values, aCFVOs[i], ws);
+			valueCFVO = thresholds ? thresholds[i] : this._getValue(values, aCFVOs[i], ws);
 			if (value > valueCFVO || (aCFVOs[i].Gte && value === valueCFVO)) {
 				return bReverse ? aCFVOs.length - 1 - i : i;
 			}
@@ -2197,10 +2195,7 @@
 		}
 	};
 	CFormulaCF.prototype.recalcFormula = function (ws, toInterface) {
-		var f = new AscCommonExcel.parserFormula(this.Text, null, ws);
-		if (f.parse(!toInterface)) {
-			this.Text = toInterface ? f.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true) : f.assemble();
-		}
+		this.Text = convertFormula(this.Text, ws, toInterface);
 	};
 	CFormulaCF.prototype.getFormula = function (ws, opt_parent) {
 		this.init(ws, opt_parent);
@@ -2502,9 +2497,13 @@
 		res.Gte = this.Gte;
 		res.Type = this.Type;
 		res.Val = this.Val;
-		res.formulaParent = this.formulaParent ? this.formulaParent.clone() : null;
-		res.formula = this.formula ? this.formula.clone() : null;
+		// formula and formulaParent are made when they are needed: they belong to one rule on one sheet
 		return res;
+	};
+	CConditionalFormatValueObject.prototype.recalcFormula = function (ws, toInterface) {
+		if (this.Val) {
+			this.Val = convertFormula(this.Val, ws, toInterface);
+		}
 	};
 	CConditionalFormatValueObject.prototype.merge = function (obj) {
 		// compare by default values
@@ -2562,7 +2561,7 @@
 		return this.Type;
 	};
 	CConditionalFormatValueObject.prototype.asc_getVal = function () {
-		return !isNumeric(this.Val) ? "=" + this.Val : this.Val;
+		return !isNumeric(AscCommonExcel.getFileNumber(this.Val)) ? "=" + this.Val : this.Val;
 	};
 	CConditionalFormatValueObject.prototype.asc_setGte = function (val) {
 		this.Gte = val;
@@ -2692,7 +2691,31 @@
 		return new AscCommonExcel.RgbColor((this.r2 << 16) + (this.g2 << 8) + this.b2);
 	};
 
+	function recalcValueObjects(ws, toInterface) {
+		this.aCFVOs.forEach(function (value) {
+			value.recalcFormula(ws, toInterface);
+		});
+	}
+	CColorScale.prototype.recalcFormula = recalcValueObjects;
+	CDataBar.prototype.recalcFormula = recalcValueObjects;
+	CIconSet.prototype.recalcFormula = recalcValueObjects;
+
+	/** The formula or number of a rule, from the form of a dialog or a script to the form of the file or back */
+	function convertFormula(text, ws, toInterface) {
+		if (isNumeric(text)) {
+			return toInterface ? AscCommonExcel.getShownNumber(text) : text;
+		}
+		const formula = new AscCommonExcel.parserFormula(text, null, ws);
+		if (!(toInterface ? formula.parse() : AscCommonExcel.parseDialogFormula(formula))) {
+			return text;
+		}
+		return toInterface ? formula.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true) : formula.assemble();
+	}
+
 	function isValidDataRefCf(type, props) {
+		props = props.map(function (item) {
+			return [AscCommonExcel.getFileNumber(item[0])].concat(item.slice(1));
+		});
 		var i;
 		var ws;
 
@@ -2928,6 +2951,7 @@
 	}
 
 	function correctFromInterface(val) {
+		val = AscCommonExcel.getFileNumber(val);
 		let _isNumeric = isNumeric(val);
 		if (!_isNumeric) {
 			let isDate;
@@ -2953,6 +2977,9 @@
 				if (oWB) {
 					let ws = oWB.getActiveWs();
 					if (ws) {
+						if (AscCommonExcel.oFormulaLocaleInfo.IsScript) {
+							return convertFormula(val, ws);
+						}
 						let _f = new AscCommonExcel.parserFormula(val, null, ws);
 						_f.parse(true, true);
 						val = _f.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true);
@@ -3089,6 +3116,45 @@
 		return fullIconArray[(icons[(oIconSet && null !== oIconSet.IconId) ? oIconSet.IconId : index] || icons[icons.length - 1]) - 1];
 	}
 
+	/**
+	 * The icons that conditional formatting gives to the cells of a sheet, as long as the values don't change
+	 * @constructor
+	 */
+	function CellIcons(ws) {
+		let rules = [];
+		ws.forEachConditionalFormattingRules(function (rule) {
+			if (Asc.ECfType.iconSet === rule.type && rule.asc_getColorScaleOrDataBarOrIconSetRule()) {
+				rules.push({rule: rule, thresholds: null});
+			}
+		});
+		rules.sort(function (v1, v2) {
+			return v1.rule.priority - v2.rule.priority;
+		});
+		this.ws = ws;
+		this.rules = rules;
+	}
+	CellIcons.prototype.get = function (cell) {
+		let value = cell.getNumberValue();
+		if (null === value) {
+			return null;
+		}
+		for (let i = 0; i < this.rules.length; ++i) {
+			let item = this.rules[i];
+			let isInside = item.rule.ranges.some(function (range) {
+				return range.contains(cell.bbox.c1, cell.bbox.r1);
+			});
+			if (!isInside) {
+				continue;
+			}
+			item.thresholds = item.thresholds || item.rule.getThresholds(this.ws);
+			let icon = getCFIcon(item.rule.asc_getColorScaleOrDataBarOrIconSetRule(), item.rule.getIndexRule(null, this.ws, value, item.thresholds));
+			if (icon) {
+				return icon;
+			}
+		}
+		return null;
+	};
+
 	function getDataBarGradientColor(color) {
 		if (!color) {
 			return null;
@@ -3182,6 +3248,7 @@
 	window['AscCommonExcel'].cDefIconSize = cDefIconSize;
 	window['AscCommonExcel'].cDefIconFont = cDefIconFont;
 	window['AscCommonExcel'].getCFIconsForLoad = getCFIconsForLoad;
+	window['AscCommonExcel'].CellIcons = CellIcons;
 	window['AscCommonExcel'].getCFIcon = getCFIcon;
 	window['AscCommonExcel'].getDataBarGradientColor = getDataBarGradientColor;
 	window['AscCommonExcel'].getFullCFIcons = getFullCFIcons;

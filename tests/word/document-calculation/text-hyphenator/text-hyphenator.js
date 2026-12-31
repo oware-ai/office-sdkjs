@@ -543,5 +543,42 @@ $(function ()
 		]);
 		
 	});
-	
+
+	QUnit.test("Test: \"Test soft hyphens\"", function (assert)
+	{
+		const SHY = "\u00AD";
+		function setSoftText(text)
+		{
+			run.ClearContent();
+			text.split(SHY).forEach(function(part, index)
+			{
+				if (index)
+					run.AddToContentToEnd(AscWord.CreateSoftHyphen());
+				run.AddText(part);
+			});
+		}
+		// They work with and without automatic hyphenation
+		[false, true].forEach(function(isAuto)
+		{
+			setSoftText("xx yyy" + SHY + "zzz");
+			checkLines(assert, isAuto, charWidth * 9.5, ["xx yyy" + SHY + "zzz"]);
+			checkLines(assert, isAuto, charWidth * 7.5, ["xx yyy" + SHY + "-", "zzz"]);
+			// No place for the hyphen
+			checkLines(assert, isAuto, charWidth * 6.5, ["xx ", "yyy" + SHY + "zzz"]);
+
+			setSoftText("yy" + SHY + "zz" + SHY + "ww");
+			checkLines(assert, isAuto, charWidth * 5.5, ["yy" + SHY + "zz" + SHY + "-", "ww"]);
+			checkLines(assert, isAuto, charWidth * 3.5, ["yy" + SHY + "-", "zz" + SHY + "-", "ww"]);
+		});
+		assert.strictEqual(run.GetElement(2).GetWidth(), 0, "It has no width");
+
+		const writer = new AscCommon.CMemory();
+		run.GetElement(2).Write_ToBinary(writer);
+		const reader = new AscCommon.FT_Stream2(writer.data, writer.GetCurPosition());
+		reader.GetLong();
+		const copy = new AscWord.CRunText();
+		copy.Read_FromBinary(reader);
+		assert.ok(copy.IsSoftHyphen(), "It stays one in the changes");
+		assert.notOk(new AscWord.CRunText(0x00AD).IsSoftHyphen(), "The character isn't one");
+	});
 });

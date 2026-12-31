@@ -330,8 +330,9 @@ var editor;
   };
 
   spreadsheet_api.prototype.asc_setLocale = function (LCID, decimalSeparator, groupSeparator) {
+    // Keep the requested LCID for sorting even when no number format culture exists.
+    this.tmpLCID = LCID;
     if (!this.isLoadFullApi) {
-      this.tmpLCID = LCID;
       this.tmpDecimalSeparator = decimalSeparator;
       this.tmpGroupSeparator = groupSeparator;
       return;
@@ -410,13 +411,10 @@ var editor;
   };
 
   spreadsheet_api.prototype.asc_DownloadAs = function (options) {
-    if (!this.canSave || this.isFrameEditor() || c_oAscAdvancedOptionsAction.None !== this.advancedOptionsAction) {
+    // isFrameEditor is cell-specific (hypothetical guard, kept for safety); isLongAction covers the rest (old canSave/advancedOptionsAction removed).
+    if (this.isFrameEditor() || this.isLongAction()) {
       return;
     }
-    if (this.isLongAction()) {
-      return;
-    }
-
     this.downloadAs(c_oAscAsyncAction.DownloadAs, options);
   };
 	/**
@@ -1210,6 +1208,8 @@ var editor;
 		this.wb.redo();
 		this.wb.restoreFocus();
 	};
+
+	spreadsheet_api.prototype.asc_getCanRedo = AscCommon.baseEditorsApi.prototype.asc_getCanRedo;
 
 	spreadsheet_api.prototype.asc_getCanUndo = function () {
 		let bCanUndo = AscCommon.History && AscCommon.History.Can_Undo();
@@ -2059,6 +2059,21 @@ var editor;
 	AscCommon.sendClientLog("debug", AscCommon.getClientInfoString("onOpenDocument", perfEnd - perfStart), this);
   };
 
+	/**
+	 * A reopened file (refresh, version history) asks for its macros again. A list taken from the
+	 * closed file keeps only what it showed of the user's library: its functions of the document go
+	 * nowhere (customFunctionsHandedOut stays for the whole session).
+	 */
+	spreadsheet_api.prototype.closeFileCustomFunctions = function () {
+		this.documentCustomFunctionsAllowed = false;
+		this.documentMacrosAsked = false;
+		let shown = this.customFunctionsShown;
+		if (shown) {
+			this.customFunctionsShown = {isDocument: false, doc: Object.create(null), remove: Object.create(null), user: shown.user, isAllUser: shown.isAllUser, used: true};
+		}
+		this.customFunctionsListGuids = null;
+	};
+
 	spreadsheet_api.prototype.asc_CloseFile = function () {
 		this._stopBinBackgroundOpen();
 		History.Clear();
@@ -2070,6 +2085,7 @@ var editor;
 		AscCommon.g_oDocumentUrls.Clear();
 		this.isApplyChangesOnOpenEnabled = true;
 		this.isDocumentLoadComplete = false;
+		this.closeFileCustomFunctions();
 		this.FontLoadWaitComplete = false;
         this.turnOffSpecialModes();
 
@@ -3795,6 +3811,7 @@ var editor;
   spreadsheet_api.prototype._onSaveChanges = function(recalcIndexColumns, recalcIndexRows, isAfterAskSave, arrChanges) {
     if (this.isDocumentLoadComplete) {
 		let arrChangesaSerializable = null;
+		let localChanges = null;
 		let deleteIndex = null;
 		if (arrChanges) {
 			deleteIndex = null;
@@ -3802,6 +3819,7 @@ var editor;
 			let ser = this.wbModel.SerializeHistory();
 			arrChanges = ser[0];
 			arrChangesaSerializable = ser[1];
+			localChanges = ser[2];
 			deleteIndex = History.GetDeleteIndex();
 		}
       var excelAdditionalInfo = null;
@@ -3827,7 +3845,7 @@ var editor;
               excelAdditionalInfo["CursorInfo"] = this.wb.getCursorInfo();
           }
 		  if (arrChangesaSerializable) {
-			  this.collaborativeEditing.CoHistory.AddOwnChanges(arrChangesaSerializable, deleteIndex);
+			  this.collaborativeEditing.CoHistory.AddOwnChanges(arrChangesaSerializable, deleteIndex, localChanges);
 		  }
         this.CoAuthoringApi.saveChanges(arrChanges, deleteIndex, excelAdditionalInfo, this.canUnlockDocument2, bCollaborative);
         History.CanNotAddChanges = true;
@@ -4118,6 +4136,14 @@ var editor;
   };
 
 	// End Load document
+	spreadsheet_api.prototype._loadCellPictures = function () {
+		const urls = this.wbModel.getCellPictureUrls();
+		if (0 < urls.length) {
+			this.ImageLoader.LoadImagesWithCallback(urls, function () {
+				this.wb && this.wb.drawWS();
+			});
+		}
+	};
 	spreadsheet_api.prototype._openDocumentEndCallback = function () {
 		// Do not initialize twice
 		if (this.isDocumentLoadComplete || !this.ServerIdWaitComplete || !this.FontLoadWaitComplete) {
@@ -4256,6 +4282,7 @@ var editor;
 		// but relying on external calls is unreliable and there are no calls for VersionHistory and refreshFile
 		this.asc_Resize();
 		this.initBroadcastChannelListeners();
+		this._loadCellPictures();
 
 		// Toggle chart elements (bug #67197)
 		Asc.editor.asc_unregisterCallback('asc_onSelectionChanged', this.toggleChartElementsCallback);
@@ -4347,9 +4374,8 @@ var editor;
 		// Forward our changes
 		if (this.forceSaveUndoRequest)
 		{
-			this.collaborativeEditing.Set_GlobalLock(false);
-			this.collaborativeEditing.Undo();
-			this.forceSaveUndoRequest = false;
+			this.undoOrRedoOwnStep();
+			History._sendCanUndoRedo();
 		}
 		else
 		{
@@ -7018,6 +7044,7 @@ var editor;
   spreadsheet_api.prototype.asc_setCellFontName = function(fontName) {
     var t = this, fonts = {};
     fonts[fontName] = 1;
+    AscFonts.checkChosenSymbolFont(fontName);
     t._loadFonts(fonts, function() {
       var ws = t.wb.getWorksheet();
       if (ws.objectRender.selectedGraphicObjectsExists() && ws.objectRender.controller.setCellFontName) {
@@ -8127,8 +8154,8 @@ var editor;
     History.StartTransaction();
     return true;
   };
-  spreadsheet_api.prototype.asc_endPaste = function (checkLockLastAction) {
-    History.EndTransaction(checkLockLastAction);
+  spreadsheet_api.prototype.asc_endPaste = function (checkLockLastAction, callback) {
+    History.EndTransaction(checkLockLastAction, callback);
   };
   spreadsheet_api.prototype.asc_Recalculate = function () {
       History.EndTransaction();
@@ -8149,10 +8176,15 @@ var editor;
 	spreadsheet_api.prototype.canRunBuilderScript = function() {
 		// Macros and plugin commands work on the whole workbook: read it before their transaction starts
 		this._completeBinBackgroundOpen();
+		// What the script before this one changed may still be undone
+		if (this.collaborativeEditing && this.collaborativeEditing.isScriptWaiting)
+			return false;
 		this.executeGroupActionsStart();
 		let res = this.asc_canPaste();
 		if (!res)
 			this.executeGroupActionsEnd();
+		else if (this.collaborativeEditing)
+			this.collaborativeEditing.startScript();
 		
 		return res;
 	};
@@ -8164,16 +8196,21 @@ var editor;
 			}
 			this.wb.customFunctionEngine.needRecalculate = false;
 		}
-		this.asc_endPaste(true);
-		if (needDraw) {
-			const ws = this.wb && this.wb.getWorksheet();
-			ws && ws.draw();
-		}
-		
-		if (callback)
-			callback(true);
-		
-		this.executeGroupActionsEnd();
+		const t = this;
+		const point = this.collaborativeEditing ? this.collaborativeEditing.endScript() : null;
+		this.asc_endPaste(true, function () {
+			AscCommonExcel.checkScriptLocks(t, point, function (result, refusal) {
+				if (needDraw) {
+					const ws = t.wb && t.wb.getWorksheet();
+					ws && ws.draw();
+				}
+
+				if (callback)
+					callback(result, refusal);
+
+				t.executeGroupActionsEnd();
+			});
+		});
 		return true;
 	};
 
@@ -10851,28 +10888,335 @@ var editor;
 		});
 	};
 
-	spreadsheet_api.prototype.SetCustomFunctions = function(jsonString, disableSave) {
+	/**
+	 * Takes the list of the macros dialog (or of the plugin method SetCustomFunctions). It goes back
+	 * where pluginMethod_GetCustomFunctions took it from: entries it handed out as functions of the
+	 * document (known by their guid, also after a rename) change the document (a change that other
+	 * editors get and that is saved with the document); every other entry is the user's own and is
+	 * kept in this browser only. Functions of the document that were not handed out (added by another
+	 * editor meanwhile, or the list was taken before the user allowed the macros) stay as they are.
+	 * An entry is compared with what was handed out for it (for lists taken one after another, with
+	 * what the earliest of them showed): one that differs changes the document, one that does not
+	 * leaves the document's function as it is now. When a list renamed a function to a name that is
+	 * not known to be that function's alone (the document has it twice or more, or another entry of
+	 * the record stands for a function of that name), every function of that name without a guid of
+	 * its own is left as it is by the lists taken before (a list taken again works normally); so is a
+	 * function renamed by a list sent before when the document has its new name twice or more by now
+	 * (another editor gave a function the same name), and an entry that was removed and is edited in
+	 * a later list while the document has a function of that guid or name again. An entry handed out
+	 * as a function of a document that the latest list no longer has (another editor removed it, or
+	 * the file was opened again) goes neither into the document nor into the user's library, and a
+	 * list that carries such an entry leaves the document as it is. A list taken before another one
+	 * that has the same functions of the document is not told apart from it: its entries that differ
+	 * from what the later one showed go into the document, edited in it or not.
+	 * @param {string} jsonString
+	 */
+	spreadsheet_api.prototype.SetCustomFunctions = function(jsonString) {
 		try {
-			if (AscCommon.History.Is_On()) {
-				if (disableSave) {
-					AscCommon.History.AddToWaitingList(AscCommonExcel.g_oUndoRedoWorkbook, AscCH.historyitem_Workbook_SetCustomFunctions,
-						null, null, new AscCommonExcel.UndoRedoData_FromTo(this["pluginMethod_GetCustomFunctions"](), jsonString));
-				} else {
-					AscCommon.History.Create_NewPoint();
-					AscCommon.History.Add(AscCommonExcel.g_oUndoRedoWorkbook, AscCH.historyitem_Workbook_SetCustomFunctions,
-						null, null, new AscCommonExcel.UndoRedoData_FromTo(this["pluginMethod_GetCustomFunctions"](), jsonString));
+			let obj = JSON.parse(jsonString);
+			let list = AscCommon.getCustomFunctionsArray(obj);
+			let getKey = AscCommon.getCustomFunctionKey;
+
+			let shown = this.customFunctionsShown;
+			let isDocumentShown = !!(shown && shown.isDocument && this.isDocumentCustomFunctionsAllowed());
+			if (shown) {
+				// the next list starts a new record
+				shown.used = true;
+			}
+			let handedOut = this.customFunctionsHandedOut;
+			for (let i = 0; i < list.length && isDocumentShown && handedOut; i++) {
+				let key = getKey(list[i]);
+				if (key && key in handedOut && !(key in shown.doc)) {
+					// a list taken before the last one (it has a function of the document the last one
+					// did not hand out): it may not know what the document has now, so it changes nothing there
+					isDocumentShown = false;
 				}
 			}
 
-			let customFunctionsStorageId = AscCommon.customFunctionsStorageId;
-			let obj = JSON.parse(jsonString);
-			AscCommon.setLocalStorageItem(AscCommon.customFunctionsStorageId, obj);
+			let userArr = [], userKeys = Object.create(null), returned = Object.create(null);
+			for (let i = 0; i < list.length; i++) {
+				let key = getKey(list[i]);
+				if (isDocumentShown && key && key in shown.doc) {
+					if (!(key in returned)) {
+						returned[key] = list[i];
+					}
+					continue;
+				}
+				if (key && handedOut && key in handedOut) {
+					// handed out as a function of a document by an earlier list (another editor removed
+					// it meanwhile, or the file was opened again): it is not the user's
+					continue;
+				}
+				userArr.push(list[i]);
+				if (key) {
+					userKeys[key] = true;
+				}
+			}
 
-			this.wb && this.wb.model && this.wb.model.clearFileCustomFunctions();
-			this.registerCustomFunctionsLibrary(obj);
+			if (shown) {
+				// the user's own entries that were not in the list (hidden by a function of the document,
+				// or added in another tab meanwhile) stay
+				let stored = AscCommonExcel.safeJsonParse(AscCommon.getLocalStorageItem(AscCommon.customFunctionsStorageId));
+				let storedArr = AscCommon.getCustomFunctionsArray(stored);
+				for (let i = 0; i < storedArr.length; i++) {
+					let key = getKey(storedArr[i]);
+					let wasShown = key ? key in shown.user : shown.isAllUser;
+					if (!wasShown && !(key && key in userKeys)) {
+						userArr.push(storedArr[i]);
+					}
+				}
+			}
+
+			let userObj = Object.assign({}, obj);
+			userObj["macrosArray"] = userArr;
+
+			if (isDocumentShown) {
+				let documentObj = AscCommonExcel.safeJsonParse(this.getDocumentCustomFunctionsString());
+				let documentArr = AscCommon.getCustomFunctionsArray(documentObj);
+
+				// what the dialog returned, by the entry of the document it was handed out for
+				let byDocumentKey = Object.create(null), removedEntries = [];
+				for (let key in shown.doc) {
+					let snapshot = shown.doc[key];
+					let entry = {listKey: key, snapshot: snapshot, item: key in returned ? returned[key] : null, isRemovable: key in shown.remove};
+					if (snapshot.isRemoved) {
+						removedEntries.push(entry); // removed by a list sent before: not in the document now
+					} else if (!snapshot.isLeft) {
+						byDocumentKey[snapshot.documentKey] = entry;
+					}
+				}
+				// an entry the list changed (a renamed one sent again as the rename wrote it is not)
+				let isEdited = function (entry) {
+					let item = entry.item, snapshot = entry.snapshot;
+					if (!item || (item["name"] === snapshot.name && item["value"] === snapshot.value)) {
+						return false;
+					}
+					return !(snapshot.isRenamed && item["name"] === snapshot.written.name && item["value"] === snapshot.written.value);
+				};
+
+				let documentCount = Object.create(null);
+				for (let i = 0; i < documentArr.length; i++) {
+					let documentKey = getKey(documentArr[i]);
+					if (documentKey) {
+						documentCount[documentKey] = (documentCount[documentKey] || 0) + 1;
+					}
+				}
+
+				let newDocumentArr = [], isChanged = false, done = Object.create(null), updates = [], removed = [];
+				for (let i = 0; i < documentArr.length; i++) {
+					let item = documentArr[i];
+					let documentKey = getKey(item);
+					let entry = documentKey && !(documentKey in done) && documentKey in byDocumentKey ? byDocumentKey[documentKey] : null;
+					if (!entry) {
+						newDocumentArr.push(item);
+						continue;
+					}
+					done[documentKey] = true;
+					if (entry.snapshot.isRenamed && documentCount[documentKey] > 1) {
+						// renamed by an earlier list, and another editor gave a function the same name
+						// meanwhile: which of them is the renamed one is not known, both stay as they are
+						newDocumentArr.push(item);
+					} else if (!entry.item && !entry.isRemovable) {
+						newDocumentArr.push(item); // a later list showed it, this one may not know it
+					} else if (!entry.item) {
+						isChanged = true; // removed in the list
+						removed.push(entry.listKey);
+					} else if (isEdited(entry)) {
+						let changedItem = Object.assign({}, item);
+						changedItem["name"] = entry.item["name"];
+						changedItem["value"] = entry.item["value"];
+						newDocumentArr.push(changedItem);
+						updates.push({entry: entry, item: changedItem});
+						isChanged = true;
+					} else {
+						newDocumentArr.push(item);
+					}
+				}
+				// edited in the list while another editor removed it: the edit is kept in the document
+				for (let documentKey in byDocumentKey) {
+					if (!(documentKey in done)) {
+						let entry = byDocumentKey[documentKey];
+						if (isEdited(entry)) {
+							let addedItem = {"name": entry.item["name"], "value": entry.item["value"]};
+							if (0 === documentKey.indexOf("g:")) {
+								addedItem["guid"] = documentKey.substring(2); // its own guid, not the one of the list
+							}
+							newDocumentArr.push(addedItem);
+							updates.push({entry: entry, item: addedItem});
+							isChanged = true;
+						} else if (!entry.item && entry.isRemovable) {
+							removed.push(entry.listKey); // removed in the list and by another editor
+						}
+					}
+				}
+				// edited in this list while a list sent before removed it (the dialog, while a plugin
+				// removed the function): added again as well, unless the document has a function of
+				// that guid or name by now
+				let newDocumentKeys = Object.create(null);
+				for (let i = 0; i < newDocumentArr.length; i++) {
+					let key = getKey(newDocumentArr[i]);
+					if (key) {
+						newDocumentKeys[key] = true;
+					}
+				}
+				for (let i = 0; i < removedEntries.length; i++) {
+					let entry = removedEntries[i];
+					let documentKey = entry.snapshot.documentKey;
+					if (isEdited(entry)) {
+						let addedItem = {"name": entry.item["name"], "value": entry.item["value"]};
+						if (0 === documentKey.indexOf("g:")) {
+							addedItem["guid"] = documentKey.substring(2);
+						}
+						let addedKey = getKey(addedItem);
+						if (addedKey && !(addedKey in newDocumentKeys)) {
+							newDocumentKeys[addedKey] = true;
+							newDocumentArr.push(addedItem);
+							updates.push({entry: entry, item: addedItem});
+							isChanged = true;
+						}
+					}
+				}
+
+				if (isChanged) {
+					let newDocumentObj = Object.assign({}, documentObj || {});
+					newDocumentObj["macrosArray"] = newDocumentArr;
+					if (this.changeDocumentCustomFunctions(newDocumentObj)) {
+						this.updateCustomFunctionsShown(shown, updates, removed, newDocumentArr);
+					}
+				}
+			}
+
+			AscCommon.setLocalStorageItem(AscCommon.customFunctionsStorageId, userObj);
+			this.registerCustomFunctionsLibrary(userObj);
 		}
 		catch (err) {
 			console.log("SetCustomFunctions method error! Please check your code...");
+		}
+	};
+
+	/**
+	 * After SetCustomFunctions changed the document, the record of the list follows it, so that the
+	 * same list sent again (a plugin calls SetCustomFunctions twice) changes nothing more. Entries
+	 * removed in the list are marked as removed: they match no function of the document any more,
+	 * and another list taken with this one (the dialog, while a plugin removed the function) adds
+	 * one of them again only if it edited it and the document has no function of that guid or name
+	 * by then. A function without a guid that was renamed is followed to the entry the document has
+	 * now, when that entry is known to be this one (no other entry of the document or of the record
+	 * has the new name), and the record keeps what the rename wrote, so that the same entry sent
+	 * again counts as unchanged. Otherwise the entry, and every other entry of the record that stands
+	 * for a function of the new name, is marked as left: such entries of a list leave the document as
+	 * it is, and the next list shows a function of that name under a new guid of the list. The name
+	 * and code in the record stay what the list showed, so that another list taken with it is
+	 * compared with what it showed.
+	 * @param {Object} shown - the record SetCustomFunctions used
+	 * @param {Array} updates - {entry, item}: the entry of the record and what the document has now
+	 * @param {Array} removed - the keys of the list of the entries removed in it
+	 * @param {Array} documentArr - the functions the document has now
+	 */
+	spreadsheet_api.prototype.updateCustomFunctionsShown = function(shown, updates, removed, documentArr) {
+		let getKey = AscCommon.getCustomFunctionKey;
+		for (let i = 0; i < removed.length; i++) {
+			if (removed[i] in shown.doc) {
+				shown.doc[removed[i]] = Object.assign({}, shown.doc[removed[i]], {isRemoved: true});
+			}
+		}
+		let count = Object.create(null);
+		for (let i = 0; i < documentArr.length; i++) {
+			let key = getKey(documentArr[i]);
+			if (key) {
+				count[key] = (count[key] || 0) + 1;
+			}
+		}
+		// the entry of the document each entry of the record stands for once this change is in
+		let newKeys = Object.create(null);
+		for (let key in shown.doc) {
+			if (!shown.doc[key].isRemoved && !shown.doc[key].isLeft) {
+				newKeys[key] = shown.doc[key].documentKey;
+			}
+		}
+		for (let i = 0; i < updates.length; i++) {
+			newKeys[updates[i].entry.listKey] = getKey(updates[i].item);
+		}
+		let leftKeys = Object.create(null);
+		for (let i = 0; i < updates.length; i++) {
+			let listKey = updates[i].entry.listKey;
+			let snapshot = updates[i].entry.snapshot;
+			let oldDocumentKey = snapshot.documentKey;
+			let documentKey = getKey(updates[i].item);
+			if (snapshot.isRemoved) {
+				// added again: it is in the document once more
+				let added = Object.assign({}, snapshot);
+				delete added.isRemoved;
+				shown.doc[listKey] = added;
+			}
+			if (documentKey === oldDocumentKey || listKey === documentKey) {
+				continue;
+			}
+			let listGuid = listKey.substring(2);
+			if (this.customFunctionsListGuids && this.customFunctionsListGuids[oldDocumentKey] === listGuid) {
+				delete this.customFunctionsListGuids[oldDocumentKey];
+			}
+			let isTaken = false;
+			for (let key in newKeys) {
+				if (key !== listKey && newKeys[key] === documentKey) {
+					isTaken = true; // another entry of the record stands for an entry of the new name
+				}
+			}
+			if (!documentKey || 1 !== count[documentKey] || isTaken) {
+				// no entry, or not one entry only, is known to be this one: this entry of the list is
+				// not matched with the document again, nor is any other entry of the record that
+				// stands for an entry of the new name (marked below)
+				shown.doc[listKey] = Object.assign({}, shown.doc[listKey], {isLeft: true});
+				if (documentKey) {
+					leftKeys[documentKey] = true;
+				}
+				continue;
+			}
+			shown.doc[listKey] = {documentKey: documentKey, name: snapshot.name, value: snapshot.value, isRenamed: true,
+				written: {name: updates[i].item["name"], value: updates[i].item["value"]}};
+			// the next list shows it under the same guid of the list
+			if (!this.customFunctionsListGuids) {
+				this.customFunctionsListGuids = Object.create(null);
+			}
+			this.customFunctionsListGuids[documentKey] = listGuid;
+		}
+		for (let key in shown.doc) {
+			let snapshot = shown.doc[key];
+			if (!snapshot.isRemoved && !snapshot.isLeft && newKeys[key] in leftKeys) {
+				shown.doc[key] = Object.assign({}, snapshot, {isLeft: true});
+			}
+		}
+		// the next list shows a function of such a name under a new guid of the list, so that a list
+		// taken before (with the guid of another function of that name) is not matched with it
+		for (let leftKey in leftKeys) {
+			if (this.customFunctionsListGuids && leftKey in this.customFunctionsListGuids) {
+				delete this.customFunctionsListGuids[leftKey];
+			}
+		}
+	};
+
+	/**
+	 * Takes custom functions that came with a change from another editor (or with the changes
+	 * replayed when the document opens). They become functions of the document: they are not
+	 * written into this user's own library, and they are evaluated only if the user allowed
+	 * the macros of this document.
+	 * @param {string} jsonString
+	 */
+	spreadsheet_api.prototype.SetDocumentCustomFunctions = function(jsonString) {
+		if (!this.wbModel) {
+			return;
+		}
+
+		let obj = AscCommonExcel.safeJsonParse(jsonString);
+		this.wbModel.fileCustomFunctions = (obj && "object" === typeof obj) ? obj : null;
+
+		if (this.isDocumentCustomFunctionsAllowed()) {
+			this.registerCustomFunctionsLibrary();
+		} else if (this.isDocumentLoadComplete && !this.documentMacrosAsked && !this.disableAutostartMacros
+			&& this.macros && this.hasDocumentCustomFunctions()) {
+			// ask once, as for a document that is opened with custom functions
+			this.documentMacrosAsked = true;
+			this.sendEvent("asc_onRunAutostartMacroses");
 		}
 	};
 

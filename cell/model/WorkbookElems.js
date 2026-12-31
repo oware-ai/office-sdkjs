@@ -611,7 +611,8 @@ var g_oFontProperties = {
 		u: 5,
 		s: 6,
 		c: 7,
-		va: 8
+		va: 8,
+		kept: 9
 	};
 
 	/** @constructor */
@@ -627,16 +628,21 @@ var g_oFontProperties = {
 		this.va = null;
 		this.skip = null;
 		this.repeat = null;
+		// Properties that are only saved again: "type:value;type:value"
+		this.kept = null;
 
 		this._hash;
 		this._index;
 	}
+	// These belong to the font name
+	Font.KeptFamily = 201;
+	Font.KeptCharset = 202;
 	Font.prototype.Properties = g_oFontProperties;
 	Font.prototype.getHash = function() {
 		if(!this._hash){
 			var color = this.c ? this.c.getHash() : '';
 			this._hash = this.fn + '|' +this.scheme + '|' +this.fs + '|' +this.b + '|' +this.i + '|' +this.u + '|' +
-				this.s + '|' + color + '|' +this.va + '|' + this.skip + '|' +this.repeat;
+				this.s + '|' + color + '|' +this.va + '|' + this.skip + '|' +this.repeat + (this.kept ? '|' + this.kept : '');
 		}
 		return this._hash;
 	};
@@ -674,6 +680,31 @@ var g_oFontProperties = {
 		this.va = font.va;
 		this.skip = font.skip;
 		this.repeat = font.repeat;
+		this.kept = font.kept;
+	};
+	Font.prototype.addKept = function(type, val) {
+		this.kept = (this.kept ? this.kept + ";" : "") + type + ":" + val;
+	};
+	/**
+	 * @param {function(number, number)} callback gets type and value
+	 */
+	Font.prototype.forEachKept = function(callback) {
+		if (this.kept) {
+			this.kept.split(";").forEach(function (item) {
+				const parts = item.split(":");
+				callback(parseInt(parts[0]), parseInt(parts[1]));
+			});
+		}
+	};
+	Font.prototype.removeKeptOfName = function() {
+		const old = new Font();
+		old.kept = this.kept;
+		this.kept = null;
+		old.forEachKept((type, val) => {
+			if (Font.KeptFamily !== type && Font.KeptCharset !== type) {
+				this.addKept(type, val);
+			}
+		});
 	};
 	Font.prototype.assignFromObject = function(font) {
 		if (null != font.fn) {
@@ -708,6 +739,9 @@ var g_oFontProperties = {
 		}
 		if (null != font.repeat) {
 			this.setRepeat(font.repeat);
+		}
+		if (null != font.kept) {
+			this.kept = font.kept;
 		}
 	};
     Font.prototype.assignFromTextPr = function (textPr) {
@@ -756,12 +790,13 @@ var g_oFontProperties = {
 		}
 		oRes.skip = this.skip || font.skip;
 		oRes.repeat = this.repeat || font.repeat;
+		oRes.kept = this.fn ? this.kept : (this.kept || font.kept);
 		return oRes;
 	};
 	Font.prototype.isEqual = function (font) {
 		var bRes = this.fs == font.fs && this.b == font.b && this.i == font.i && this.u == font.u && this.s == font.s &&
 			g_oColorManager.isEqual(this.c, font.c) && this.va == font.va && this.skip == font.skip &&
-			this.repeat == font.repeat;
+			this.repeat == font.repeat && this.kept == font.kept;
 		if (bRes) {
 			var schemeThis = this.getScheme();
 			var schemeOther = font.getScheme();
@@ -821,6 +856,9 @@ var g_oFontProperties = {
 		if (this.repeat != oFont.repeat) {
 			this.repeat = oDefVal.repeat;
 		}
+		if (this.kept != oFont.kept) {
+			this.kept = oDefVal.kept;
+		}
 	};
 	Font.prototype.subtractEqual = function (oFont, oDefVal) {
 		if (this.fn === oFont.fn) {
@@ -856,11 +894,17 @@ var g_oFontProperties = {
 		if (this.repeat === oFont.repeat) {
 			this.repeat = oDefVal.repeat;
 		}
+		if (this.kept === oFont.kept) {
+			this.kept = oDefVal.kept;
+		}
 	};
 	Font.prototype.getName = function () {
 		return this.fn || g_oDefaultFormat.Font.fn;
 	};
 	Font.prototype.setName = function (val) {
+		if (this.kept && this.fn !== val) {
+			this.removeKeptOfName();
+		}
 		return this.fn = val;
 	};
 	Font.prototype.getScheme = function () {
@@ -952,6 +996,8 @@ var g_oFontProperties = {
 				return this.c;
 			case this.Properties.va:
 				return this.va;
+			case this.Properties.kept:
+				return this.kept;
 		}
 	};
 	Font.prototype.setProperty = function (nType, value) {
@@ -982,6 +1028,9 @@ var g_oFontProperties = {
 				break;
 			case this.Properties.va:
 				this.va = value;
+				break;
+			case this.Properties.kept:
+				this.kept = value;
 				break;
 		}
 	};
@@ -1099,7 +1148,21 @@ var g_oFontProperties = {
 					break;
 			}
 		}
-		stream.Skip2(3);
+		const family = stream.GetUChar();
+		if (family > 0) {
+			this.addKept(Font.KeptFamily, family);
+		}
+		const charset = stream.GetUChar();
+		if (charset > 0) {
+			this.addKept(Font.KeptCharset, charset);
+		}
+		// condense, extend, outline, shadow
+		[[203, 0x40], [204, 0x80], [205, 0x10], [206, 0x20]].forEach(flag => {
+			if (0 !== (grbit & flag[1])) {
+				this.addKept(flag[0], 1);
+			}
+		});
+		stream.Skip2(1);
 
 		var xColorType = stream.GetUChar();
 		var index = stream.GetUChar();
@@ -4017,6 +4080,7 @@ var g_oFontProperties = {
 		this.iv = null;
 		this.dd = false;
 		this.du = false;
+		this.outline = null; // the format of a table or a rule has borders between the cells
 
 		this._hash = null;
 		this._index;
@@ -4031,7 +4095,8 @@ var g_oFontProperties = {
 		ih: 5,
 		iv: 6,
 		dd: 7,
-		du: 8
+		du: 8,
+		outline: 9
 	};
 	Border.prototype.getHash = function() {
 		if (!this._hash) {
@@ -4044,6 +4109,7 @@ var g_oFontProperties = {
 			this._hash += (this.iv ? this.iv.getHash() : '') + '|';
 			this._hash += this.dd + '|';
 			this._hash += this.du;
+			this._hash += null != this.outline ? '|' + this.outline : '';
 		}
 		return this._hash;
 	};
@@ -4150,7 +4216,8 @@ var g_oFontProperties = {
 		return BorderProp.prototype.isEqual2(this.l, val.l) && BorderProp.prototype.isEqual2(this.t, val.t)
 			&& BorderProp.prototype.isEqual2(this.r, val.r) && BorderProp.prototype.isEqual2(this.b, val.b)
 			&& BorderProp.prototype.isEqual2(this.d, val.d) && this.dd === val.dd && this.du === val.du
-			&& BorderProp.prototype.isEqual2(this.ih, val.ih) && BorderProp.prototype.isEqual2(this.iv, val.iv);
+			&& BorderProp.prototype.isEqual2(this.ih, val.ih) && BorderProp.prototype.isEqual2(this.iv, val.iv)
+			&& this.outline === val.outline;
 	};
 	Border.prototype.clone = function () {
 		var res = new Border();
@@ -4163,6 +4230,7 @@ var g_oFontProperties = {
 		res.iv = this.iv ? this.iv.clone() : null;
 		res.dd = this.dd;
 		res.du = this.du;
+		res.outline = this.outline;
 		return res;
 	};
 	Border.prototype.clean = function () {
@@ -4270,6 +4338,8 @@ var g_oFontProperties = {
 			case this.Properties.du:
 				return this.du;
 				break;
+			case this.Properties.outline:
+				return this.outline;
 		}
 	};
 	Border.prototype.setProperty = function (nType, value) {
@@ -4300,6 +4370,9 @@ var g_oFontProperties = {
 				break;
 			case this.Properties.du:
 				this.du = value;
+				break;
+			case this.Properties.outline:
+				this.outline = value;
 				break;
 		}
 	};
@@ -4390,6 +4463,9 @@ var g_oFontProperties = {
 			val = g_oDefaultFormat.NumAbs;
 		this.f = val.f;
 		this.id = val.id;
+		// The number of a built-in format that the file has with a text of its own, e.g. 41 to 44 in many languages.
+		// Shown is the text, but Excel knows the format of the region by its number
+		this.fileId = val.fileId;
 
 		this._hash;
 		this._index;
@@ -4398,7 +4474,7 @@ var g_oFontProperties = {
 	Num.prototype.Properties = g_oNumProperties;
 	Num.prototype.getHash = function () {
 		if (!this._hash) {
-			this._hash = this.f + '|' + this.id;
+			this._hash = this.f + '|' + this.id + (this.fileId ? '|' + this.fileId : '');
 		}
 		return this._hash;
 	};
@@ -4436,6 +4512,7 @@ var g_oFontProperties = {
 	Num.prototype.setFormat = function (f, opt_id) {
 		this.f = f;
 		this.id = opt_id;
+		this.fileId = undefined;
 	};
 	Num.prototype.getFormat = function () {
 		return (null != this.id) ? (AscCommon.getFormatByStandardId(this.id) || this.f) : this.f;
@@ -4526,7 +4603,8 @@ var g_oFontProperties = {
 		applyProtection: 8,
 		hidden: 9,
 		locked: 10,
-		checkbox: 11
+		checkbox: 11,
+		phonetic: 12
     };
 
     /** @constructor */
@@ -4544,6 +4622,7 @@ var g_oFontProperties = {
         this.locked = null;
         this.hidden = null;
         this.checkbox = null;
+        this.phonetic = null; // show how the text is read (furigana), only kept
 
         //inner
         this._hash;
@@ -4566,6 +4645,7 @@ var g_oFontProperties = {
             this._hash += this.locked + '|';
             this._hash += this.hidden + '|';
             this._hash += this.checkbox + '|';
+            this._hash += this.phonetic + '|';
         }
         return this._hash;
     };
@@ -4650,6 +4730,7 @@ var g_oFontProperties = {
             cache.locked = this._mergeProperty(null, xfs.locked, this.locked);
             cache.hidden = this._mergeProperty(null, xfs.hidden, this.hidden);
             cache.checkbox = this._mergeProperty(null, xfs.checkbox, this.checkbox);
+            cache.phonetic = this._mergeProperty(null, xfs.phonetic, this.phonetic);
             cache = g_StyleCache.addXf(cache);
             this.setOperationCache("merge", xfIndexNumber, cache);
         }
@@ -4675,6 +4756,7 @@ var g_oFontProperties = {
         res.locked = this.locked;
         res.hidden = this.hidden;
         res.checkbox = this.checkbox;
+        res.phonetic = this.phonetic;
 
         return res;
     };
@@ -4682,7 +4764,7 @@ var g_oFontProperties = {
 		return this.font === xfs.font && this.fill === xfs.fill && this.border === xfs.border && this.num === xfs.num &&
 			this.align === xfs.align && this.QuotePrefix === xfs.QuotePrefix && this.PivotButton === xfs.PivotButton &&
 			this.XfId === xfs.XfId && this.applyProtection === xfs.applyProtection && this.locked === xfs.locked &&
-			this.hidden === xfs.hidden && this.checkbox === xfs.checkbox;
+			this.hidden === xfs.hidden && this.checkbox === xfs.checkbox && this.phonetic === xfs.phonetic;
     };
     CellXfs.prototype.getType = function () {
         return UndoRedoDataTypes.StyleXfs;
@@ -4716,6 +4798,8 @@ var g_oFontProperties = {
                 return this.hidden;
             case this.Properties.checkbox:
                 return this.checkbox;
+            case this.Properties.phonetic:
+                return this.phonetic;
         }
     };
     CellXfs.prototype.setProperty = function (nType, value) {
@@ -4755,6 +4839,9 @@ var g_oFontProperties = {
                 break;
             case this.Properties.checkbox:
                 this.checkbox = value;
+                break;
+            case this.Properties.phonetic:
+                this.phonetic = value;
                 break;
         }
     };
@@ -6094,7 +6181,8 @@ StyleManager.prototype =
 		Ref: 0,
 		Location: 1,
 		Hyperlink: 2,
-		Tooltip: 3
+		Tooltip: 3,
+		Display: 4
 	};
 	/** @constructor */
 	function Hyperlink() {
@@ -6102,6 +6190,7 @@ StyleManager.prototype =
 		this.Ref = null;
 		this.Hyperlink = null;
 		this.Tooltip = null;
+		this.Display = null; // Only saved again
 		// Components of Location
 		this.Location = null;
 		this.LocationSheet = null;
@@ -6132,6 +6221,7 @@ StyleManager.prototype =
 			oNewHyp.Hyperlink = this.Hyperlink;
 		if (null !== this.Tooltip)
 			oNewHyp.Tooltip = this.Tooltip;
+		oNewHyp.Display = this.Display;
 		if (null !== this.bVisited)
 			oNewHyp.bVisited = this.bVisited;
 		return oNewHyp;
@@ -6248,6 +6338,7 @@ StyleManager.prototype =
 			case this.Properties.Location: return this.getLocation();
 			case this.Properties.Hyperlink: return this.Hyperlink;
 			case this.Properties.Tooltip: return this.Tooltip;
+			case this.Properties.Display: return this.Display;
 		}
 	};
 	Hyperlink.prototype.setProperty = function (nType, value) {
@@ -6265,6 +6356,7 @@ StyleManager.prototype =
 			case this.Properties.Location: this.setLocation(value);break;
 			case this.Properties.Hyperlink: this.Hyperlink = value;break;
 			case this.Properties.Tooltip: this.Tooltip = value;break;
+			case this.Properties.Display: this.Display = value;break;
 		}
 	};
 	Hyperlink.prototype.applyCollaborative = function (nSheetId, collaborativeEditing) {
@@ -6339,6 +6431,8 @@ StyleManager.prototype =
 		this.nOutlineLevelCol = 0;
 		this.nOutlineLevelRow = 0;
 		this.oAllRow = null;
+		// The height as the file has it: the view puts the height it measured into oAllRow
+		this.dFileRowHeight = null;
 	}
 	SheetFormatPr.prototype.clone = function () {
 		var oRes = new SheetFormatPr();
@@ -6346,10 +6440,17 @@ StyleManager.prototype =
 		oRes.dDefaultColWidth = this.dDefaultColWidth;
 		oRes.nOutlineLevelCol = this.nOutlineLevelCol;
 		oRes.nOutlineLevelRow = this.nOutlineLevelRow;
+		oRes.dFileRowHeight = this.dFileRowHeight;
 		if (null != this.oAllRow) {
 			oRes.oAllRow = this.oAllRow.clone();
 		}
 		return oRes;
+	};
+	SheetFormatPr.prototype.getRowHeightForFile = function () {
+		if (!this.oAllRow || this.oAllRow.getCustomHeight()) {
+			return this.oAllRow && this.oAllRow.h;
+		}
+		return this.dFileRowHeight || this.oAllRow.h;
 	};
 	SheetFormatPr.prototype.correction = function () {
 		if (null !== this.dDefaultColWidth && 0 > this.dDefaultColWidth) {
@@ -6367,6 +6468,7 @@ StyleManager.prototype =
 		this.xfs = null;
 		this.outlineLevel = 0;
 		this.collapsed = false;
+		this.phonetic = false; // the editor doesn't use it
 
 		this.widthPx = null;
 		this.charCount = null;
@@ -6390,7 +6492,7 @@ StyleManager.prototype =
 	Col.prototype.isEqual = function (obj) {
 		var bRes = this.BestFit == obj.BestFit && this.hd == obj.hd && this.width == obj.width &&
 			this.CustomWidth == obj.CustomWidth && this.outlineLevel == obj.outlineLevel &&
-			this.collapsed == obj.collapsed;
+			this.collapsed == obj.collapsed && this.phonetic === obj.phonetic;
 		if (bRes) {
 			if (null != this.xfs && null != obj.xfs) {
 				bRes = this.xfs.isEqual(obj.xfs);
@@ -6403,7 +6505,7 @@ StyleManager.prototype =
 	};
 	Col.prototype.isEmpty = function () {
 		return null == this.BestFit && null == this.hd && null == this.width && null == this.xfs &&
-			null == this.CustomWidth && 0 === this.outlineLevel && false == this.collapsed;
+			null == this.CustomWidth && 0 === this.outlineLevel && false == this.collapsed && !this.phonetic;
 	};
 	Col.prototype.isUpdateScroll = function () {
 		//TODO temporary added check on CustomWidth -> nColsCount common for scroll/draw. need separate nColsCount for draw and for scroll
@@ -6435,6 +6537,7 @@ StyleManager.prototype =
 		}
 		oNewCol.outlineLevel = this.outlineLevel;
 		oNewCol.collapsed = this.collapsed;
+		oNewCol.phonetic = this.phonetic;
 
 		if (null != this.widthPx) {
 			oNewCol.widthPx = this.widthPx;
@@ -6760,6 +6863,24 @@ StyleManager.prototype =
 	var g_nRowFlag_Collapsed = 32;
 	var g_nRowFlag_hdView = 64;
 
+	// What the editor doesn't use of a row: thickTop, thickBot and ph as they are in the file, and 1 + the index of its
+	// dyDescent in the list. 16 bits
+	const g_nRowKept_dyDescent = 3;
+	const g_nRowKept_maxDescents = 8190;
+	const g_arrRowDescents = [];
+	const g_mapRowDescents = new Map();
+	function getKeptOfRow(extra1, extra3, descent) {
+		let index = 0;
+		if (descent > 0) {
+			index = g_mapRowDescents.get(descent) || 0;
+			if (!index && g_arrRowDescents.length < g_nRowKept_maxDescents) {
+				index = g_arrRowDescents.push(descent);
+				g_mapRowDescents.set(descent, index);
+			}
+		}
+		return (extra1 & 3) | ((extra3 & 1) << 2) | (index << g_nRowKept_dyDescent);
+	}
+
 	/**
 	 * @constructor
 	 */
@@ -6770,6 +6891,7 @@ StyleManager.prototype =
 		this.h = null;
 		this.outlineLevel = 0;
 		this.flags = g_nRowFlag_init;
+		this.kept = 0;
 		this._hasChanged = false;
 
 		this._tempCell = new AscCommonExcel.Cell(worksheet);
@@ -6780,6 +6902,7 @@ StyleManager.prototype =
 		this.h = null;
 		this.outlineLevel = 0;
 		this.flags = g_nRowFlag_init;
+		this.kept = 0;
 		this._hasChanged = false;
 	};
 	Row.prototype.saveContent = function (opt_inCaseOfChange) {
@@ -6794,7 +6917,7 @@ StyleManager.prototype =
 				flagToSave |= g_nRowFlag_NullHeight;
 				heightToSave = 0;
 			}
-			sheetMemory.setInt32(this.index, 0, flagToSave | (this.outlineLevel << 8));
+			sheetMemory.setInt32(this.index, 0, flagToSave | (this.outlineLevel << 8) | (this.kept << 16));
 			sheetMemory.setInt32(this.index, 4, xfSave);
 			sheetMemory.setFloat64(this.index, 8, heightToSave);
 		}
@@ -6810,6 +6933,7 @@ StyleManager.prototype =
 			if (0 != (g_nRowFlag_init & this.flags)) {
 				this.xfs = g_StyleCache.getXf(sheetMemory.getInt32(this.index, 4));
 				this.outlineLevel = (mix >> 8) & 0xff;
+				this.kept = mix >>> 16;
 				if (0 !== (g_nRowFlag_NullHeight & this.flags)) {
 					this.flags &= ~g_nRowFlag_NullHeight;
 					this.h = null;
@@ -6838,6 +6962,7 @@ StyleManager.prototype =
 		var oNewRow = new Row(oNewWs);
 		oNewRow.index = this.index;
 		oNewRow.flags = this.flags;
+		oNewRow.kept = this.kept;
 		if (null != this.xfs) {
 			oNewRow.xfs = this.xfs;
 		}
@@ -6851,6 +6976,7 @@ StyleManager.prototype =
 	};
 	Row.prototype.copyFrom = function (row) {
 		this.flags = row.flags;
+		this.kept = row.kept;
 		if (null != row.xfs) {
 			this.xfs = row.xfs;
 		}
@@ -7226,8 +7352,9 @@ StyleManager.prototype =
 		this.setIndex(stream.GetULongLE() & 0xFFFFF);
 		var style = stream.GetULongLE();
 		var ht = stream.GetUShortLE();
-		stream.Skip2(1);
+		var byteExtra1 = stream.GetUChar();
 		var byteExtra2 = stream.GetUChar();
+		this.readKept(stream, byteExtra1, end);
 		this.setOutlineLevel(byteExtra2 & 0x7, null, true);
 		if (0 !== (byteExtra2 & 0x8)) {
 			this.setCollapsed(true);
@@ -7249,13 +7376,18 @@ StyleManager.prototype =
 		}
 		stream.Seek2(end);
 	};
+	Row.prototype.readKept = function(stream, byteExtra1, end) {
+		const byteExtra3 = stream.GetUChar();
+		stream.Skip2(4); // ccolspan
+		this.kept = getKeptOfRow(byteExtra1, byteExtra3, end - stream.GetCurPos() >= 4 ? stream.GetULongLE() : 0);
+	};
 	Row.prototype.isEqualForXLSB = function(row) {
-		return this.xfs === row.xfs && this.h === row.h && this.outlineLevel === row.outlineLevel &&
+		return this.kept === row.kept && this.xfs === row.xfs && this.h === row.h && this.outlineLevel === row.outlineLevel &&
 			this.getCollapsed() === row.getCollapsed() && this.getHidden() === row.getHidden() &&
 			this.getCustomHeight() === row.getCustomHeight();
 	};
 	Row.prototype.toXLSB = function(stream, offsetIndex, stylesForWrite) {
-		stream.XlsbStartRecord(AscCommonExcel.XLSB.rt_ROW_HDR, 17);
+		stream.XlsbStartRecord(AscCommonExcel.XLSB.rt_ROW_HDR, 21);
 		stream.WriteULong((this.index + offsetIndex) & 0xFFFFF);
 		var nS = 0;
 		if (this.xfs) {
@@ -7267,7 +7399,7 @@ StyleManager.prototype =
 			nHt = (this.h * 20) & 0x1FFF;
 		}
 		stream.WriteUShort(nHt);
-		stream.WriteByte(0);
+		stream.WriteByte(this.kept & 3);
 		var byteExtra2 = 0;
 		if (this.outlineLevel > 0) {
 			byteExtra2 |= this.outlineLevel & 0x7;
@@ -7285,10 +7417,12 @@ StyleManager.prototype =
 			byteExtra2 |= 0x40;
 		}
 		stream.WriteByte(byteExtra2);
-		stream.WriteByte(0);
+		stream.WriteByte((this.kept >> 2) & 1);
 		stream.WriteULong(0);
+		stream.WriteULong(g_arrRowDescents[(this.kept >> g_nRowKept_dyDescent) - 1] || 0);
 		stream.XlsbEndRecord();
-		return 0 === nS && 0 === nHt && 0 === byteExtra2;
+		// Nothing is lost with the descent of a row that has nothing else
+		return 0 === nS && 0 === nHt && 0 === byteExtra2 && 0 === (this.kept & 7);
 	};
 	Row.prototype.onStartNode = function(elem, attr, uq, tagend, getStrNode) {
 		var attrVals;
@@ -7421,7 +7555,9 @@ var g_oCCellValueProperties = {
 		text: 0,
 		multiText: 1,
 		number: 2,
-		type: 3
+		type: 3,
+		richValue: 4,
+		phonetic: 5
 	};
 
 function CCellValue(opt_cell)
@@ -7431,11 +7567,15 @@ function CCellValue(opt_cell)
 		this.multiText = opt_cell.multiText;
 		this.number = opt_cell.number;
 		this.type = opt_cell.type;
+		this.richValue = opt_cell.getRichValue ? opt_cell.getRichValue() : null;
+		this.phonetic = opt_cell.getPhonetic ? opt_cell.getPhonetic() : null;
 	} else {
 		this.text = null;
 		this.multiText = null;
 		this.number = null;
 		this.type = CellValueType.Number;
+		this.richValue = null;
+		this.phonetic = null;
 	}
 }
 CCellValue.prototype =
@@ -7450,6 +7590,10 @@ CCellValue.prototype =
 		if(this.number != val.number)
 			return false;
 		if(this.type != val.type)
+			return false;
+		if(this.richValue != (val.getRichValue ? val.getRichValue() : val.richValue))
+			return false;
+		if(this.phonetic != (val.getPhonetic ? val.getPhonetic() : val.phonetic))
 			return false;
 		if(null != this.multiText && null != val.multiText)
 		{
@@ -7489,6 +7633,8 @@ CCellValue.prototype =
 			case this.Properties.multiText: return this.multiText;break;
 			case this.Properties.number: return this.number;break;
 			case this.Properties.type: return this.type;break;
+			case this.Properties.richValue: return this.richValue;
+			case this.Properties.phonetic: return this.phonetic;
 		}
 	},
 	setProperty : function(nType, value)
@@ -7499,6 +7645,8 @@ CCellValue.prototype =
 			case this.Properties.multiText: this.multiText = value;break;
 			case this.Properties.number: this.number = value;break;
 			case this.Properties.type: this.type = value;break;
+			case this.Properties.richValue: this.richValue = value;break;
+			case this.Properties.phonetic: this.phonetic = value;break;
 		}
 	},
 	getTextValue : function(num)
@@ -8510,6 +8658,9 @@ function RangeDataManagerElem(bbox, data)
 		this.altText = null;
 		this.altTextSummary = null;
 
+		// properties from the file that the editor doesn't use but writes back
+		this.preserved = null;
+
 		this.result = null;
 		this.handlers = handlers;
 	}
@@ -8551,6 +8702,7 @@ function RangeDataManagerElem(bbox, data)
 
 		res.altText = this.altText;
 		res.altTextSummary = this.altTextSummary;
+		res.preserved = this.preserved;
 
 		return res;
 	};
@@ -8581,6 +8733,43 @@ function RangeDataManagerElem(bbox, data)
 		for (let i = 0; i < this.TableColumns.length; ++i) {
 			this.TableColumns[i].forEachFormula(callback);
 		}
+	};
+	/**
+	 * Puts the column formulas into the empty cells of rows that were just added.
+	 * @param {Worksheet} ws
+	 * @param {number} r1 first added row
+	 * @param {number} r2 last added row
+	 */
+	TablePart.prototype.fillCalculatedColumns = function (ws, r1, r2) {
+		const data = this.getRangeWithoutHeaderFooter();
+		if (!data || !this.TableColumns) {
+			return;
+		}
+		r1 = Math.max(r1, data.r1);
+		r2 = Math.min(r2, data.r2);
+		for (let i = 0; i < this.TableColumns.length && r1 <= r2; ++i) {
+			const column = this.TableColumns[i];
+			if (column.canFillCalculatedColumn(ws, data, data.c1 + i, r1, r2)) {
+				ws.getRange3(r1, data.c1 + i, r2, data.c1 + i)._foreach(function (cell) {
+					if (cell.isNullText()) {
+						cell.setFormula(column.getCalculatedColumnFormula(cell.nRow - data.r1));
+					}
+				});
+			}
+		}
+	};
+	/**
+	 * Column formulas are written for the first data row: moves them when that row changes.
+	 * @param {number} count
+	 */
+	TablePart.prototype.moveCalculatedColumnsBase = function (count) {
+		this.TableColumns && this.TableColumns.forEach(function (column) {
+			const oldFormula = column.getCalculatedColumnFormula();
+			const newFormula = column.getCalculatedColumnFormula(count);
+			if (null !== newFormula && oldFormula !== newFormula && -1 === newFormula.indexOf("#REF!")) {
+				column.changeCalculatedColumnFormula(newFormula);
+			}
+		});
 	};
 	TablePart.prototype.moveRef = function (col, row) {
 		let ref = this.Ref.clone();
@@ -9624,7 +9813,18 @@ function RangeDataManagerElem(bbox, data)
 		return result;
 	};
 
+	// They may have been read before the values changed
+	function resetFilterIcons(autoFilter, columns, newColumn) {
+		(columns || autoFilter.FilterColumns || []).concat(newColumn || []).forEach(function(column) {
+			let filter = (column.filter || column).IconFilter;
+			if (filter) {
+				filter.resetIcons();
+			}
+		});
+	}
+
 	AutoFilter.prototype.setRowHidden = function(worksheet, newFilterColumn, opt_columnsFilter) {
+		resetFilterIcons(this, opt_columnsFilter, newFilterColumn);
 		var startRow = this.Ref.r1 + 1;
 		var endRow = this.Ref.r2;
 
@@ -10026,6 +10226,9 @@ function RangeDataManagerElem(bbox, data)
 		this.dxf = null;
 		this.CalculatedColumnFormula = null;
 
+		// properties from the file that the editor doesn't use but writes back
+		this.preserved = null;
+
 		// formed on save
 		this.queryTableFieldId = null;
 		this.uniqueName = null;
@@ -10045,6 +10248,37 @@ function RangeDataManagerElem(bbox, data)
 	}
 
 	TableColumn.prototype.onFormulaEvent = function (type, eventData) {
+	};
+	/**
+	 * Called before the calculated-column formula follows a change of the sheet (see CalculatedColumnFormula.js)
+	 */
+	TableColumn.prototype.onCalculatedColumnFormulaEvent = function (eventData) {
+		// Undo of a new name renames the formula by itself, undo of a move can't bring lost references back
+		const notifyData = eventData.notifyData;
+		const types = AscCommon.c_oNotifyType;
+		if (types.Shift === notifyData.type || types.Move === notifyData.type || types.Delete === notifyData.type ||
+			(types.ChangeSheet === notifyData.type && notifyData.data && notifyData.data.remove)) {
+			this._addCalculatedColumnHistory(eventData.formula.getFormula(), eventData.assemble);
+		}
+	};
+	TableColumn.prototype.getCalculatedColumnParsed = function () {
+		return AscCommonExcel.calculatedColumnFormulaHooks.getParsed(this);
+	};
+	TableColumn.prototype._addCalculatedColumnHistory = function (from, to) {
+		// Only for undo: when the change is applied again, the formula follows the same events
+		const parsed = this.getCalculatedColumnParsed();
+		const ws = parsed && parsed.ws;
+		const table = ws && from !== to && ws.TableParts && ws.TableParts.find(function (elem) {
+			return elem.TableColumns && -1 !== elem.TableColumns.indexOf(this);
+		}, this);
+		if (table) {
+			const data = new AscCommonExcel.UndoRedoData_AutoFilter();
+			data.displayName = table.DisplayName;
+			data.nCol = table.TableColumns.indexOf(this);
+			data.undo = {formula: from};
+			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoAutoFilters, AscCH.historyitem_AutoFilter_ChangeColumnFormulaUndo,
+				ws.getId(), null, data, true);
+		}
 	};
 	TableColumn.prototype.renameSheetCopy = function (ws, renameParams) {
 		if (this.TotalsRowFormula) {
@@ -10084,9 +10318,10 @@ function RangeDataManagerElem(bbox, data)
 		res.applyTotalRowFormula(this.TotalsRowFormula.getFormula(), this.TotalsRowFormula.ws, false);
 		}
 		if (this.dxf) {
-			res.dxf = this.dxf.clone;
+			res.dxf = this.dxf.clone();
 		}
 		res.CalculatedColumnFormula = this.CalculatedColumnFormula;
+		res.preserved = this.preserved;
 
 		res.uniqueName = this.uniqueName;
 		res.clipped = this.clipped;
@@ -10186,7 +10421,6 @@ function RangeDataManagerElem(bbox, data)
 	};
 
 	TableColumn.prototype.cleanTotalsData = function () {
-		this.CalculatedColumnFormula = null;
 		this.applyTotalRowFormula(null, null, false);
 		this.TotalsRowFunction = null;
 		this.TotalsRowLabel = null;
@@ -10241,6 +10475,64 @@ function RangeDataManagerElem(bbox, data)
 		} else {
 			this.TotalsRowFormula = null;
 		}
+	};
+	TableColumn.prototype.applyCalculatedColumnFormula = function (val, ws, opt_buildDep) {
+		this.CalculatedColumnFormula = val || null;
+		AscCommonExcel.calculatedColumnFormulaHooks.setParsed(this, val, ws, opt_buildDep);
+	};
+	TableColumn.prototype.changeCalculatedColumnFormula = function (val) {
+		this._addCalculatedColumnHistory(this.getCalculatedColumnFormula(), val);
+		this.applyCalculatedColumnFormula(val, this.getCalculatedColumnParsed().ws, true);
+	};
+	/**
+	 * @param {number} [opt_row] row from the first data row; the formula itself is returned when it is omitted
+	 * @returns {?string}
+	 */
+	TableColumn.prototype.getCalculatedColumnFormula = function (opt_row) {
+		const formula = this.getCalculatedColumnParsed();
+		if (!formula) {
+			return null;
+		}
+		if (!opt_row) {
+			return formula.getFormula();
+		}
+		const moved = new AscCommonExcel.parserFormula(formula.getFormula(), this, formula.ws);
+		if (!moved.parse()) {
+			return formula.getFormula();
+		}
+		const before = moved.assemble(true);
+		const after = moved.changeOffset(new AscCommon.CellBase(opt_row, 0)).assemble(true);
+		// the text of the file is kept when nothing in it depends on the row
+		return before === after ? formula.getFormula() : after;
+	};
+	/**
+	 * A column formula is not used any more when no cell outside the added rows has it.
+	 */
+	TableColumn.prototype.canFillCalculatedColumn = function (ws, data, col, r1, r2) {
+		// Array formulas are kept in the file, but not filled down
+		if (!this.CalculatedColumnFormula || (this.preserved && this.preserved.calculatedColumnArray)) {
+			return false;
+		}
+		const base = this.getCalculatedColumnFormula(0);
+		const isRelative = base !== this.getCalculatedColumnFormula(1);
+		const normalize = function (formula) {
+			return formula.replace(/\s+/g, "").toLowerCase();
+		};
+		let isEmpty = true, isUsed = false;
+		for (let row = data.r1; row <= data.r2 && !isUsed; ++row) {
+			if (row >= r1 && row <= r2) {
+				continue;
+			}
+			const t = this;
+			ws._getCellNoEmpty(row, col, function (cell) {
+				if (cell && !cell.isNullText()) {
+					isEmpty = false;
+					isUsed = cell.isFormula() && normalize(cell.getFormula()) ===
+						normalize(isRelative ? t.getCalculatedColumnFormula(row - data.r1) : base);
+				}
+			});
+		}
+		return isUsed || isEmpty;
 	};
 
 	TableColumn.prototype.getRange = function (tablePart, includeHeader, includeTotal) {
@@ -10308,7 +10600,9 @@ function RangeDataManagerElem(bbox, data)
 		this.DynamicFilter = null;
 		this.ColorFilter = null;
 		this.Top10 = null;
+		this.IconFilter = null;
 		this.ShowButton = true;
+		this.isHiddenButton = false; // ShowButton is false because of the attribute hiddenButton
 	}
 
 	FilterColumn.prototype.Write_ToBinary2 = function(writer) {
@@ -10350,6 +10644,11 @@ function RangeDataManagerElem(bbox, data)
 		}
 
 		writer.WriteBool(this.ShowButton);
+		writer.WriteBool(this.isHiddenButton);
+		writer.WriteBool(null !== this.IconFilter);
+		if (this.IconFilter) {
+			this.IconFilter.Write_ToBinary2(writer);
+		}
 	};
 
 	FilterColumn.prototype.Read_FromBinary2 = function(reader) {
@@ -10382,6 +10681,11 @@ function RangeDataManagerElem(bbox, data)
 		}
 
 		this.ShowButton = reader.GetBool();
+		this.isHiddenButton = reader.GetBool();
+		if (reader.GetBool()) {
+			this.IconFilter = new IconFilter();
+			this.IconFilter.Read_FromBinary2(reader);
+		}
 	};
 
 
@@ -10403,7 +10707,11 @@ function RangeDataManagerElem(bbox, data)
 		if (this.Top10) {
 			res.Top10 = this.Top10.clone();
 		}
+		if (this.IconFilter) {
+			res.IconFilter = this.IconFilter.clone();
+		}
 		res.ShowButton = this.ShowButton;
+		res.isHiddenButton = this.isHiddenButton;
 		return res;
 	};
 	FilterColumn.prototype.isHideValue = function (val, isDateTimeFormat, top10Length, cell, isLabelFilter) {
@@ -10419,6 +10727,8 @@ function RangeDataManagerElem(bbox, data)
 			res = this.ColorFilter.isHideValue(cell);
 		} else if (this.DynamicFilter) {
 			res = this.DynamicFilter.isHideValue(val);
+		} else if (this.IconFilter) {
+			res = this.IconFilter.isHideValue(cell);
 		}
 
 		return res;
@@ -10429,6 +10739,7 @@ function RangeDataManagerElem(bbox, data)
 		this.DynamicFilter = null;
 		this.ColorFilter = null;
 		this.Top10 = null;
+		this.IconFilter = null;
 	};
 	FilterColumn.prototype.createFilter = function (obj) {
 
@@ -10524,7 +10835,7 @@ function RangeDataManagerElem(bbox, data)
 		var res = false;
 
 		if (this.Filters !== null || this.CustomFiltersObj !== null || this.DynamicFilter !== null ||
-			this.ColorFilter !== null || this.Top10 !== null) {
+			this.ColorFilter !== null || this.Top10 !== null || this.IconFilter !== null) {
 			res = true;
 		}
 
@@ -10556,7 +10867,7 @@ function RangeDataManagerElem(bbox, data)
 	FilterColumn.prototype.isApplyCustomFilter = function () {
 		var res = false;
 
-		if (this.Top10 || this.CustomFiltersObj || this.ColorFilter || this.DynamicFilter) {
+		if (this.Top10 || this.CustomFiltersObj || this.ColorFilter || this.DynamicFilter || this.IconFilter) {
 			res = true;
 		}
 
@@ -10580,7 +10891,7 @@ function RangeDataManagerElem(bbox, data)
 	FilterColumn.prototype.isAllClean = function () {
 
 		if (this.Filters === null && this.CustomFiltersObj === null &&
-			this.DynamicFilter === null && this.ColorFilter === null && this.Top10 === null &&
+			this.DynamicFilter === null && this.ColorFilter === null && this.Top10 === null && this.IconFilter === null &&
 			(this.ShowButton === true || this.ShowButton === null)) {
 			return true;
 		}
@@ -10635,7 +10946,8 @@ function RangeDataManagerElem(bbox, data)
 			}
 			this.Filters = newContext;
 		} else if ("iconFilter" === elem) {
-			//todo iconFilter
+			this.IconFilter = new IconFilter();
+			this.IconFilter.readAttributes(attr, uq);
 			newContext = null;
 		} else if ("top10" === elem) {
 			newContext = new Top10();
@@ -10685,6 +10997,9 @@ function RangeDataManagerElem(bbox, data)
 		if (null !== this.Top10) {
 			this.Top10.toXml(writer, "top10", childns, childns);
 		}
+		if (null !== this.IconFilter) {
+			this.IconFilter.toXml(writer, "iconFilter", childns);
+		}
 		writer.WriteXmlNodeEnd(ns + name);
 
 	};
@@ -10720,6 +11035,7 @@ function RangeDataManagerElem(bbox, data)
 		this.Values = {};
 		this.Dates = [];
 		this.Blank = null;
+		this.calendarType = null;	// the editor doesn't use it
 
 		this.lowerCaseValues = null;
 	}
@@ -10735,7 +11051,7 @@ function RangeDataManagerElem(bbox, data)
 			}
 			writer.WriteLong(length);
 			for (i in this.Values) {
-				writer.WriteLong(i);
+				writer.WriteString2(i);
 			}
 
 		} else {
@@ -10758,6 +11074,11 @@ function RangeDataManagerElem(bbox, data)
 		} else {
 			writer.WriteBool(false);
 		}
+
+		writer.WriteBool(null !== this.calendarType);
+		if (null !== this.calendarType) {
+			writer.WriteString2(this.calendarType);
+		}
 	};
 
 	Filters.prototype.Read_FromBinary2 = function (reader) {
@@ -10765,19 +11086,24 @@ function RangeDataManagerElem(bbox, data)
 		if (reader.GetBool()) {
 			length = reader.GetLong();
 			for (i = 0; i < length; ++i) {
-				this.Values[reader.GetLong()] = true;
+				this.Values[reader.GetString2()] = true;
 			}
 		}
 		if (reader.GetBool()) {
 			length = reader.GetLong();
 			for (i = 0; i < length; ++i) {
 				var _date = new AutoFilterDateElem();
-				this.Dates.push(_date.Read_FromBinary2(reader));
+				_date.Read_FromBinary2(reader);
+				this.Dates.push(_date);
 			}
 		}
 		if (reader.GetBool()) {
 			this.Blank = reader.GetBool();
 		}
+		if (reader.GetBool()) {
+			this.calendarType = reader.GetString2();
+		}
+		this._initLowerCaseValues();
 	};
 
 	Filters.prototype.clone = function () {
@@ -10791,6 +11117,7 @@ function RangeDataManagerElem(bbox, data)
 			}
 		}
 		res.Blank = this.Blank;
+		res.calendarType = this.calendarType;
 		return res;
 	};
 	Filters.prototype.init = function (obj) {
@@ -12085,14 +12412,14 @@ function RangeDataManagerElem(bbox, data)
 
 		if (null !== this.Val) {
 			writer.WriteBool(true);
-			writer.WriteLong(this.Val);
+			writer.WriteDouble2(this.Val);
 		} else {
 			writer.WriteBool(false);
 		}
 
 		if (null !== this.MaxVal) {
 			writer.WriteBool(true);
-			writer.WriteLong(this.MaxVal);
+			writer.WriteDouble2(this.MaxVal);
 		} else {
 			writer.WriteBool(false);
 		}
@@ -12102,10 +12429,10 @@ function RangeDataManagerElem(bbox, data)
 			this.Type = reader.GetLong();
 		}
 		if (reader.GetBool()) {
-			this.Val = reader.GetLong();
+			this.Val = reader.GetDoubleLE();
 		}
 		if (reader.GetBool()) {
-			this.MaxVal = reader.GetLong();
+			this.MaxVal = reader.GetDoubleLE();
 		}
 	};
 
@@ -12113,6 +12440,89 @@ function RangeDataManagerElem(bbox, data)
 	var g_oColorFilter = {
 		CellColor : 0,
 		dxf	: 1
+	};
+
+	function writeIcon(obj, writer) {
+		[obj.IconSet, obj.ExtUri].forEach(function(val) {
+			writer.WriteBool(null !== val);
+			if (null !== val) {
+				writer.WriteString2(val);
+			}
+		});
+		writer.WriteBool(null !== obj.IconId);
+		if (null !== obj.IconId) {
+			writer.WriteLong(obj.IconId);
+		}
+	}
+	function readIcon(obj, reader) {
+		obj.IconSet = reader.GetBool() ? reader.GetString2() : null;
+		obj.ExtUri = reader.GetBool() ? reader.GetString2() : null;
+		obj.IconId = reader.GetBool() ? reader.GetLong() : null;
+	}
+
+	/**
+	 * Shows the rows with an icon of conditional formatting. Without an id the ones that have none
+	 * @constructor
+	 */
+	function IconFilter() {
+		// see SortCondition
+		this.IconSet = null;
+		this.IconId = null;
+		this.ExtUri = null;
+
+		this.icons = null;
+	}
+	IconFilter.prototype.clone = function() {
+		let res = new IconFilter();
+		res.IconSet = this.IconSet;
+		res.IconId = this.IconId;
+		res.ExtUri = this.ExtUri;
+		return res;
+	};
+	IconFilter.prototype.Write_ToBinary2 = function(writer) {
+		writeIcon(this, writer);
+	};
+	IconFilter.prototype.Read_FromBinary2 = function(reader) {
+		readIcon(this, reader);
+	};
+	IconFilter.prototype.isHideValue = function(cell) {
+		if (!cell) {
+			return false;
+		}
+		// The values of the rules are the same for all cells that are checked at once
+		if (!this.icons) {
+			this.icons = new AscCommonExcel.CellIcons(cell.worksheet);
+			Promise.resolve().then(this.resetIcons.bind(this));
+		}
+		let icon = null;
+		if (null !== this.IconId) {
+			icon = AscCommonExcel.getCFIcon({IconSet: FromXml_ST_IconSetType(this.IconSet)}, this.IconId);
+		}
+		return icon !== this.icons.get(cell);
+	};
+	IconFilter.prototype.resetIcons = function() {
+		this.icons = null;
+	};
+	IconFilter.prototype.readAttributes = function(attr, uq) {
+		let vals = attr && attr();
+		if (vals) {
+			if (undefined !== vals["iconSet"]) {
+				this.IconSet = AscCommon.unleakString(uq(vals["iconSet"]));
+			}
+			if (undefined !== vals["iconId"]) {
+				this.IconId = vals["iconId"] - 0;
+			}
+		}
+	};
+	IconFilter.prototype.toXml = function(writer, name, ns) {
+		writer.WriteXmlNodeStart((ns || "") + name);
+		if (null !== this.IconSet) {
+			writer.WriteXmlAttributeStringEncode("iconSet", this.IconSet);
+		}
+		if (null !== this.IconId) {
+			writer.WriteXmlAttributeNumber("iconId", this.IconId);
+		}
+		writer.WriteXmlAttributesEnd(true);
 	};
 
 	/** @constructor */
@@ -12535,7 +12945,7 @@ function RangeDataManagerElem(bbox, data)
 	Top10.prototype.Write_ToBinary2 = function(w) {
 		if (null !== this.FilterVal) {
 			w.WriteBool(true);
-			w.WriteLong(this.FilterVal);
+			w.WriteDouble2(this.FilterVal);
 		} else {
 			w.WriteBool(false);
 		}
@@ -12558,7 +12968,7 @@ function RangeDataManagerElem(bbox, data)
 	};
 	Top10.prototype.Read_FromBinary2 = function(reader) {
 		if (reader.GetBool()) {
-			this.FilterVal = reader.GetLong();
+			this.FilterVal = reader.GetDoubleLE();
 		}
 		if (reader.GetBool()) {
 			this.Percent = reader.GetLong();
@@ -12576,6 +12986,10 @@ function RangeDataManagerElem(bbox, data)
 		this.ConditionSortBy = null;
 		this.ConditionDescending = null;
 		this.dxf = null;
+		this.CustomList = null;
+		this.IconSet = null; // the name in the file
+		this.IconId = null;
+		this.ExtUri = null; // of the extension in the file that has it, for the icons of Excel 2010
 
 		this._hasHeaders = null;
 	}
@@ -12586,6 +13000,10 @@ function RangeDataManagerElem(bbox, data)
 		res.ConditionDescending = this.ConditionDescending;
 		if (this.dxf)
 			res.dxf = this.dxf.clone();
+		res.CustomList = this.CustomList;
+		res.IconSet = this.IconSet;
+		res.IconId = this.IconId;
+		res.ExtUri = this.ExtUri;
 		return res;
 	};
 	SortCondition.prototype.Read_FromBinary2 = function(r) {
@@ -12617,6 +13035,8 @@ function RangeDataManagerElem(bbox, data)
 			});
 			this.dxf = oDxf;
 		}
+		this.CustomList = r.GetBool() ? r.GetString2() : null;
+		readIcon(this, r);
 	};
 	SortCondition.prototype.Write_ToBinary2 = function(w) {
 		if (null != this.Ref) {
@@ -12649,6 +13069,11 @@ function RangeDataManagerElem(bbox, data)
 		}else {
 			w.WriteBool(false);
 		}
+		w.WriteBool(null !== this.CustomList);
+		if (null !== this.CustomList) {
+			w.WriteString2(this.CustomList);
+		}
+		writeIcon(this, w);
 	};
 	SortCondition.prototype.moveRef = function(col, row) {
 		var ref = this.Ref.clone();
@@ -12791,13 +13216,14 @@ function RangeDataManagerElem(bbox, data)
 		this.dateTimeGrouping = dateTimeGrouping;
 	}
 	AutoFilterDateElem.prototype.Write_ToBinary2 = function(w) {
-		w.WriteLong(this.start);
-		w.WriteLong(this.end);
+		// Hours and minutes are fractions of a day
+		w.WriteDouble2(this.start);
+		w.WriteDouble2(this.end);
 		w.WriteLong(this.dateTimeGrouping);
 	};
 	AutoFilterDateElem.prototype.Read_FromBinary2 = function(r) {
-		this.start = r.GetLong();
-		this.end = r.GetLong();
+		this.start = r.GetDoubleLE();
+		this.end = r.GetDoubleLE();
 		this.dateTimeGrouping = r.GetLong();
 	};
 	AutoFilterDateElem.prototype.clone = function() {
@@ -13082,9 +13508,96 @@ function RangeDataManagerElem(bbox, data)
 		this.all = [];
 		this.text = Object.create(null);
 		this.multiTextMap = Object.create(null);
+		this.richValues = {}; // index -> value metadata of the cells with this text
+		this.richValueTexts = Object.create(null); // value metadata and text -> index
+		this.phonetics = {}; // index -> how the text is read (furigana), XML
+		this.phoneticTexts = Object.create(null); // XML and text -> indexes
 
 		this.bssr = null;
 	}
+
+	/**
+	 * Text of a cell with a rich value, like a picture in a cell. The editor shows only the text. It gets an index of its own,
+	 * so that the rich value goes wherever the text of the cell goes and is gone with the first new value of the cell.
+	 * @param {string} text
+	 * @param {number} valueMetadata - vm of the cell, 1-based index in the metadata of the workbook
+	 * @param {?string} [opt_phonetic] - see addPhoneticText
+	 * @returns {number}
+	 */
+	CSharedStrings.prototype.addRichValueText = function(text, valueMetadata, opt_phonetic) {
+		const key = valueMetadata + " " + (opt_phonetic || "") + " " + text;
+		if (!this.richValueTexts[key]) {
+			this.all.push(text);
+			this.richValueTexts[key] = this.all.length;
+			this.richValues[this.all.length] = valueMetadata;
+			if (opt_phonetic) {
+				this.phonetics[this.all.length] = opt_phonetic;
+			}
+		}
+		return this.richValueTexts[key];
+	};
+	CSharedStrings.prototype.getRichValue = function(index) {
+		return this.richValues[index] || null;
+	};
+	/**
+	 * Text with the way it is read (furigana). The editor doesn't show that. Like a text with a rich value it gets an index of
+	 * its own, the same text without it is another one
+	 * @param {string | Array<CMultiTextElem>} text
+	 * @param {string} phonetic - the elements rPh and phoneticPr of the file
+	 * @returns {number}
+	 */
+	CSharedStrings.prototype.addPhoneticText = function(text, phonetic) {
+		const isSimple = typeof text === "string";
+		const key = phonetic + " " + (isSimple ? text : AscCommonExcel.getStringFromMultiText(text));
+		const indexes = this.phoneticTexts[key] || (this.phoneticTexts[key] = []);
+		for (let i = 0; i < indexes.length; ++i) {
+			const other = this.all[indexes[i] - 1];
+			if (isSimple ? text === other : typeof other !== "string" && AscCommonExcel.isEqualMultiText(text, other)) {
+				return indexes[i];
+			}
+		}
+		this.all.push(text);
+		indexes.push(this.all.length);
+		this.phonetics[this.all.length] = phonetic;
+		if (AscFonts.IsCheckSymbols) {
+			AscFonts.FontPickerByCharacter.getFontsByString(isSimple ? text : AscCommonExcel.getStringFromMultiText(text));
+		}
+		return this.all.length;
+	};
+	CSharedStrings.prototype.getPhonetic = function(index) {
+		return this.phonetics[index] || null;
+	};
+	/**
+	 * What still applies after an edit: the parts of the text before and after the change are read as they were
+	 * @param {string} phonetic
+	 * @param {string} oldText
+	 * @param {string} newText
+	 * @returns {string}
+	 */
+	CSharedStrings.prototype.changePhonetic = function(phonetic, oldText, newText) {
+		const maxLength = Math.min(oldText.length, newText.length);
+		let start = 0;
+		while (start < maxLength && oldText[start] === newText[start]) {
+			++start;
+		}
+		let end = 0;
+		while (end < maxLength - start && oldText[oldText.length - 1 - end] === newText[newText.length - 1 - end]) {
+			++end;
+		}
+		const shift = newText.length - oldText.length;
+		return phonetic.replace(/<rPh sb="(\d+)" eb="(\d+)">[\s\S]*?<\/rPh>/g, function(run, from, to) {
+			if (to <= start) {
+				return run;
+			}
+			if (from < oldText.length - end) {
+				return "";
+			}
+			return run.replace(/sb="\d+" eb="\d+"/, 'sb="' + (+from + shift) + '" eb="' + (+to + shift) + '"');
+		});
+	};
+	CSharedStrings.prototype.hasRichValues = function() {
+		return Object.keys(this.richValues).length > 0;
+	};
 
 	CSharedStrings.prototype.addText = function(text) {
 		var textMap = this.text;
@@ -13131,13 +13644,16 @@ function RangeDataManagerElem(bbox, data)
 	 * Adds new shared strings to existing ones without removing existing data.
 	 * @param {Array<string | Array<{text: string, format: CellXfs}>>} sharedStrings
 	 * @param {Array<number>} [opt_sharedStringIndexMap] - optional array to collect index mappings
+	 * @param {Object<number, string>} [opt_phonetics] - number of the string -> how it is read
 	 */
-	CSharedStrings.prototype.initWithSharedStrings = function(sharedStrings, opt_sharedStringIndexMap) {
+	CSharedStrings.prototype.initWithSharedStrings = function(sharedStrings, opt_sharedStringIndexMap, opt_phonetics) {
 		if (this.all.length > 0) {
 			for (let i = 0; i < sharedStrings.length; i++) {
 				const item = sharedStrings[i];
 				let index;
-				if (typeof item === 'string') {
+				if (opt_phonetics && opt_phonetics[i]) {
+					index = this.addPhoneticText(item, opt_phonetics[i]);
+				} else if (typeof item === 'string') {
 					index = this.addText(item);
 				} else {
 					index = this.addMultiText(item);
@@ -13148,28 +13664,37 @@ function RangeDataManagerElem(bbox, data)
 			}
 			return;
 		}
-		this.replaceSharedStrings(sharedStrings, opt_sharedStringIndexMap);
+		this.replaceSharedStrings(sharedStrings, opt_sharedStringIndexMap, opt_phonetics);
 	};
 	/**
 	 * Replace all shared strings with new ones (fast path for empty state).
 	 * @param {Array<string | Array<{text: string, format: CellXfs}>>} sharedStrings
 	 * @param {Array<number>} [opt_sharedStringIndexMap] - optional array to collect index mappings
+	 * @param {Object<number, string>} [opt_phonetics] - number of the string -> how it is read
 	 */
-	CSharedStrings.prototype.replaceSharedStrings = function(sharedStrings, opt_sharedStringIndexMap) {
+	CSharedStrings.prototype.replaceSharedStrings = function(sharedStrings, opt_sharedStringIndexMap, opt_phonetics) {
 		this.all = sharedStrings.slice(); // copy
 		this.text = Object.create(null);
 		this.multiTextMap = Object.create(null);
 
 		for (let i = 0; i < sharedStrings.length; i++) {
 			const text = sharedStrings[i];
-			this._addSharedStringCacheByIndex(text, i + 1); // 1-based indexing
+			this._addSharedStringCacheByIndex(text, i + 1, opt_phonetics && opt_phonetics[i]); // 1-based indexing
 			if (opt_sharedStringIndexMap) {
 				opt_sharedStringIndexMap.push(i + 1);
 			}
 		}
 	};
-	CSharedStrings.prototype._addSharedStringCacheByIndex = function(text, index) {
-		if (typeof text === 'string') {
+	CSharedStrings.prototype._addSharedStringCacheByIndex = function(text, index, opt_phonetic) {
+		if (opt_phonetic) {
+			const string = typeof text === "string" ? text : AscCommonExcel.getStringFromMultiText(text);
+			const key = opt_phonetic + " " + string;
+			(this.phoneticTexts[key] || (this.phoneticTexts[key] = [])).push(index);
+			this.phonetics[index] = opt_phonetic;
+			if (AscFonts.IsCheckSymbols) {
+				AscFonts.FontPickerByCharacter.getFontsByString(string);
+			}
+		} else if (typeof text === 'string') {
 			this.text[text] = index;
 			if (AscFonts.IsCheckSymbols) {
 				AscFonts.FontPickerByCharacter.getFontsByString(text);
@@ -13223,9 +13748,25 @@ function RangeDataManagerElem(bbox, data)
 					var part = multiText[j];
 					if (part && part.format) {
 						oFontMap[part.format.getName()] = 1;
+						AscFonts.checkSymbolFontText(part.format.getName(), part.text);
 					}
 				}
 			}
+		}
+	};
+	/**
+	 * Load the fonts for the signs of the cells in a symbol font. The strings don't know which cells use them
+	 */
+	CSharedStrings.prototype.checkSymbolFonts = function(oFontMap) {
+		const fonts = Object.keys(oFontMap).filter(AscFonts.isSymbolFont);
+		if (fonts.length) {
+			this.all.forEach(function(text) {
+				if ("string" === typeof text) {
+					fonts.forEach(function(font) {
+						AscFonts.checkSymbolFontText(font, text);
+					});
+				}
+			});
 		}
 	};
 
@@ -13611,9 +14152,9 @@ function RangeDataManagerElem(bbox, data)
 
 		this.ws = ws;
 
-		// only for passing from the interface
-		this.printTitlesWidth = null;
-		this.printTitlesHeight = null;
+		// only for passing from the interface: undefined until initPrintTitles, null if the sheet has no titles
+		this.printTitlesWidth = undefined;
+		this.printTitlesHeight = undefined;
 
 		return this;
 	}
@@ -13806,6 +14347,10 @@ function RangeDataManagerElem(bbox, data)
 	asc_CPageOptions.prototype.asc_setGridLines = function (newVal) {
 		let oldVal = this.gridLines;
 		this.gridLines = newVal;
+		// Excel prints no lines when the file says that they are not set
+		if (newVal && false === this.gridLinesSet) {
+			this.gridLinesSet = null;
+		}
 		if (this.ws && AscCommon.History.Is_On() && oldVal !== this.gridLines) {
 			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoLayout, AscCH.historyitem_Layout_GridLines, this.ws.getId(),
 				null, new UndoRedoData_Layout(oldVal, newVal));
@@ -13836,12 +14381,8 @@ function RangeDataManagerElem(bbox, data)
 		}
 	};
 	asc_CPageOptions.prototype.asc_setGridLinesSet = function (newVal) {
-		/*let oldVal = this.verticalCentered;
-		this.verticalCentered = newVal;
-		if (this.ws && AscCommon.History.Is_On() && oldVal !== this.verticalCentered) {
-			AscCommon.History.Add(AscCommonExcel.g_oUndoRedoLayout, AscCH.historyitem_Layout_VerticalCentered, this.ws.getId(),
-				null, new UndoRedoData_Layout(oldVal, newVal));
-		}*/
+		// Only from the file, there is nothing to change it with
+		this.gridLinesSet = newVal;
 	};
 	asc_CPageOptions.prototype.asc_setOptions = function (obj) {
 		let gridLines = obj.asc_getGridLines();
@@ -14054,7 +14595,8 @@ function RangeDataManagerElem(bbox, data)
 		var oldVal = this.alignWithMargins;
 		var defaultVal = null === oldVal && (newVal === 1 || newVal === true);
 
-		if(!compareValues(oldVal, newVal) && !defaultVal) {
+		// Not set means true here, unlike the other settings
+		if(oldVal !== newVal && !defaultVal) {
 			this.alignWithMargins = newVal;
 
 			if (this.ws && AscCommon.History.Is_On()) {
@@ -15880,8 +16422,16 @@ function RangeDataManagerElem(bbox, data)
 								originalWb && originalWb.dependencyFormulas.lockRecal();
 								isLockRecalc = true;
 							}
-							var range = ws.getRange2(sheetDataSet.Row[i].Cell[j].Ref);
-							range.setValue(sheetDataSet.Row[i].Cell[j].CellValue);
+							var externalCell = sheetDataSet.Row[i].Cell[j];
+							var range = ws.getRange2(externalCell.Ref);
+							// a cached value with a known type is stored as it is: parsing it like typed input
+							// would turn text such as "00123" or "=1+1" into a number or a formula
+							var valueData = externalCell.getCellValueData();
+							if (valueData) {
+								range.setValueData(valueData);
+							} else {
+								range.setValue(externalCell.CellValue);
+							}
 						});
 					});
 				}
@@ -16545,6 +17095,60 @@ function RangeDataManagerElem(bbox, data)
 			res = AscCommonExcel.g_oRangeCache.getAscRange(t.Ref);
 		});
 		return res;
+	};
+
+	/**
+	 * Builds the cell value of the cached value by its cell type.
+	 * A value without a type is a number, as in the file format (and in getFormulaValue).
+	 * @returns {AscCommonExcel.UndoRedoData_CellValueData|null} null when the value has to be parsed
+	 * (an error, a localized boolean, or a number, date or untyped value that is not a plain number)
+	 */
+	ExternalCell.prototype.getCellValueData = function () {
+		let val = this.CellValue;
+		if (null == val) {
+			return null;
+		}
+		let cellValue = new AscCommonExcel.CCellValue();
+		let cellType = null != this.CellType ? this.CellType : Asc.ECellTypeType.celltypeNumber;
+		switch (cellType) {
+			case Asc.ECellTypeType.celltypeStr:
+			case Asc.ECellTypeType.celltypeSharedString:
+			case Asc.ECellTypeType.celltypeInlineStr:
+				cellValue.type = CellValueType.String;
+				cellValue.text = val;
+				break;
+			case Asc.ECellTypeType.celltypeBool: {
+				// the file stores 1/0; a value taken from an open workbook is the localized word,
+				// which the parser below understands
+				let upper = val.toUpperCase();
+				if ("1" === val || "TRUE" === upper) {
+					cellValue.number = 1;
+				} else if ("0" === val || "FALSE" === upper) {
+					cellValue.number = 0;
+				} else {
+					return null;
+				}
+				cellValue.type = CellValueType.Bool;
+				break;
+			}
+			case Asc.ECellTypeType.celltypeNumber:
+			case Asc.ECellTypeType.celltypeDate: {
+				// only a plain decimal number (Number() would also take "0x10" or surrounding spaces)
+				if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(val)) {
+					return null;
+				}
+				let number = Number(val);
+				if (!isFinite(number)) {
+					return null;
+				}
+				cellValue.type = CellValueType.Number;
+				cellValue.number = number;
+				break;
+			}
+			default:
+				return null;
+		}
+		return new AscCommonExcel.UndoRedoData_CellValueData(null, cellValue);
 	};
 
 	ExternalCell.prototype.getFormulaValue = function () {
@@ -20696,7 +21300,7 @@ function RangeDataManagerElem(bbox, data)
 
 			switch (_at) {
 				case 0:
-					this.SelectionNamespaces = reader.GetString2();
+					this.SelectionNamespaces = reader.GetString();
 					break;
 			}
 		}
@@ -22497,6 +23101,7 @@ function RangeDataManagerElem(bbox, data)
 	window["AscCommonExcel"].FromXml_ST_CfvoType = FromXml_ST_CfvoType;
 	window["AscCommonExcel"].ToXml_ST_IconSetType = ToXml_ST_IconSetType;
 	window["AscCommonExcel"].FromXml_ST_IconSetType = FromXml_ST_IconSetType;
+	window["AscCommonExcel"].IconFilter = IconFilter;
 	window["AscCommonExcel"].ToXml_ST_CfType = ToXml_ST_CfType;
 	window["AscCommonExcel"].FromXml_ST_CfType = FromXml_ST_CfType;
 	window["AscCommonExcel"].ToXml_ST_DataValidationErrorStyle = ToXml_ST_DataValidationErrorStyle;
@@ -22649,6 +23254,9 @@ function RangeDataManagerElem(bbox, data)
 	prot["asc_getIndex"] = prot.asc_getIndex;
 
 	window['AscCommonExcel'].CMapInfo = CMapInfo;
+	window['AscCommonExcel'].CMap = CMap;
+	window['AscCommonExcel'].CSchema = CSchema;
+	window['AscCommonExcel'].CDataBinding = CDataBinding;
 	window['AscCommonExcel'].CXmlColumnPr = CXmlColumnPr;
 	window['AscCommonExcel'].CSingleXmlCells = CSingleXmlCells;
 

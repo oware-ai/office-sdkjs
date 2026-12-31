@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 
 // Import
 var History = AscCommon.History;
@@ -43,6 +48,35 @@ var WRAP_TEXT_SIDE_LEFT = 0x02;
 var WRAP_TEXT_SIDE_RIGHT = 0x03;
 
 var APPROXIMATE_ANGLE = 0.3;
+
+/**
+ * The part of a line that has no text because of a drawing. If text is only on one side of it, all of the other side is
+ * without text, also when there is no room on the side with text. Like in Word, a drawing outside of the column does nothing
+ * to the column, and the right side is the largest one if both are the same.
+ * @param {number} side - WRAP_TEXT_SIDE_...
+ * @param {number} left - of the drawing, with the distance to the text
+ * @param {number} right
+ * @param {number} bottom
+ * @param {number} leftField - of the column
+ * @param {number} rightField
+ */
+function getWrapInterval(side, left, right, bottom, leftField, rightField)
+{
+    const interval = {X0: left, X1: right, Y1: bottom};
+    if(right <= leftField || left >= rightField)
+        return interval;
+
+    // Word takes the right side when both are the same. They are never quite equal here
+    if(WRAP_TEXT_SIDE_LARGEST === side)
+        side = (rightField - right) - (left - leftField) > -0.01 ? WRAP_TEXT_SIDE_RIGHT : WRAP_TEXT_SIDE_LEFT;
+
+    if(WRAP_TEXT_SIDE_LEFT === side)
+        interval.X1 = Math.max(right, rightField);
+    else if(WRAP_TEXT_SIDE_RIGHT === side)
+        interval.X0 = Math.min(left, leftField);
+    return interval;
+}
+
 function CWrapPolygon(wordGraphicObject)
 {
     this.calculatedPoints = [];
@@ -240,7 +274,7 @@ CWrapPolygon.prototype =
         else
         {
             nWrapType = this.wordGraphicObject.wrappingType;
-            nWrapSide = this.wrapSide;
+            nWrapSide = this.wordGraphicObject.wrapText || this.wrapSide;
         }
         switch(nWrapType)
         {
@@ -250,49 +284,14 @@ CWrapPolygon.prototype =
             }
             case WRAPPING_TYPE_SQUARE:
             {
-                switch(nWrapSide)
+                let left = this.left, right = this.right;
+                if(this.wordGraphicObject.wrappingType === WRAPPING_TYPE_THROUGH || this.wordGraphicObject.wrappingType === WRAPPING_TYPE_TIGHT)
                 {
-                    case WRAP_TEXT_SIDE_BOTH_SIDES:
-                    {
-                        if(this.wordGraphicObject.wrappingType === WRAPPING_TYPE_THROUGH || this.wordGraphicObject.wrappingType === WRAPPING_TYPE_TIGHT)
-                        {
-                            var oDistanse = this.wordGraphicObject.Get_Distance();
-                            ret2.push({X0: this.left + oDistanse.L, X1: this.right - oDistanse.R, Y1: this.bottom});
-                        }
-                        else
-                        {
-                            ret2.push({X0: this.left, X1: this.right, Y1: this.bottom});
-
-                        }
-                        break;
-                    }
-                    case WRAP_TEXT_SIDE_LARGEST:
-                    {
-                        if(RightField - this.right > 0 && RightField - this.right >  this.left -LeftField)
-                            ret2.push({X0: LeftField, X1: this.right, Y1: this.bottom});
-                        else if(this.left - LeftField > 0 && this.left - LeftField > RightField - this.right)
-                        {
-                            ret2.push({X0: this.left, X1: RightField, Y1: this.bottom});
-                        }
-                        break;
-                    }
-                    case WRAP_TEXT_SIDE_LEFT:
-                    {
-                        if(this.left > LeftField)
-                        {
-                            ret2.push({X0: this.left, X1: RightField, Y1: this.bottom});
-                        }
-                        break;
-                    }
-                    case WRAP_TEXT_SIDE_RIGHT:
-                    {
-                        if(this.right < RightField)
-                        {
-                            ret2.push({X0: LeftField, X1: this.right, Y1: this.bottom});
-                        }
-                        break;
-                    }
+                    const oDistanse = this.wordGraphicObject.Get_Distance();
+                    left += oDistanse.L;
+                    right -= oDistanse.R;
                 }
+                ret2.push(getWrapInterval(nWrapSide, left, right, this.bottom, LeftField, RightField));
                 break;
             }
             case WRAPPING_TYPE_TOP_AND_BOTTOM:
@@ -371,34 +370,7 @@ CWrapPolygon.prototype =
                     var oDistance = this.wordGraphicObject.Get_Distance();
                     max_x+= oDistance.R;
                     min_x-= oDistance.L;
-                    switch(nWrapSide)
-                    {
-                        case WRAP_TEXT_SIDE_BOTH_SIDES:
-                        {
-                            ret2.push({X0: min_x, X1: max_x, Y1: y1});
-                            break;
-                        }
-                        case WRAP_TEXT_SIDE_LARGEST:
-                        {
-                            if(RightField - max_x > 0 && RightField - max_x >  min_x -LeftField)
-                                ret2.push({X0: LeftField, X1: max_x, Y1: y1});
-                            else if(min_x - LeftField > 0 && min_x - LeftField > RightField - max_x)
-                            {
-                                ret2.push({X0: min_x, X1: RightField, Y1: y1});
-                            }
-                            break;
-                        }
-                        case WRAP_TEXT_SIDE_LEFT:
-                        {
-                            ret2.push({X0: Math.max(min_x, LeftField), X1: RightField, Y1: y1});
-                            break;
-                        }
-                        case WRAP_TEXT_SIDE_RIGHT:
-                        {
-                            ret2.push({X0: LeftField, X1: Math.min(max_x, RightField), Y1: y1});
-                            break;
-                        }
-                    }
+                    ret2.push(getWrapInterval(nWrapSide, min_x, max_x, y1, LeftField, RightField));
                 }
 
                 break;

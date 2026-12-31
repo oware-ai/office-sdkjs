@@ -191,7 +191,9 @@
         CellStyle: 16,
         SlicerStyles: 17,
         ExtDxfs: 18,
-        TimelineStyles: 19
+        TimelineStyles: 19,
+
+        Colors: 200 // xml
     };
     /** @enum */
     var c_oSerBorderTypes =
@@ -270,6 +272,40 @@
         VertAlign: 8,
         Scheme: 9
     };
+    // Properties of a font that are only saved again: family, charset, condense, extend, outline, shadow
+    var c_oSerFontKeptFirst = 201;
+    var c_oSerFontKeptLast = 206;
+    var KeptValues = AscWord.KeptValues;
+    // Settings of a window and a sheet view that are only saved again
+    var c_oSerWorkbookViewKept = {
+        1: KeptValues.LenType.Byte,  // AutoFilterDateGrouping
+        2: KeptValues.LenType.Long,  // FirstSheet
+        3: KeptValues.LenType.Byte,  // Minimized
+        5: KeptValues.LenType.Byte,  // ShowSheetTabs
+        7: KeptValues.LenType.Long,  // TabRatio
+        8: KeptValues.LenType.Byte,  // Visibility
+        9: KeptValues.LenType.Long,  // WindowHeight
+        10: KeptValues.LenType.Long, // WindowWidth
+        11: KeptValues.LenType.Long, // XWindow
+        12: KeptValues.LenType.Long  // YWindow
+    };
+    var c_oSerOtherWorkbookViewKept = Object.assign({
+        0: KeptValues.LenType.Long, // ActiveTab
+        4: KeptValues.LenType.Byte, // ShowHorizontalScroll
+        6: KeptValues.LenType.Byte  // ShowVerticalScroll
+    }, c_oSerWorkbookViewKept);
+    var c_oSerSheetViewKept = {
+        0: KeptValues.LenType.Long,  // ColorId
+        1: KeptValues.LenType.Byte,  // DefaultGridColor
+        5: KeptValues.LenType.Byte,  // ShowOutlineSymbols
+        7: KeptValues.LenType.Byte,  // ShowRuler
+        8: KeptValues.LenType.Byte,  // ShowWhiteSpace
+        10: KeptValues.LenType.Byte, // TabSelected
+        13: KeptValues.LenType.Byte, // WindowProtection
+        16: KeptValues.LenType.Long, // ZoomScaleNormal
+        17: KeptValues.LenType.Long, // ZoomScalePageLayoutView
+        18: KeptValues.LenType.Long  // ZoomScaleSheetLayoutView
+    };
     /** @enum */
     var c_oSerNumFmtTypes =
     {
@@ -282,7 +318,8 @@
         Si: 0,
         Run: 1,
         RPr: 2,
-        Text: 3
+        Text: 3,
+        Phonetic: 4
     };
     /** @enum */
     var c_oSerWorkbookTypes = {
@@ -325,8 +362,12 @@
         SourceFileType: 100,
         // Euro-Office extension, next to SourceFileType: sheets the editor cannot show (Excel 4.0
         // macro sheets). Opaque here; core writes and parses the payload. The next Euro-Office
-        // record takes 102, here and in core (OOXML/Binary/Sheets/Common/BinReaderWriterDefines.h).
-        PreservedSheets: 101
+        // record takes 103, here and in core (OOXML/Binary/Sheets/Common/BinReaderWriterDefines.h).
+        PreservedSheets: 101,
+        // Euro-Office extension: files of the pictures in cells. Core doesn't need them on saving
+        CellPictures: 102,
+        // Euro-Office extension: elements the editor doesn't use, opaque here (CKeptItems in core). Same in a sheet
+        KeptItems: 200
     };
     /** @enum */
     var c_oSerWorkbookPrTypes =
@@ -361,7 +402,8 @@
         Name: 0,
         Ref: 1,
         LocalSheetId: 2,
-        Hidden: 3
+        Hidden: 3,
+        Comment: 4
     };
 	/** @enum */
 	var c_oSerCalcPrTypes = {
@@ -433,7 +475,8 @@
         TimelinesList: 48,
         Timelines: 49,
         Timeline: 50,
-        TableSingleCells: 51
+        TableSingleCells: 51,
+        KeptItems: 200 // see c_oSerWorkbookTypes.KeptItems
     };
     /** @enum */
     var c_oSerWorksheetPropTypes =
@@ -441,7 +484,8 @@
         Name: 0,
         SheetId: 1,
         State: 2,
-        Ref: 3
+        Ref: 3,
+        ChartSheet: 200 // flags: 1 = a chart sheet, 2 = its zoom fits the window
     };
     /** @enum */
     var c_oSerWorksheetColTypes =
@@ -454,7 +498,8 @@
         Width: 5,
         CustomWidth: 6,
         OutLevel: 7,
-        Collapsed: 8
+        Collapsed: 8,
+        Phonetic: 9
     };
     /** @enum */
     var c_oSerHyperlinkTypes =
@@ -462,7 +507,8 @@
         Ref: 0,
         Hyperlink: 1,
         Location: 2,
-        Tooltip: 3
+        Tooltip: 3,
+        Display: 4
     };
     /** @enum */
     var c_oSerSheetFormatPrTypes =
@@ -666,7 +712,37 @@
         MapId: 16,
         Xpath: 17,
         Denormalized: 18,
-        XmlDataType: 19
+        XmlDataType: 19,
+        CalculatedColumnFormulaArray: 20,
+        TotalsRowFormulaArray: 21
+    };
+    // Table properties that the editor doesn't use but writes back as they were
+    const c_oPreservedKind = {Text: 0, Bool: 1, Long: 2, Dxf: 3};
+    const c_oPreservedTable = {
+        11: ["comment", c_oPreservedKind.Text],
+        12: ["connectionId", c_oPreservedKind.Long],
+        14: ["dataCellStyle", c_oPreservedKind.Text],
+        15: ["dataDxf", c_oPreservedKind.Dxf],
+        16: ["headerRowBorderDxf", c_oPreservedKind.Dxf],
+        17: ["headerRowCellStyle", c_oPreservedKind.Text],
+        18: ["headerRowDxf", c_oPreservedKind.Dxf],
+        19: ["insertRow", c_oPreservedKind.Bool],
+        20: ["insertRowShift", c_oPreservedKind.Bool],
+        21: ["published", c_oPreservedKind.Bool],
+        22: ["tableBorderDxf", c_oPreservedKind.Dxf],
+        24: ["totalsRowBorderDxf", c_oPreservedKind.Dxf],
+        25: ["totalsRowCellStyle", c_oPreservedKind.Text],
+        26: ["totalsRowDxf", c_oPreservedKind.Dxf],
+        27: ["totalsRowShown", c_oPreservedKind.Bool]
+    };
+    const c_oPreservedTableColumn = {
+        7: ["dataCellStyle", c_oPreservedKind.Text],
+        8: ["headerRowCellStyle", c_oPreservedKind.Text],
+        9: ["headerRowDxf", c_oPreservedKind.Dxf],
+        12: ["totalsRowCellStyle", c_oPreservedKind.Text],
+        13: ["totalsRowDxf", c_oPreservedKind.Dxf],
+        20: ["calculatedColumnArray", c_oPreservedKind.Bool],
+        21: ["totalsRowArray", c_oPreservedKind.Bool]
     };
     /** @enum */
     var c_oSer_SortState =
@@ -680,7 +756,12 @@
         ConditionDescending:6,
         ConditionDxfId:7,
         ColumnSort: 8,
-        SortMethod: 9
+        SortMethod: 9,
+        // Euro-Office extensions
+        ConditionCustomList: 200,
+        ConditionIconSet: 201,
+        ConditionIconId: 202,
+        ConditionExtUri: 203
     };
     /** @enum */
     var c_oSer_AutoFilter =
@@ -703,7 +784,10 @@
         DynamicFilter: 7,
         HiddenButton: 8,
         ShowButton: 9,
-        FiltersBlank: 10
+        FiltersBlank: 10,
+        // Euro-Office extensions: the records of the icon are the ones of a sort condition
+        IconFilter: 200,
+        FiltersCalendarType: 201
     };
     /** @enum */
     var c_oSer_Filter =
@@ -858,7 +942,18 @@
         HeightMM: 15,
         MoveWithCells: 16,
         SizeWithCells: 17,
-        ThreadedComment: 18
+        ThreadedComment: 18,
+        Note: 200
+    };
+    /** @enum */
+    var c_oSer_Note =
+    {
+        Text: 0,
+        Shape: 1,
+        Image: 2,
+        ImageExt: 3,
+        Author: 4,
+        TextChanged: 5
     };
     var c_oSer_CommentData =
     {
@@ -887,7 +982,8 @@
         mentionpersonId: 7,
         mentionId: 8,
         startIndex: 9,
-        length: 10
+        length: 10,
+        extLst: 11
     };
     var c_oSer_Person =
     {
@@ -1812,6 +1908,8 @@
 		topRight: 3
 	};
 
+    var keyTabSelected = "w" + c_oSer_SheetView.TabSelected;
+
     var ESortMethod = {
         sortmethodNone: 1,
         sortmethodPinYin: 2,
@@ -1968,7 +2066,12 @@
 			 Print: 54,
 			 ItemLst: 55,
 			 Item: 56,
-			 Shape: 57
+			 Shape: 57,
+			 Cf: 58,
+			 Dde: 59,
+			 UiObject: 60,
+			 LinkedCell: 61,
+			 ListFillRange: 62
 		 };
 
     var g_nNumsMaxId = 164;
@@ -2115,6 +2218,7 @@
 		this.parsed = parsed;
 		this.refPos = refPos;
 		this.base = base;
+		this.isUnread = false;
 	}
 
 	function OpenXf(){
@@ -2207,6 +2311,26 @@
         return text;
     }
 
+    function writeText(memory, type, text)
+    {
+        if (null == text)
+            return;
+        memory.WriteByte(type);
+        memory.WriteByte(c_oSerPropLenType.Variable);
+        memory.WriteString2(text);
+    }
+    // The icon of a filter or of a sort condition
+    function writeIcon(memory, icon)
+    {
+        writeText(memory, c_oSer_SortState.ConditionIconSet, icon.IconSet);
+        if (null != icon.IconId)
+        {
+            memory.WriteByte(c_oSer_SortState.ConditionIconId);
+            memory.WriteByte(c_oSerPropLenType.Long);
+            memory.WriteLong(icon.IconId);
+        }
+        writeText(memory, c_oSer_SortState.ConditionExtUri, icon.ExtUri);
+    }
     /** @constructor */
     function BinaryTableWriter(memory, InitSaveManager, isCopyPaste, tableIds)
     {
@@ -2229,9 +2353,48 @@
                     this.bs.WriteItem(c_oSer_TablePart.Table, function(){oThis.WriteTable(aTables[i], ws);});
             }
         };
+        this.WritePreserved = function(preserved, map)
+        {
+            if (!preserved)
+                return;
+            const oThis = this;
+            Object.keys(map).forEach(function(key) {
+                const type = parseInt(key), value = preserved[map[key][0]], kind = map[key][1];
+                if (undefined === value)
+                    return;
+                if (c_oPreservedKind.Text === kind) {
+                    oThis.memory.WriteByte(type);
+                    oThis.memory.WriteString2(value);
+                    return;
+                }
+                oThis.bs.WriteItem(type, function() {
+                    if (c_oPreservedKind.Bool === kind) {
+                        oThis.memory.WriteBool(value);
+                    } else if (c_oPreservedKind.Dxf === kind) {
+                        oThis.memory.WriteLong(oThis.InitSaveManager.aDxfs.length);
+                        oThis.InitSaveManager.aDxfs.push(value);
+                    } else {
+                        oThis.memory.WriteLong(value);
+                    }
+                });
+            });
+        };
+        // The only row of a table without data is an insert row, until there is something in it
+        this.GetPreservedOfTable = function(table, ws)
+        {
+            if (!ws || !table.preserved || !table.preserved.insertRow)
+                return table.preserved;
+            const range = table.getRangeWithoutHeaderFooter();
+            let isInsertRow = range.r1 === range.r2;
+            ws.getRange3(range.r1, range.c1, range.r2, range.c2)._foreachNoEmpty(function(cell) {
+                isInsertRow = isInsertRow && cell.isNullText();
+            });
+            return isInsertRow ? table.preserved : Object.assign({}, table.preserved, {insertRow : undefined, insertRowShift : undefined});
+        };
         this.WriteTable = function(table, ws)
         {
             var oThis = this;
+            this.WritePreserved(this.GetPreservedOfTable(table, ws), c_oPreservedTable);
             //Ref
             if(null != table.Ref)
             {
@@ -2249,6 +2412,8 @@
             {
                 this.memory.WriteByte(c_oSer_TablePart.DisplayName);
                 this.memory.WriteString2(table.DisplayName);
+                this.memory.WriteByte(c_oSer_TablePart.Name);
+                this.memory.WriteString2(table.preserved && table.preserved.name || table.DisplayName);
 
                 if (this.tableIds) {
                     var elem = this.tableIds[table.DisplayName];
@@ -2338,8 +2503,13 @@
             //Top10
             if(null != filterColumn.Top10)
                 this.bs.WriteItem(c_oSer_FilterColumn.Top10, function(){oThis.WriteTop10(filterColumn.Top10);});
+            //IconFilter
+            if(null != filterColumn.IconFilter)
+                this.bs.WriteItem(c_oSer_FilterColumn.IconFilter, function(){writeIcon(oThis.memory, filterColumn.IconFilter);});
             //ShowButton
-            if(null != filterColumn.ShowButton)
+            if(filterColumn.isHiddenButton && false === filterColumn.ShowButton)
+                this.bs.WriteItem(c_oSer_FilterColumn.HiddenButton, function(){oThis.memory.WriteBool(true);});
+            else if(null != filterColumn.ShowButton)
                 this.bs.WriteItem(c_oSer_FilterColumn.ShowButton, function(){oThis.memory.WriteBool(filterColumn.ShowButton);});
         };
         this.WriteFilters = function(filters)
@@ -2357,6 +2527,8 @@
             }
             if(null != filters.Blank)
                 this.bs.WriteItem(c_oSer_FilterColumn.FiltersBlank, function(){oThis.memory.WriteBool(filters.Blank);});
+            if(null != filters.calendarType)
+                this.bs.WriteItem(c_oSer_FilterColumn.FiltersCalendarType, function(){oThis.memory.WriteString3(filters.calendarType);});
         };
         this.WriteFilter = function(val)
         {
@@ -2562,6 +2734,8 @@
                 this.memory.WriteLong(this.InitSaveManager.aDxfs.length);
                 this.InitSaveManager.aDxfs.push(sortCondition.dxf);
             }
+            writeText(this.memory, c_oSer_SortState.ConditionCustomList, sortCondition.CustomList);
+            writeIcon(this.memory, sortCondition);
         };
         this.WriteTableColumns = function(tableColumns)
         {
@@ -2623,6 +2797,7 @@
                 this.memory.WriteByte(c_oSer_TableColumns.CalculatedColumnFormula);
                 this.memory.WriteString2(tableColumn.CalculatedColumnFormula);
             }
+            this.WritePreserved(tableColumn.preserved, c_oPreservedTableColumn);
 			if(null != tableColumn.uniqueName)
 			{
 				this.memory.WriteByte(c_oSer_TableColumns.UniqueName);
@@ -2929,18 +3104,20 @@
             var oThis = this;
             var oSharedStrings = this.InitSaveManager.oSharedStrings;
             var aSharedStrings = [];
+            const phonetics = [];
 			for (var i in oSharedStrings.strings) {
 				if (oSharedStrings.strings.hasOwnProperty(i)){
 					var from = i - 0;
 					var to = oSharedStrings.strings[i];
 					aSharedStrings[to] = this.wb.sharedStrings.get(from);
+					phonetics[to] = this.wb.sharedStrings.getPhonetic(from);
                 }
 			}
 			for (var i = 0; i < aSharedStrings.length; ++i) {
-				this.bs.WriteItem(c_oSerSharedStringTypes.Si, function(){oThis.WriteSi(aSharedStrings[i]);});
+				this.bs.WriteItem(c_oSerSharedStringTypes.Si, function(){oThis.WriteSi(aSharedStrings[i], phonetics[i]);});
 			}
         };
-        this.WriteSi = function(si)
+        this.WriteSi = function(si, phonetic)
         {
 			var oThis = this;
 			if (typeof si === 'string') {
@@ -2950,6 +3127,10 @@
 				for (var i = 0, length = si.length; i < length; ++i) {
 					this.bs.WriteItem(c_oSerSharedStringTypes.Run, function() {oThis.WriteRun(si[i]);});
 				}
+			}
+			if (phonetic) {
+				this.memory.WriteByte(c_oSerSharedStringTypes.Phonetic);
+				this.memory.WriteString2(phonetic);
 			}
         };
         this.WriteRun = function(run)
@@ -3008,6 +3189,7 @@
 		this.oFillMap = new StyleWriteMap(g_StyleCache.addFill);
 		this.oBorderMap = new StyleWriteMap(g_StyleCache.addBorder);
 		this.oNumMap = new StyleWriteMap(g_StyleCache.addNum);
+		this.oFileNums = {}; // built-in formats that the file has with a text of its own: id -> format
 		this.oXfsStylesMap = [];
 	}
 
@@ -3034,6 +3216,8 @@
 		var numid = null;
 		if (null != num.id) {
 			numid = num.id;
+		} else if (this.addFileNum(num)) {
+			numid = num.fileId;
 		} else {
 			numid = AscCommonExcel.aStandartNumFormatsId[num.getFormat()];
 		}
@@ -3042,6 +3226,16 @@
 			numid = g_nNumsMaxId + this.oNumMap.add(num);
 		}
 		return numid;
+	};
+	StylesForWrite.prototype.addFileNum = function(num) {
+		if (!num.fileId) {
+			return false;
+		}
+		if (undefined === this.oFileNums[num.fileId]) {
+			this.oFileNums[num.fileId] = num.getFormat();
+		}
+		// Another workbook, of which something was pasted, can have another text
+		return this.oFileNums[num.fileId] === num.getFormat();
 	};
 	StylesForWrite.prototype._getElem = function(xf, style) {
 		var elem = new XfForWrite(xf);
@@ -3103,6 +3297,10 @@
 
                 if(null != wb.TableStyles)
                     this.bs.WriteItem(c_oSerStylesTypes.TableStyles, function(){oThis.WriteTableStyles(wb.TableStyles);});
+                if (wb.stylesColors) {
+                    this.memory.WriteByte(c_oSerStylesTypes.Colors);
+                    this.memory.WriteString2(wb.stylesColors);
+                }
             }
             // Dxfs is written after TableStyles, because Dxfs may grow when writing TableStyles
             var dxfs = this.InitSaveManager.getDxfs();
@@ -3166,6 +3364,8 @@
             //DiagonalUp
             if(border.du)
                 this.bs.WriteItem(c_oSerBorderTypes.DiagonalUp, function(){oThis.memory.WriteBool(border.du);});
+            if(null != border.outline)
+                this.bs.WriteItem(c_oSerBorderTypes.Outline, function(){oThis.memory.WriteBool(border.outline);});
         };
         this.WriteBorderProp = function(borderProp)
         {
@@ -3267,7 +3467,7 @@
             if (null != gradientStop.position) {
                 this.bs.WriteItem(c_oSerFillTypes.GradientStopPosition, function(){oThis.memory.WriteDouble2(gradientStop.position);});
             }
-            if (null != gradientStop.color) {
+            if (null != gradientStop.color || null != gradientStop.position) {
                 this.bs.WriteItem(c_oSerFillTypes.GradientStopColor, function(){oThis.bs.WriteColorSpreadsheet(gradientStop.color);});
             }
         };
@@ -3337,10 +3537,19 @@
                 this.memory.WriteByte(c_oSerPropLenType.Byte);
                 this.memory.WriteByte(font.va);
             }
+            font.forEachKept(function(type, val) {
+                oThis.memory.WriteByte(type);
+                oThis.memory.WriteByte(c_oSerPropLenType.Byte);
+                oThis.memory.WriteByte(val);
+            });
         };
         this.WriteNumFmts = function()
         {
             var oThis = this;
+			var fileNums = this.stylesForWrite.oFileNums;
+			Object.keys(fileNums).forEach(function(id) {
+				oThis.bs.WriteItem(c_oSerStylesTypes.NumFmt, function() {oThis.WriteNum(id - 0, fileNums[id]);});
+			});
 			var elems = this.stylesForWrite.oNumMap.elems;
 			for (var i = 0; i < elems.length; ++i) {
 				this.bs.WriteItem(c_oSerStylesTypes.NumFmt, function() {oThis.WriteNum(g_nNumsMaxId + i, elems[i].getFormat());});
@@ -3783,6 +3992,22 @@
                 oThis.sheetIds[ws.getId()] = index++;
             }, this.oBinaryWorksheetsTableWriter.isCopyPaste);
         };*/
+        this.WriteCellPictures = function()
+        {
+            const oThis = this;
+            const pictures = this.wb.cellPictures;
+            if (!pictures)
+                return;
+            const write = function(type, names) {
+                names.forEach(function(name) {
+                    oThis.bs.WriteItem(type, function() {oThis.memory.WriteString3(name);});
+                });
+            };
+            this.bs.WriteItem(c_oSerWorkbookTypes.CellPictures, function() {
+                write(0, pictures.file);
+                write(1, pictures.web);
+            });
+        };
         this.WriteWorkbookContent = function()
         {
             var oThis = this;
@@ -3859,6 +4084,8 @@
 				this.bs.WriteItem(c_oSerWorkbookTypes.ExternalReferences, function() {oThis.WriteExternalReferences();});
 			}
 			if (!this.isCopyPaste) {
+                this.bs.WriteKeptItems(c_oSerWorkbookTypes.KeptItems, this.wb.keptItems);
+                this.WriteCellPictures();
                 if (this.wb.preservedSheets) {
                     this.bs.WriteItem(c_oSerWorkbookTypes.PreservedSheets, function() {
                         oThis.memory.WriteBuffer(oThis.wb.preservedSheets, 0, oThis.wb.preservedSheets.length);
@@ -3875,9 +4102,11 @@
                     });
                 }
 				var macros = this.wb.oApi.macros && this.wb.oApi.macros.GetData();
-                let customFunctions = this.wb.oApi["pluginMethod_GetCustomFunctions"] && this.wb.oApi["pluginMethod_GetCustomFunctions"]();
-                if (customFunctions) {
-                    customFunctions = AscCommonExcel.mergeCustomFunctions(customFunctions, true);
+                // only the document's own functions (also when they are not loaded); the user's
+                // own library stays in the browser
+                let customFunctions = AscCommonExcel.safeJsonParse(this.wb.fileCustomFunctions);
+                if (!customFunctions || "object" !== typeof customFunctions) {
+                    customFunctions = null;
                 }
                 if (customFunctions) {
                     if (macros) {
@@ -3917,7 +4146,7 @@
 				this.bs.WriteItem(c_oSerWorkbookTypes.OleSize, function () {oThis.memory.WriteString3(sRange)});
 			}
 
-            if (this.wb.timelineCaches) {
+            if (this.hasTimelineCaches()) {
                 this.bs.WriteItem(c_oSerWorkbookTypes.TimelineCaches, function () {oThis.WriteTimelineCaches(oThis.wb.timelineCaches);});
             }
 
@@ -3994,6 +4223,9 @@
         {
             var oThis = this;
             this.bs.WriteItem(c_oSerWorkbookTypes.WorkbookView, function(){oThis.WriteWorkbookView();});
+            this.wb.otherWorkbookViews.forEach(function(view) {
+                oThis.bs.WriteItem(c_oSerWorkbookTypes.WorkbookView, function(){oThis.WriteKeptWorkbookView(view.Kept, c_oSerOtherWorkbookViewKept);});
+            });
         };
         this.WriteWorkbookView = function () {
             if (null != this.wb.nActive) {
@@ -4011,6 +4243,14 @@
                 this.memory.WriteByte(c_oSerPropLenType.Byte);
                 this.memory.WriteBool(this.wb.showHorizontalScroll);
             }
+            this.WriteKeptWorkbookView(this.wb.workbookView.Kept, c_oSerWorkbookViewKept);
+        };
+        this.WriteKeptWorkbookView = function (kept, types) {
+            const sheetsCount = this.wb.aWorksheets.length;
+            KeptValues.WriteItems(kept, types, this.memory, function(key) {
+                // Numbers of sheets, some could have been deleted
+                return ("w" + c_oSerWorkbookViewTypes.ActiveTab === key || "w" + c_oSerWorkbookViewTypes.FirstSheet === key) && kept.Get(key) >= sheetsCount;
+            });
         };
         this.WriteDefinedNames = function()
         {
@@ -4046,6 +4286,14 @@
             }
             if (null != oDefinedName.Hidden) {
                 this.bs.WriteItem(c_oSerDefinedNameTypes.Hidden, function(){oThis.memory.WriteBool(oDefinedName.Hidden);});
+            }
+            this.WriteDefinedNameComment(oDefinedName);
+        };
+        this.WriteDefinedNameComment = function(oDefinedName)
+        {
+            if (oDefinedName.comment) {
+                this.memory.WriteByte(c_oSerDefinedNameTypes.Comment);
+                this.memory.WriteString2(oDefinedName.comment);
             }
         };
 		this.WriteCalcPr = function(calcPr)
@@ -4145,6 +4393,9 @@
             }
         };
 
+        this.hasTimelineCaches = function () {
+            return !!this.wb.timelineCaches && this.wb.timelineCaches.length > 0;
+        };
         this.WriteTimelineCaches = function (timelineCaches) {
             let oThis = this;
             for (let id in timelineCaches) {
@@ -5343,6 +5594,19 @@
                 dxfs.push(new AscCommonExcel.CellXfs());
 			}
         };
+        // What the editor doesn't use. Not for copied cells
+        this.WriteKeptContent = function(ws)
+        {
+            if (this.isCopyPaste) {
+                return;
+            }
+            if (ws.picture) {
+                this.memory.WriteByte(c_oSerWorksheetsTypes.Picture);
+                // Another workbook has to download it
+                this.memory.WriteString2(false === this.isCopyPaste ? AscCommon.getFullImageSrc2(ws.picture) : ws.picture);
+            }
+            this.bs.WriteKeptItems(c_oSerWorksheetsTypes.KeptItems, ws.keptItems);
+        };
         this.WriteWorksheet = function(ws)
         {
             var i;
@@ -5470,10 +5734,7 @@
             if (null !== ws.legacyDrawingHF) {
                 this.bs.WriteItem(c_oSerWorksheetsTypes.LegacyDrawingHF, function () {oThis.WriteLegacyDrawingHF(ws.legacyDrawingHF);});
             }
-            if (null !== ws.picture) {
-                this.memory.WriteByte(c_oSerWorksheetsTypes.Picture);
-                this.memory.WriteString2(ws.picture);
-            }
+            this.WriteKeptContent(ws);
 			if (null !== ws.dataValidations) {
 				this.bs.WriteItem(c_oSerWorksheetsTypes.DataValidations, function () {oThis.WriteDataValidations(ws.dataValidations);});
 			}
@@ -5717,7 +5978,7 @@
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.insertRows);
 			}
-			if (null != sheetProtection.objects && sheetProtection.sheet) {
+			if (null != sheetProtection.objects) {
 				this.memory.WriteByte(c_oSerWorksheetProtection.Objects);
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.objects);
@@ -5727,9 +5988,8 @@
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.pivotTables);
 			}
-			// scenarios - in MS can be set to true only if the sheet is protected
-			// if it is set to true on an unprotected sheet, then after saving and opening in ms it goes back to false
-			if (null != sheetProtection.scenarios && sheetProtection.sheet) {
+			// Excel forgets objects and scenarios of a sheet that isn't protected, but they are in the file
+			if (null != sheetProtection.scenarios) {
 				this.memory.WriteByte(c_oSerWorksheetProtection.Scenarios);
 				this.memory.WriteByte(c_oSerPropLenType.Byte);
 				this.memory.WriteBool(sheetProtection.scenarios);
@@ -5840,6 +6100,12 @@
                 else
                     this.memory.WriteByte(EVisibleType.visibleVisible);
             }
+            if (ws.chartSheetFlags && ws.isChartSheet())
+            {
+                this.memory.WriteByte(c_oSerWorksheetPropTypes.ChartSheet);
+                this.memory.WriteByte(c_oSerPropLenType.Byte);
+                this.memory.WriteByte(ws.chartSheetFlags);
+            }
             //activeRange(serialize activeRange)
             if(oThis.isCopyPaste)
             {
@@ -5935,11 +6201,23 @@
                 this.memory.WriteByte(c_oSerPropLenType.Byte);
                 this.memory.WriteBool(true);
             }
+            if (oCol.phonetic)
+            {
+                this.memory.WriteByte(c_oSerWorksheetColTypes.Phonetic);
+                this.memory.WriteByte(c_oSerPropLenType.Byte);
+                this.memory.WriteBool(true);
+            }
         };
         this.WriteSheetViews = function (ws) {
             var oThis = this;
             for (var i = 0, length = ws.sheetViews.length; i < length; ++i) {
 				this.bs.WriteItem(c_oSerWorksheetsTypes.SheetView, function(){oThis.WriteSheetView(ws, ws.sheetViews[i]);});
+            }
+            const otherViews = !this.isCopyPaste && ws.sheetViews.length && ws.sheetViews[0].otherViews;
+            if (otherViews && ws.workbook.otherWorkbookViews.length) {
+                otherViews.forEach(function (data) {
+                    oThis.bs.WriteItem(c_oSerWorksheetsTypes.SheetView, function(){KeptValues.WriteBytes(oThis.memory, AscCommon.Base64.decode(data));});
+                });
             }
         };
 		this.WriteSheetView = function (ws, oSheetView) {
@@ -5950,20 +6228,73 @@
                 this.bs.WriteItem(c_oSer_SheetView.ShowRowColHeaders, function(){oThis.memory.WriteBool(oSheetView.showRowColHeaders);});
 			if (null !== oSheetView.zoomScale && !oThis.isCopyPaste)
 				this.bs.WriteItem(c_oSer_SheetView.ZoomScale, function(){oThis.memory.WriteLong(oSheetView.zoomScale);});
-            if (null !== oSheetView.pane && oSheetView.pane.isInit() && !oThis.isCopyPaste)
-                this.bs.WriteItem(c_oSer_SheetView.Pane, function(){oThis.WriteSheetViewPane(oSheetView.pane);});
-			if (null !== ws.selectionRange)
-				this.bs.WriteItem(c_oSer_SheetView.Selection, function(){oThis.WriteSheetViewSelection(ws.selectionRange);});
+            let activePane = null;
+            if (null !== oSheetView.pane && !oThis.isCopyPaste) {
+                if (oSheetView.pane.isInit()) {
+                    this.bs.WriteItem(c_oSer_SheetView.Pane, function(){activePane = oThis.WriteSheetViewPane(oSheetView.pane);});
+                } else if (oSheetView.pane.isFromFile()) {
+                    activePane = null === oSheetView.pane.activePane ? EActivePane.topLeft : oSheetView.pane.activePane;
+                    this.bs.WriteItem(c_oSer_SheetView.Pane, function(){KeptValues.WriteBytes(oThis.memory, AscCommon.Base64.decode(oSheetView.pane.data));});
+                }
+            }
+            this.WriteSheetViewSelections(ws, oSheetView, activePane);
             if (null !== oSheetView.showZeros && !oThis.isCopyPaste)
                 this.bs.WriteItem(c_oSer_SheetView.ShowZeros, function(){oThis.memory.WriteBool(oSheetView.showZeros);});
             if (null !== oSheetView.showFormulas && !oThis.isCopyPaste)
                 this.bs.WriteItem(c_oSer_SheetView.ShowFormulas, function(){oThis.memory.WriteBool(oSheetView.showFormulas);});
             if (null !== oSheetView.topLeftCell && !oThis.isCopyPaste)
                 this.bs.WriteItem(c_oSer_SheetView.TopLeftCell, function(){oThis.memory.WriteString3(oSheetView.topLeftCell.getName());});
-            if (null !== oSheetView.view && !oThis.isCopyPaste)
-                this.bs.WriteItem(c_oSer_SheetView.View, function(){oThis.memory.WriteByte(oSheetView.view);});
+            // A page layout has no frozen panes
+            const view = null !== oSheetView.fileView && !oSheetView.asc_getIsFreezePane() ? oSheetView.fileView : oSheetView.view;
+            if (null !== view && !oThis.isCopyPaste)
+                this.bs.WriteItem(c_oSer_SheetView.View, function(){oThis.memory.WriteByte(view);});
             if (null !== oSheetView.rightToLeft && !oThis.isCopyPaste)
                 this.bs.WriteItem(c_oSer_SheetView.RightToLeft, function(){oThis.memory.WriteBool(oSheetView.rightToLeft);});
+            if (!oThis.isCopyPaste) {
+                if (this.IsTabSelected(ws, oSheetView))
+                    this.bs.WriteItem(c_oSer_SheetView.TabSelected, function(){oThis.memory.WriteBool(true);});
+                KeptValues.WriteItemsWithLength(oSheetView.Kept, c_oSerSheetViewKept, this.memory, function(key) {
+                    return keyTabSelected === key;
+                });
+            }
+        };
+        /**
+         * The active sheet is selected. A group of selected sheets of the file is kept as long as the active sheet is one of them
+         */
+        this.IsTabSelected = function (ws, oSheetView) {
+            const wsActive = ws.workbook.getActiveWs();
+            if (ws === wsActive)
+                return true;
+            const viewActive = wsActive && wsActive.getSheetView();
+            const isInFile = function (view) {
+                return !!(view && view.Kept && view.Kept.Get(keyTabSelected));
+            };
+            return isInFile(viewActive) && isInFile(oSheetView);
+        };
+        this.WriteSheetViewSelections = function (ws, oSheetView, activePane) {
+            const oThis = this;
+            const selections = [];
+            if (null !== ws.selectionRange) {
+                selections.push({pane: null === activePane ? EActivePane.topLeft : activePane, write: function () {
+                    oThis.WriteSheetViewSelection(ws.selectionRange, activePane);
+                }});
+            }
+            if (null !== activePane && oSheetView.paneSelections && oSheetView.pane.isFromFile()) {
+                oSheetView.paneSelections.forEach(function (selection) {
+                    if (selection.pane !== activePane) {
+                        selections.push({pane: selection.pane, write: function () {
+                            KeptValues.WriteBytes(oThis.memory, AscCommon.Base64.decode(selection.data));
+                        }});
+                    }
+                });
+            }
+            const order = [EActivePane.topLeft, EActivePane.topRight, EActivePane.bottomLeft, EActivePane.bottomRight];
+            selections.sort(function (a, b) {
+                return order.indexOf(a.pane) - order.indexOf(b.pane);
+            });
+            selections.forEach(function (selection) {
+                oThis.bs.WriteItem(c_oSer_SheetView.Selection, selection.write);
+            });
         };
         this.WriteSheetViewPane = function (oPane) {
             var oThis = this;
@@ -5978,20 +6309,25 @@
             } else if (0 < col) {
 	            activePane = EActivePane.topRight;
             }
+            const isFromFile = oPane.isFromFile();
+            if (isFromFile && null !== oPane.activePane) {
+				activePane = oPane.activePane;
+            }
             if (null !== activePane) {
 				this.bs.WriteItem(c_oSer_Pane.ActivePane, function(){oThis.memory.WriteByte(activePane);});
             }
 
-            // Always write Frozen
-            this.bs.WriteItem(c_oSer_Pane.State, function(){oThis.memory.WriteString3(AscCommonExcel.c_oAscPaneState.Frozen);});
-            this.bs.WriteItem(c_oSer_Pane.TopLeftCell, function(){oThis.memory.WriteString3(oPane.topLeftFrozenCell.getID());});
+            this.bs.WriteItem(c_oSer_Pane.State, function(){oThis.memory.WriteString3(isFromFile ? oPane.state : AscCommonExcel.c_oAscPaneState.Frozen);});
+            // The first cell in view, the pane could have been scrolled
+            this.bs.WriteItem(c_oSer_Pane.TopLeftCell, function(){oThis.memory.WriteString3(isFromFile && oPane.topLeftCell ? oPane.topLeftCell : oPane.topLeftFrozenCell.getID());});
 
             if (0 < col)
                 this.bs.WriteItem(c_oSer_Pane.XSplit, function(){oThis.memory.WriteDouble2(col);});
             if (0 < row)
                 this.bs.WriteItem(c_oSer_Pane.YSplit, function(){oThis.memory.WriteDouble2(row);});
+            return activePane;
         };
-		this.WriteSheetViewSelection = function (selectionRange) {
+		this.WriteSheetViewSelection = function (selectionRange, pane) {
 			var oThis = this;
 			if (null != selectionRange.activeCell) {
 				this.bs.WriteItem(c_oSer_Selection.ActiveCell, function(){oThis.memory.WriteString3(selectionRange.activeCell.getName());});
@@ -5999,7 +6335,9 @@
 			if (null != selectionRange.activeCellId) {
 				this.bs.WriteItem(c_oSer_Selection.ActiveCellId, function(){oThis.memory.WriteLong(selectionRange.activeCellId);});
 			}
-			//this.bs.WriteItem(c_oSer_Selection.Pane, function(){oThis.memory.WriteByte();});
+			if (null !== pane) {
+				this.bs.WriteItem(c_oSer_Selection.Pane, function(){oThis.memory.WriteByte(pane);});
+			}
 			if (null != selectionRange.ranges) {
 				var sqRef = getSqRefString(selectionRange.ranges);
 				this.bs.WriteItem(c_oSer_Selection.Sqref, function(){oThis.memory.WriteString3(sqRef);});
@@ -6070,18 +6408,17 @@
                 this.memory.WriteByte(c_oSerPropLenType.Double);
                 this.memory.WriteDouble2(ws.oSheetFormatPr.dDefaultColWidth);
             }
-			if (ws.oSheetFormatPr.nOutlineLevelCol > 0) {
-				this.memory.WriteByte(c_oSerSheetFormatPrTypes.OutlineLevelCol);
-				this.memory.WriteByte(c_oSerPropLenType.Long);
-				this.memory.WriteLong(ws.oSheetFormatPr.nOutlineLevelCol);
-			}
+			const outlineLevels = ws.getMaxOutlineLevels();
+			this.WriteSheetFormatOutlineLevel(c_oSerSheetFormatPrTypes.OutlineLevelCol, outlineLevels.col);
+			this.WriteSheetFormatOutlineLevel(c_oSerSheetFormatPrTypes.OutlineLevelRow, outlineLevels.row);
             if(null !== ws.oSheetFormatPr.oAllRow) {
                 var oAllRow = ws.oSheetFormatPr.oAllRow;
-                if(oAllRow.h)
+                const defaultRowHeight = ws.oSheetFormatPr.getRowHeightForFile();
+                if(defaultRowHeight)
                 {
                     this.memory.WriteByte(c_oSerSheetFormatPrTypes.DefaultRowHeight);
                     this.memory.WriteByte(c_oSerPropLenType.Double);
-                    this.memory.WriteDouble2(oAllRow.h);
+                    this.memory.WriteDouble2(defaultRowHeight);
                 }
                 if(oAllRow.getCustomHeight())
                 {
@@ -6095,11 +6432,14 @@
                     this.memory.WriteByte(c_oSerPropLenType.Byte);
                     this.memory.WriteBool(true);
                 }
-                if (oAllRow.getOutlineLevel() > 0) {
-                    this.memory.WriteByte(c_oSerSheetFormatPrTypes.OutlineLevelRow);
-                    this.memory.WriteByte(c_oSerPropLenType.Long);
-                    this.memory.WriteLong(oAllRow.getOutlineLevel());
-                }
+            }
+        };
+        this.WriteSheetFormatOutlineLevel = function(type, level)
+        {
+            if (level > 0) {
+                this.memory.WriteByte(type);
+                this.memory.WriteByte(c_oSerPropLenType.Long);
+                this.memory.WriteLong(level);
             }
         };
         this.WritePageMargins = function(oMargins)
@@ -6371,7 +6711,7 @@
                 this.memory.WriteString2(oHyperlink.Ref.getName());
             }
             if (null != oHyperlink.Hyperlink) {
-                var sHyperlink = oHyperlink.Hyperlink.length > Asc.c_nMaxHyperlinkLength ? this.Hyperlink.substring(0, Asc.c_nMaxHyperlinkLength) : oHyperlink.Hyperlink;
+                var sHyperlink = oHyperlink.Hyperlink.length > Asc.c_nMaxHyperlinkLength ? oHyperlink.Hyperlink.substring(0, Asc.c_nMaxHyperlinkLength) : oHyperlink.Hyperlink;
                 this.memory.WriteByte(c_oSerHyperlinkTypes.Hyperlink);
                 this.memory.WriteString2(sHyperlink);
             }
@@ -6382,6 +6722,10 @@
             if (null != oHyperlink.Tooltip) {
                 this.memory.WriteByte(c_oSerHyperlinkTypes.Tooltip);
                 this.memory.WriteString2(oHyperlink.Tooltip);
+            }
+            if (null != oHyperlink.Display) {
+                this.memory.WriteByte(c_oSerHyperlinkTypes.Display);
+                this.memory.WriteString2(oHyperlink.Display);
             }
         };
         this.WriteMergeCells = function(ws)
@@ -6405,9 +6749,32 @@
 					oThis.memory.WriteString2(oControl.name);
 					}
 					this.WriteControlPr(oControl);
+					this.WriteUnusedControlPr(oControl.getControlPr());
 						this.bs.WriteItem(c_oSerControlTypes.Shape, function() {
 							oThis.bs.WriteItem(c_oSer_DrawingType.pptxDrawing, function(){pptx_content_writer.WriteDrawing(oThis.memory, oControl, null, null, null);});
 						});
+				};
+				// What the editor doesn't use
+				this.WriteUnusedControlPr = function(oControlPr) {
+					const oThis = this;
+					const writeBool = function(type, value) {
+						if (value !== null) {
+							oThis.bs.WriteItem(type, function() {
+								oThis.memory.WriteBool(value);
+							});
+						}
+					};
+					const writeString = function(type, value) {
+						if (value !== null) {
+							oThis.memory.WriteByte(type);
+							oThis.memory.WriteString2(value);
+						}
+					};
+					writeBool(c_oSerControlTypes.Dde, oControlPr.dde);
+					writeBool(c_oSerControlTypes.UiObject, oControlPr.uiObject);
+					writeString(c_oSerControlTypes.Cf, oControlPr.cf);
+					writeString(c_oSerControlTypes.LinkedCell, oControlPr.linkedCell);
+					writeString(c_oSerControlTypes.ListFillRange, oControlPr.listFillRange);
 				};
 				this.WriteControlPr = function(oControl) {
 					const oControlPr = oControl.getControlPr();
@@ -7012,7 +7379,11 @@
                 this.memory.WriteByte(c_oSerPropLenType.Byte);
                 this.memory.WriteBool(coords.bSizeWithCells);
             }
-            if (this.saveThreadedComments && comment.isValidThreadComment()) {
+            if (comment.isNote()) {
+                this.memory.WriteByte(c_oSer_Comments.Note);
+                this.memory.WriteByte(c_oSerPropLenType.Variable);
+                this.bs.WriteItemWithLength(function(){oThis.WriteNote(comment);});
+            } else if (this.saveThreadedComments && comment.isValidThreadComment()) {
                 this.memory.WriteByte(c_oSer_Comments.ThreadedComment);
                 this.memory.WriteByte(c_oSerPropLenType.Variable);
                 this.bs.WriteItemWithLength(function(){oThis.WriteThreadedComment(comment);});
@@ -7085,6 +7456,20 @@
             for(var i = 0, length = aReplies.length; i < length; ++i)
                 this.bs.WriteItem( c_oSer_CommentData.Reply, function(){oThis.WriteCommentData(aReplies[i]);});
         };
+        this.WriteNote = function(oCommentData)
+        {
+            var oThis = this;
+            var note = oCommentData.note;
+            [[c_oSer_Note.Text, note.text], [c_oSer_Note.Shape, note.shape], [c_oSer_Note.Image, note.image],
+                [c_oSer_Note.ImageExt, note.imageExt], [c_oSer_Note.Author, note.author]].forEach(function(item) {
+                if (item[1]) {
+                    oThis.bs.WriteItem(item[0], function(){oThis.memory.WriteString3(item[1]);});
+                }
+            });
+            if (note.plainText !== oCommentData.asc_getText()) {
+                this.bs.WriteItem(c_oSer_Note.TextChanged, function(){oThis.memory.WriteBool(true);});
+            }
+        };
         this.WriteThreadedComment = function(oCommentData)
         {
             var oThis = this;
@@ -7116,32 +7501,32 @@
             if (text) {
                 this.bs.WriteItem( c_oSer_ThreadedComment.text, function(){oThis.memory.WriteString3(text);});
             }
-            // if (oCommentData.aMentions && oCommentData.aMentions.length > 0) {
-            //     for (i = 0; i < oCommentData.aMentions.length; ++i) {
-            //         this.bs.WriteItem( c_oSer_ThreadedComment.mention, function(){oThis.WriteThreadedCommentMention(oCommentData.aMentions[i]);});
-            //     }
-            // }
+            if (oCommentData.textItems) {
+                this.WriteCommentTextItems(oCommentData.textItems);
+            }
             if (oCommentData.aReplies && oCommentData.aReplies.length > 0) {
                 for (i = 0; i < oCommentData.aReplies.length; ++i) {
                     this.bs.WriteItem( c_oSer_ThreadedComment.reply, function(){oThis.WriteThreadedComment(oCommentData.aReplies[i]);});
                 }
             }
         };
+        this.WriteCommentTextItems = function(textItems)
+        {
+            const persons = this.InitSaveManager.personList;
+            // A comment that comes from another workbook can have people that this one doesn't know
+            textItems.mentions.filter(mention => persons.some(person => person.id.toUpperCase() === mention.personId.toUpperCase())).forEach(mention => {
+                this.bs.WriteItem(c_oSer_ThreadedComment.mention, () => {this.WriteThreadedCommentMention(mention);});
+            });
+            if (textItems.extLst) {
+                this.bs.WriteItem(c_oSer_ThreadedComment.extLst, () => {this.memory.WriteString3(textItems.extLst);});
+            }
+        };
         this.WriteThreadedCommentMention = function(mention)
         {
-            var oThis = this;
-            if(mention.mentionpersonId){
-                this.bs.WriteItem( c_oSer_ThreadedComment.mentionpersonId, function(){oThis.memory.WriteString3(mention.mentionpersonId);});
-            }
-            if(mention.mentionId){
-                this.bs.WriteItem( c_oSer_ThreadedComment.mentionId, function(){oThis.memory.WriteString3(mention.mentionId);});
-            }
-            if(mention.startIndex){
-                this.bs.WriteItem( c_oSer_ThreadedComment.startIndex, function(){oThis.memory.WriteULong(mention.startIndex);});
-            }
-            if(mention.length){
-                this.bs.WriteItem( c_oSer_ThreadedComment.length, function(){oThis.memory.WriteULong(mention.length);});
-            }
+            this.bs.WriteItem(c_oSer_ThreadedComment.mentionpersonId, () => {this.memory.WriteString3(mention.personId);});
+            this.bs.WriteItem(c_oSer_ThreadedComment.mentionId, () => {this.memory.WriteString3(mention.id);});
+            this.bs.WriteItem(c_oSer_ThreadedComment.startIndex, () => {this.memory.WriteULong(mention.start);});
+            this.bs.WriteItem(c_oSer_ThreadedComment.length, () => {this.memory.WriteULong(mention.length);});
         };
 		this.WriteConditionalFormatting = function(oRule)
 		{
@@ -7155,6 +7540,21 @@
 			}
 			this.bs.WriteItem(c_oSer_ConditionalFormatting.ConditionalFormattingRule, function() {oThis.WriteConditionalFormattingRule(oRule);});
 		};
+		this.WriteConditionalFormattingDxf = function(rule) {
+			const oThis = this;
+			// A rule with its own dxf gets into the extensions of the sheet, which many programs don't read. Only rules
+			// that refer to other sheets have to be there
+			const isExt = rule.aRuleElements.some(function(elem) {
+				// Text and errors like #REF! can have the same character
+				return elem instanceof AscCommonExcel.CFormulaCF && elem.Text && -1 !== elem.Text.replace(/"[^"]*"|#[A-Z0\/]+!/g, "").indexOf("!");
+			});
+			if (isExt || this.isCopyPaste) {
+				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.Dxf, function(){oThis.bsw.WriteDxf(rule.dxf);});
+			} else {
+				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.DxfId, function(){oThis.memory.WriteLong(oThis.InitSaveManager.aDxfs.length);});
+				this.InitSaveManager.aDxfs.push(rule.dxf);
+			}
+		};
 		this.WriteConditionalFormattingRule = function(rule) {
 			var oThis = this;
 			if (null != rule.aboveAverage) {
@@ -7164,7 +7564,7 @@
 				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.Bottom, function() {oThis.memory.WriteBool(rule.bottom);});
 			}
 			if (null != rule.dxf) {
-				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.Dxf, function(){oThis.bsw.WriteDxf(rule.dxf);});
+				this.WriteConditionalFormattingDxf(rule);
 			}
 			if (null != rule.equalAverage) {
 				this.bs.WriteItem(c_oSer_ConditionalFormattingRule.EqualAverage, function() {oThis.memory.WriteBool(rule.equalAverage);});
@@ -7788,8 +8188,10 @@
             if (person.id) {
                 this.bs.WriteItem(c_oSer_Person.id, function(){oThis.memory.WriteString3(person.id);});
             }
-            if (person.userId && person.providerId) {
+            if (person.userId && (person.providerId || person.isFromFile)) {
                 this.bs.WriteItem(c_oSer_Person.userId, function(){oThis.memory.WriteString3(person.userId);});
+            }
+            if (person.providerId && (person.userId || person.isFromFile)) {
                 this.bs.WriteItem(c_oSer_Person.providerId, function(){oThis.memory.WriteString3(person.providerId);});
             }
             if (person.displayName) {
@@ -7999,6 +8401,26 @@
                 res = c_oSerConstants.ReadUnknown;
             return res;
         };
+        this.ReadPreserved = function(type, length, map, owner)
+        {
+            const key = map[type][0], kind = map[type][1];
+            let value;
+            if (c_oPreservedKind.Text === kind) {
+                value = this.stream.GetString2LE(length);
+            } else if (c_oPreservedKind.Bool === kind) {
+                value = this.stream.GetBool();
+            } else {
+                value = this.stream.GetULongLE();
+                if (c_oPreservedKind.Dxf === kind) {
+                    value = this.initOpenManager.Dxfs && this.initOpenManager.Dxfs[value];
+                }
+            }
+            if (undefined !== value && null !== value) {
+                owner.preserved = owner.preserved || {};
+                owner.preserved[key] = value;
+            }
+            return c_oSerConstants.ReadOk;
+        };
         this.ReadTable = function(type, length, oTable)
         {
             var res = c_oSerConstants.ReadOk;
@@ -8061,6 +8483,17 @@
 			}
 			else if (c_oSer_TablePart.TableType == type) {
 				oTable.tableType = this.stream.GetULongLE();
+            }
+            else if (c_oSer_TablePart.Name == type) {
+                const name = this.stream.GetString2LE(length);
+                // the same name follows the display name when a person changes it
+                if (name !== oTable.DisplayName) {
+                    oTable.preserved = oTable.preserved || {};
+                    oTable.preserved.name = name;
+                }
+            }
+            else if (c_oPreservedTable[type]) {
+                res = this.ReadPreserved(type, length, c_oPreservedTable, oTable);
             }
             else
                 res = c_oSerConstants.ReadUnknown;
@@ -8161,13 +8594,35 @@
                     return oThis.ReadTop10(t,l, oFilterColumn.Top10);
                 });
             }
+            else if ( c_oSer_FilterColumn.IconFilter == type )
+            {
+                oFilterColumn.IconFilter = new AscCommonExcel.IconFilter();
+                res = this.bcr.Read2Spreadsheet(length, function(t,l){
+                    return oThis.ReadIcon(t,l, oFilterColumn.IconFilter);
+                });
+            }
             else if ( c_oSer_FilterColumn.HiddenButton == type )
-                oFilterColumn.ShowButton = !this.stream.GetBool();
+            {
+                oFilterColumn.isHiddenButton = this.stream.GetBool();
+                oFilterColumn.ShowButton = !oFilterColumn.isHiddenButton;
+            }
             else if ( c_oSer_FilterColumn.ShowButton == type )
                 oFilterColumn.ShowButton = this.stream.GetBool();
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
+        };
+        this.ReadIcon = function(type, length, icon)
+        {
+            if ( c_oSer_SortState.ConditionIconSet == type )
+                icon.IconSet = this.stream.GetString2LE(length);
+            else if ( c_oSer_SortState.ConditionIconId == type )
+                icon.IconId = this.stream.GetULongLE();
+            else if ( c_oSer_SortState.ConditionExtUri == type )
+                icon.ExtUri = this.stream.GetString2LE(length);
+            else
+                return c_oSerConstants.ReadUnknown;
+            return c_oSerConstants.ReadOk;
         };
 		this.ReadFilterColumnExternal = function()
 		{
@@ -8205,6 +8660,8 @@
             }
             else if ( c_oSer_FilterColumn.FiltersBlank == type )
                 oFilters.Blank = this.stream.GetBool();
+            else if ( c_oSer_FilterColumn.FiltersCalendarType == type )
+                oFilters.calendarType = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -8340,8 +8797,10 @@
                 var DxfId = this.stream.GetULongLE();
                 oSortCondition.dxf = this.initOpenManager.Dxfs[DxfId];
             }
+            else if ( c_oSer_SortState.ConditionCustomList == type )
+                oSortCondition.CustomList = this.stream.GetString2LE(length);
             else
-                res = c_oSerConstants.ReadUnknown;
+                res = this.ReadIcon(type, length, oSortCondition);
             return res;
         };
         this.ReadSortCondition = function(type, length, aSortConditions)
@@ -8410,11 +8869,11 @@
             } else if (c_oSer_TableColumns.DataDxfId === type) {
                 var DxfId = this.stream.GetULongLE();
                 oTableColumn.dxf = this.initOpenManager.Dxfs[DxfId];
-            }
-            /*else if ( c_oSer_TableColumns.CalculatedColumnFormula == type )
-			{
-				oTableColumn.CalculatedColumnFormula = this.stream.GetString2LE(length);
-			}*/ else if (c_oSer_TableColumns.QueryTableFieldId === type) {
+            } else if (c_oSer_TableColumns.CalculatedColumnFormula === type) {
+                oTableColumn.CalculatedColumnFormula = this.stream.GetString2LE(length);
+            } else if (c_oPreservedTableColumn[type]) {
+                res = this.ReadPreserved(type, length, c_oPreservedTableColumn, oTableColumn);
+            } else if (c_oSer_TableColumns.QueryTableFieldId === type) {
                 oTableColumn.queryTableFieldId = this.stream.GetULongLE();
             } else if (c_oSer_TableColumns.UniqueName === type) {
                 oTableColumn.uniqueName = this.stream.GetString2LE(length);
@@ -8740,7 +9199,7 @@
         this.wb = wb;
         this.bcr = new Binary_CommonReader(this.stream);
         this.offsets = null;
-        this.tempValue = {text: null, multiText: null};
+        this.tempValue = {text: null, multiText: null, phonetic: null};
         this.Read = function()
         {
             var oThis = this;
@@ -8762,12 +9221,16 @@
                 this.wb.sharedStrings.initWithBinaryReader(bssr);
             } else {
                 const sharedStrings = [];
+                const phonetics = {};
                 res = this.bcr.ReadTable(function(t, l){
                     const res = oThis.ReadSharedStringContent(t,l);
+                    if (oThis.tempValue.phonetic) {
+                        phonetics[sharedStrings.length] = oThis.tempValue.phonetic;
+                    }
                     sharedStrings.push(oThis._getSharedStringFormTemp());
                     return res;
                 });
-                this.wb.sharedStrings.initWithSharedStrings(sharedStrings, opt_sharedStringIndexMap);
+                this.wb.sharedStrings.initWithSharedStrings(sharedStrings, opt_sharedStringIndexMap, phonetics);
             }
             return res;
         };
@@ -8806,6 +9269,7 @@
                 var oThis = this;
                 this.tempValue.text = null;
                 this.tempValue.multiText = null;
+                this.tempValue.phonetic = null;
                 res = this.bcr.Read1(length, function(t,l){
                     return oThis.ReadSharedString(t,l);
                 });
@@ -8834,6 +9298,8 @@
                     this.tempValue.text = "";
                 this.tempValue.text = checkMaxCellLength(this.stream.GetString2LE(length));
             }
+            else if ( c_oSerSharedStringTypes.Phonetic == type )
+                this.tempValue.phonetic = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -8888,6 +9354,8 @@
             }
             else if ( c_oSerFontTypes.Scheme == type )
                 rPr.scheme = this.stream.GetUChar();
+            else if ( c_oSerFontKeptFirst <= type && type <= c_oSerFontKeptLast )
+                rPr.addKept(type, this.stream.GetUChar());
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -8952,6 +9420,8 @@
                 res = this.bcr.Read1(length, function (t, l){
                     return oThis.ReadTableStyles(t, l, oThis.wb.TableStyles, oStyleObject.oCustomTableStyles);
                 });
+            } else if (c_oSerStylesTypes.Colors === type && oThis.wb) {
+                oThis.wb.stylesColors = this.stream.GetString2LE(length);
             } else if (c_oSerStylesTypes.ExtDxfs === type) {
                 res = this.bcr.Read1(length, function (t, l) {
                     return oThis.ReadDxfs(t, l, oStyleObject.aExtDxfs);
@@ -9052,10 +9522,10 @@
             {
                 oNewBorder.du = this.stream.GetBool();
             }
-            // else if ( c_oSerBorderTypes.Outline == type )
-            // {
-            // oNewBorder.outline = this.stream.GetBool();
-            // }
+            else if ( c_oSerBorderTypes.Outline == type )
+            {
+                oNewBorder.outline = this.stream.GetBool();
+            }
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -9627,6 +10097,28 @@
                 return oThis.ReadWorkbookContent(t,l);
             });
         };
+        this.ReadKeptContent = function(type, length)
+        {
+            if (c_oSerWorkbookTypes.KeptItems === type)
+                this.InitOpenManager.oReadResult.keptItems = this.stream.GetBufferUint8(length);
+            else if (c_oSerWorkbookTypes.PreservedSheets === type)
+                this.InitOpenManager.oReadResult.preservedSheets = this.stream.GetBufferUint8(length);
+            else if (c_oSerWorkbookTypes.CellPictures === type)
+                this.InitOpenManager.oReadResult.cellPictures = this.ReadCellPictures(length);
+            else
+                return c_oSerConstants.ReadUnknown;
+            return c_oSerConstants.ReadOk;
+        };
+        this.ReadCellPictures = function(length)
+        {
+            const oThis = this;
+            const pictures = {file: [], web: []};
+            this.bcr.Read1(length, function(type, itemLength) {
+                (1 === type ? pictures.web : pictures.file).push(oThis.stream.GetString2LE(itemLength));
+                return c_oSerConstants.ReadOk;
+            });
+            return pictures;
+        };
         this.ReadWorkbookContent = function(type, length)
         {
             var res = c_oSerConstants.ReadOk;
@@ -9669,10 +10161,6 @@
 					this.oWorkbook.setOleSize(new AscCommonExcel.OleSizeSelectionRange(null, parsedRange));
 				}
 			}
-            else if (c_oSerWorkbookTypes.PreservedSheets === type)
-            {
-                this.InitOpenManager.oReadResult.preservedSheets = this.stream.GetBufferUint8(length);
-            }
             else if (c_oSerWorkbookTypes.VbaProject === type)
             {
                 let _end_rec = this.stream.cur + length;
@@ -9840,7 +10328,7 @@
                 });
             }
             else
-                res = c_oSerConstants.ReadUnknown;
+                res = this.ReadKeptContent(type, length);
             return res;
         };
         this.ReadSlicerCaches = function(type, length)
@@ -10727,9 +11215,18 @@
             var oThis = this;
             if ( c_oSerWorkbookTypes.WorkbookView == type )
             {
-                res = this.bcr.Read2Spreadsheet(length, function(t,l){
-                    return oThis.ReadWorkbookView(t,l);
-                });
+                if (!this.isWorkbookViewRead) {
+                    this.isWorkbookViewRead = true;
+                    res = this.bcr.Read2Spreadsheet(length, function(t,l){
+                        return oThis.ReadWorkbookView(t,l);
+                    });
+                } else {
+                    const view = {Kept: undefined};
+                    res = this.bcr.Read2Spreadsheet(length, function(t,l){
+                        return KeptValues.ReadItem(view, c_oSerOtherWorkbookViewKept, oThis.stream, t, l) ? c_oSerConstants.ReadOk : c_oSerConstants.ReadUnknown;
+                    });
+                    this.oWorkbook.otherWorkbookViews.push(view);
+                }
             }
             else
                 res = c_oSerConstants.ReadUnknown;
@@ -10743,7 +11240,7 @@
                 this.oWorkbook.showVerticalScroll = this.stream.GetBool();
             } else  if (c_oSerWorkbookViewTypes.ShowHorizontalScroll === type) {
                 this.oWorkbook.showHorizontalScroll = this.stream.GetBool();
-            } else
+            } else if (!KeptValues.ReadItem(this.oWorkbook.workbookView, c_oSerWorkbookViewKept, this.stream, type, length))
                 res = c_oSerConstants.ReadUnknown;
             return res;
         };
@@ -10774,6 +11271,8 @@
                 oDefinedName.LocalSheetId = this.stream.GetULongLE();
             else if ( c_oSerDefinedNameTypes.Hidden == type )
                 oDefinedName.Hidden = this.stream.GetBool();
+            else if ( c_oSerDefinedNameTypes.Comment == type )
+                oDefinedName.comment = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -11310,8 +11809,6 @@
 				res = this.bcr.Read1(length, function (t, l) {
 					return oThis.ReadLegacyDrawingHF(t, l, oWorksheet.legacyDrawingHF);
 				});
-			// } else if (c_oSerWorksheetsTypes.Picture === type) {
-			//     oWorksheet.picture = this.stream.GetString2LE(length);
 			} else if (c_oSerWorksheetsTypes.DataValidations === type && typeof AscCommonExcel.CDataValidations != "undefined") {
 				oWorksheet.dataValidations = new AscCommonExcel.CDataValidations();
 				res = this.bcr.Read1(length, function(t, l) {
@@ -11409,8 +11906,20 @@
                     oWorksheet.oTableSingleCells.push(oTableSingleCells);
                 }
             } else
-				res = c_oSerConstants.ReadUnknown;
+				res = this.ReadKeptContent(type, length, oWorksheet);
 			return res;
+		};
+		// What the editor doesn't use, see WriteKeptContent
+		this.ReadKeptContent = function (type, length, oWorksheet) {
+			if (c_oSerWorksheetsTypes.Picture === type) {
+				oWorksheet.picture = this.stream.GetString2LE(length);
+				AscCommonExcel.KeptItems.collectPicture(oWorksheet);
+			} else if (c_oSerWorksheetsTypes.KeptItems === type) {
+				oWorksheet.keptItems = this.stream.GetBufferUint8(length);
+			} else {
+				return c_oSerConstants.ReadUnknown;
+			}
+			return c_oSerConstants.ReadOk;
 		};
 		this.ReadControls = function (type, length, oWorksheet) {
 			let res = c_oSerConstants.ReadOk;
@@ -11446,6 +11955,28 @@
 			}
 			return res;
 		}
+		// See WriteUnusedControlPr
+		this.ReadUnusedControlPr = function (type, length, oControlPr) {
+			switch (type) {
+				case c_oSerControlTypes.Dde:
+					oControlPr.dde = this.stream.GetBool();
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.UiObject:
+					oControlPr.uiObject = this.stream.GetBool();
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.Cf:
+					oControlPr.cf = this.stream.GetString2LE(length);
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.LinkedCell:
+					oControlPr.linkedCell = this.stream.GetString2LE(length);
+					return c_oSerConstants.ReadOk;
+				case c_oSerControlTypes.ListFillRange:
+					oControlPr.listFillRange = this.stream.GetString2LE(length);
+					return c_oSerConstants.ReadOk;
+				default:
+					return c_oSerConstants.ReadUnknown;
+			}
+		};
 		this.ReadControl = function (type, length, oControl, oPr) {
 			let res = c_oSerConstants.ReadOk;
 			switch (type) {
@@ -11643,7 +12174,7 @@
 					break;
 				}
 				default: {
-					res = c_oSerConstants.ReadUnknown;
+					res = this.ReadUnusedControlPr(type, length, oControl.controlPr);
 					break;
 				}
 			}
@@ -12064,6 +12595,8 @@
                     case EVisibleType.visibleVisible: oWorksheet.bHidden = false;break;
                 }
             }
+            else if (c_oSerWorksheetPropTypes.ChartSheet === type)
+                oWorksheet.chartSheetFlags = this.stream.GetUChar();
             else if(this.InitOpenManager.copyPasteObj.isCopyPaste && c_oSerWorksheetPropTypes.Ref == type)
                 this.InitOpenManager.copyPasteObj.activeRange = this.stream.GetString2LE(length);
             else
@@ -12111,6 +12644,8 @@
                 oTempCol.col.outlineLevel = this.stream.GetULongLE();
             else if ( c_oSerWorksheetColTypes.Collapsed == type )
                 oTempCol.col.collapsed = this.stream.GetBool();
+            else if ( c_oSerWorksheetColTypes.Phonetic == type )
+                oTempCol.col.phonetic = this.stream.GetBool();
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -12130,7 +12665,8 @@
             else if ( c_oSerSheetFormatPrTypes.DefaultRowHeight == type )
             {
                 var oAllRow = oWorksheet.getAllRow();
-                oAllRow.setHeight(this.stream.GetDoubleLE());
+                oWorksheet.oSheetFormatPr.dFileRowHeight = this.stream.GetDoubleLE();
+                oAllRow.setHeight(oWorksheet.oSheetFormatPr.dFileRowHeight);
             }
             else if ( c_oSerSheetFormatPrTypes.CustomHeight == type )
             {
@@ -12282,6 +12818,8 @@
                 oHyperlink.checkAfterOpen();
             } else if ( c_oSerHyperlinkTypes.Tooltip == type )
                 oHyperlink.Tooltip = this.stream.GetString2LE(length);
+            else if ( c_oSerHyperlinkTypes.Display == type )
+                oHyperlink.Display = this.stream.GetString2LE(length);
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
@@ -12792,13 +13330,19 @@
                 oCommentCoords.bMoveWithCells = this.stream.GetBool();
             else if ( c_oSer_Comments.SizeWithCells == type )
                 oCommentCoords.bSizeWithCells = this.stream.GetBool();
+            else if ( c_oSer_Comments.Note == type ) {
+                oAdditionalData.note = new AscCommonExcel.CCommentNote();
+                res = this.bcr.Read1(length, function(t, l) {
+                    return oThis.ReadNote(t, l, oAdditionalData.note);
+                });
+            }
             else if ( c_oSer_Comments.ThreadedComment == type ) {
                 if (aCommentData.length > 0) {
                     oAdditionalData.isThreadedComment = true;
                     var commentData = aCommentData[0];
                     commentData.asc_putSolved(false);
                     commentData.aReplies = [];
-                    // commentData.aMentions = [];
+                    commentData.textItems = null;
                     res = this.bcr.Read1(length, function(t, l) {
                         return oThis.ReadThreadedComment(t, l, commentData);
                     });
@@ -13100,40 +13644,52 @@
 
             if (c_oSerWorksheetsTypes.SheetView === type && 0 == aSheetViews.length) {
                 oSheetView = new AscCommonExcel.asc_CSheetViewSettings();
+                const selections = [];
                 res = this.bcr.Read1(length, function (t, l) {
-                    return oThis.ReadSheetView(t, l, oSheetView);
+                    return oThis.ReadSheetView(t, l, oSheetView, selections);
                 });
+                this.InitSelections(oSheetView, selections);
                 aSheetViews.push(oSheetView);
+            }
+            else if (c_oSerWorksheetsTypes.SheetView === type) {
+                if (!aSheetViews[0].otherViews)
+                    aSheetViews[0].otherViews = [];
+                aSheetViews[0].otherViews.push(KeptValues.ReadBytes(this.stream, length));
             }
             else
                 res = c_oSerConstants.ReadUnknown;
             return res;
         };
-        this.ReadSheetView = function (type, length, oSheetView) {
+        /**
+         * There is a selection in each pane. The one of the active pane is the selection of the sheet
+         */
+        this.InitSelections = function (oSheetView, selections) {
+            if (selections.length < 2)
+                return;
+            const activePane = oSheetView.pane && null !== oSheetView.pane.activePane ? oSheetView.pane.activePane : EActivePane.topLeft;
+            const active = selections.find(function (selection) {
+                return selection.pane === activePane;
+            }) || selections[selections.length - 1];
+            this.curWorksheet.selectionRange = active.range;
+            oSheetView.paneSelections = selections.filter(function (selection) {
+                return selection !== active;
+            }).map(function (selection) {
+                return {pane: selection.pane, data: selection.data};
+            });
+        };
+        this.ReadSheetView = function (type, length, oSheetView, selections) {
             var oThis = this;
             var res = c_oSerConstants.ReadOk;
-			if (c_oSer_SheetView.ColorId === type) {
-				this.stream.GetLong();
-			} else if (c_oSer_SheetView.DefaultGridColor === type) {
-				this.stream.GetBool();
-			} else if (c_oSer_SheetView.RightToLeft === type) {
+			if (c_oSer_SheetView.RightToLeft === type) {
                 oSheetView.rightToLeft = this.stream.GetBool();
 			} else if (c_oSer_SheetView.ShowFormulas === type) {
 				oSheetView.showFormulas = this.stream.GetBool();
 			} else if (c_oSer_SheetView.ShowGridLines === type) {
 				oSheetView.showGridLines = this.stream.GetBool();
-			} else if (c_oSer_SheetView.ShowOutlineSymbols === type) {
-				this.stream.GetBool();
 			} else if (c_oSer_SheetView.ShowRowColHeaders === type) {
 				oSheetView.showRowColHeaders = this.stream.GetBool();
-			} else if (c_oSer_SheetView.ShowRuler === type) {
-				this.stream.GetBool();
-			} else if (c_oSer_SheetView.ShowWhiteSpace === type) {
-				this.stream.GetBool();
 			} else if (c_oSer_SheetView.ShowZeros === type) {
                 oSheetView.showZeros = this.stream.GetBool();
-			} else if (c_oSer_SheetView.TabSelected === type) {
-				this.stream.GetBool();
 			} else if (c_oSer_SheetView.TopLeftCell === type) {
                 var _topLeftCell = AscCommonExcel.g_oRangeCache.getAscRange(this.stream.GetString2LE(length));
                 if (_topLeftCell) {
@@ -13143,40 +13699,43 @@
                 oSheetView.view = this.stream.GetUChar();
                 //TODO while don't support other view type
                 if (oSheetView.view > 1) {
+                    oSheetView.fileView = oSheetView.view;
                     oSheetView.view = Asc.c_oAscESheetViewType.normal;
                 }
-			} else if (c_oSer_SheetView.WindowProtection === type) {
-				this.stream.GetBool();
 			} else if (c_oSer_SheetView.WorkbookViewId === type) {
 				this.stream.GetLong();
 			} else if (c_oSer_SheetView.ZoomScale === type) {
 				oSheetView.asc_setZoomScale(this.stream.GetLong());
-			} else if (c_oSer_SheetView.ZoomScaleNormal === type) {
-				this.stream.GetLong();
-			} else if (c_oSer_SheetView.ZoomScalePageLayoutView === type) {
-				this.stream.GetLong();
-			} else if (c_oSer_SheetView.ZoomScaleSheetLayoutView === type) {
-				this.stream.GetLong();
             } else if (c_oSer_SheetView.Pane === type) {
                 oSheetView.pane = new AscCommonExcel.asc_CPane();
+                oSheetView.pane.data = this.PeekBytes(length);
                 res = this.bcr.Read1(length, function (t, l) {
                     return oThis.ReadPane(t, l, oSheetView.pane);
                 });
                 oSheetView.pane.init();
 			} else if (c_oSer_SheetView.Selection === type) {
+				const selection = {pane: EActivePane.topLeft, data: this.PeekBytes(length), range: null};
 				this.curWorksheet.selectionRange.clean();
 				res = this.bcr.Read1(length, function (t, l) {
-					return oThis.ReadSelection(t, l, oThis.curWorksheet.selectionRange);
+					return oThis.ReadSelection(t, l, oThis.curWorksheet.selectionRange, selection);
 				});
 				this.curWorksheet.selectionRange.update();
-            } else
+				selection.range = this.curWorksheet.selectionRange.clone();
+				selections.push(selection);
+            } else if (!KeptValues.ReadItem(oSheetView, c_oSerSheetViewKept, this.stream, type, length))
                 res = c_oSerConstants.ReadUnknown;
             return res;
+        };
+        this.PeekBytes = function (length) {
+            const pos = this.stream.cur;
+            const data = KeptValues.ReadBytes(this.stream, length);
+            this.stream.cur = pos;
+            return data;
         };
         this.ReadPane = function (type, length, oPane) {
             var res = c_oSerConstants.ReadOk;
 			if (c_oSer_Pane.ActivePane === type)
-				this.stream.GetUChar();
+				oPane.activePane = this.stream.GetUChar();
 			else if (c_oSer_Pane.State === type)
 				oPane.state = this.stream.GetString2LE(length);
             else if (c_oSer_Pane.TopLeftCell === type)
@@ -13189,7 +13748,7 @@
                 res = c_oSerConstants.ReadUnknown;
             return res;
         };
-		this.ReadSelection = function (type, length, selectionRange) {
+		this.ReadSelection = function (type, length, selectionRange, selection) {
 			var res = c_oSerConstants.ReadOk;
 			if (c_oSer_Selection.ActiveCell === type) {
 				var activeCell = AscCommonExcel.g_oRangeCache.getAscRange(this.stream.GetString2LE(length));
@@ -13205,7 +13764,7 @@
 					selectionRange.ranges = selectionNew;
 				}
 			} else if (c_oSer_Selection.Pane === type) {
-				this.stream.GetUChar();
+				selection.pane = this.stream.GetUChar();
 			} else
 				res = c_oSerConstants.ReadUnknown;
 			return res;
@@ -13554,6 +14113,24 @@
                 res = c_oSerConstants.ReadUnknown;
             return res;
         };
+        this.ReadNote = function(type, length, note)
+        {
+            var res = c_oSerConstants.ReadOk;
+            if ( c_oSer_Note.Text === type ) {
+                note.text = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.Shape === type ) {
+                note.shape = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.Image === type ) {
+                note.image = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.ImageExt === type ) {
+                note.imageExt = this.stream.GetString2LE(length);
+            } else if ( c_oSer_Note.Author === type ) {
+                note.author = this.stream.GetString2LE(length);
+            } else {
+                res = c_oSerConstants.ReadUnknown;
+            }
+            return res;
+        };
         this.ReadThreadedComment = function(type, length, oCommentData)
         {
             var res = c_oSerConstants.ReadOk;
@@ -13577,12 +14154,16 @@
                 oCommentData.asc_putSolved(this.stream.GetBool());
             } else if ( c_oSer_ThreadedComment.text === type ) {
                 oCommentData.asc_putText(this.stream.GetString2LE(length));
-            // } else if ( c_oSer_ThreadedComment.mention === type ) {
-            //     var mention = {mentionpersonId: undefined, mentionId: undefined, startIndex: undefined, length: undefined};
-            //     res = this.bcr.Read1(length, function(t,l){
-            //         return oThis.ReadThreadedCommentMention(t,l,mention);
-            //     });
-            //     oCommentData.aMentions.push(mention);
+            } else if ( c_oSer_ThreadedComment.mention === type ) {
+                const mention = {personId: "", id: "", start: 0, length: 0};
+                res = this.bcr.Read1(length, function(t,l){
+                    return oThis.ReadThreadedCommentMention(t,l,mention);
+                });
+                oCommentData.textItems = oCommentData.textItems || new AscCommonExcel.CCommentTextItems();
+                oCommentData.textItems.mentions.push(mention);
+            } else if ( c_oSer_ThreadedComment.extLst === type ) {
+                oCommentData.textItems = oCommentData.textItems || new AscCommonExcel.CCommentTextItems();
+                oCommentData.textItems.extLst = this.stream.GetString2LE(length);
             } else if ( c_oSer_ThreadedComment.reply === type ) {
                 var reply = new Asc.asc_CCommentData();
                 res = this.bcr.Read1(length, function(t,l){
@@ -13597,11 +14178,11 @@
         {
             var res = c_oSerConstants.ReadOk;
             if ( c_oSer_ThreadedComment.mentionpersonId === type ) {
-                mention.mentionpersonId = this.stream.GetString2LE(length);
+                mention.personId = this.stream.GetString2LE(length);
             } else if ( c_oSer_ThreadedComment.mentionId === type ) {
-                mention.mentionId = this.stream.GetString2LE(length);
+                mention.id = this.stream.GetString2LE(length);
             } else if ( c_oSer_ThreadedComment.startIndex === type ) {
-                mention.startIndex = this.stream.GetULong();
+                mention.start = this.stream.GetULong();
             } else if ( c_oSer_ThreadedComment.length === type ) {
                 mention.length = this.stream.GetULong();
             } else
@@ -13791,6 +14372,7 @@
             var oThis = this;
             if ( c_oSer_Person.id === type ) {
                 let personGuid = this.stream.GetString2LE(length);
+                person.id = personGuid;
                 this.personList[personGuid.toUpperCase()] = person;
             } else if (c_oSer_Person.providerId === type) {
                 person.providerId = this.stream.GetString2LE(length);
@@ -14014,6 +14596,15 @@
 
             return AscCommon.Base64.decodeData(szSrc, index, srcLen, dstPx, nWritten);
         };
+        this.ReadPersons = function(offset, personList, wb)
+        {
+            let res = this.stream.Seek(offset);
+            if (c_oSerConstants.ReadOk === res)
+                res = new BinaryPersonReader(this.stream, personList).Read();
+            if (!this.InitOpenManager.copyPasteObj || !this.InitOpenManager.copyPasteObj.isCopyPaste)
+                wb.filePersons = Object.values(personList);
+            return res;
+        };
         this.Read = function(data, wb)
         {
             var t = this;
@@ -14133,9 +14724,7 @@
             var personList = {};
             if(null != nPersonListTableOffset)
             {
-                res = this.stream.Seek(nPersonListTableOffset);
-                if(c_oSerConstants.ReadOk == res)
-                    res = new BinaryPersonReader(this.stream, personList).Read();
+                res = this.ReadPersons(nPersonListTableOffset, personList, wb);
             }
 
 
@@ -14285,7 +14874,7 @@
 					if (wb.getSlicerCacheByName(defName.Name)) {
 						_type = Asc.c_oAscDefNameType.slicer;
 					}
-					wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type);
+					wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type, defName.comment);
 				}
 			});
 		};
@@ -14906,7 +15495,12 @@
         var stream = oBinaryFileReader.getbase64DecodedData(sStyles);
         new Binary_CommonReader(stream);
         var oBinary_StylesTableReader = new Binary_StylesTableReader(stream, wb, true/*, [], undefined, true*/);
+        // The data has default styles of its own, they must not replace the ones of the file
+        const defaultTableStyle = wb.TableStyles.DefaultTableStyle;
+        const defaultPivotStyle = wb.TableStyles.DefaultPivotStyle;
         var oStyleObject = oBinary_StylesTableReader.Read();
+        wb.TableStyles.DefaultTableStyle = defaultTableStyle;
+        wb.TableStyles.DefaultPivotStyle = defaultPivotStyle;
         RenameDefSlicerStyle(oStyleObject);
         AscCommonExcel.InitOpenManager.prototype.InitDefSlicerStyles.call(AscCommonExcel.InitOpenManager.prototype, wb, oStyleObject)
     }
@@ -15087,6 +15681,8 @@
             vbaMacros: null,
             vbaProject: null,
             preservedSheets: null,
+            cellPictures: null,
+            keptItems: null,
             macros: null,
             slicerCaches: {},
             tableIds: {},
@@ -15141,6 +15737,8 @@
             wb.oApi.vbaProject = this.oReadResult.vbaProject;
         }
         wb.preservedSheets = this.oReadResult.preservedSheets;
+        wb.cellPictures = this.oReadResult.cellPictures;
+        wb.keptItems = this.oReadResult.keptItems;
         this.PostLoadPrepareConditionalFormatting(wb);
 
         if (opt_backgroundReader) {
@@ -15159,7 +15757,7 @@
                 if (wb.getSlicerCacheByName(defName.Name)) {
                     _type = Asc.c_oAscDefNameType.slicer;
                 }
-                wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type);
+                wb.dependencyFormulas.addDefNameOpen(defName.Name, defName.Ref, defName.LocalSheetId, defName.Hidden, _type, defName.comment);
             }
         });
     };
@@ -15202,6 +15800,10 @@
         //use only excel
         if(!(this.copyPasteObj && this.copyPasteObj.isCopyPaste && typeof editor != "undefined" && editor)) {
             this.setFormulaOpen(tmp);
+            // vm of dynamic arrays (cm) belongs to the formula. Pasted cells may come from another file with other metadata
+            if (null == tmp.formula.cm) {
+                tmp.cell.setRichValue(tmp.formula.vm);
+            }
         }
         tmp.cell.saveContent();
         if (tmp.cell.nCol >= tmp.ws.nColsCount) {
@@ -15214,6 +15816,17 @@
         var formula = tmp.formula;
         var curFormula;
         var prevFormula = tmp.prevFormulas[cell.nCol];
+        // a formula of a file that is over a limit of the parser is kept like one it can't read
+        var isCopyPaste = this.copyPasteObj && this.copyPasteObj.isCopyPaste;
+        var unreadFormula = null !== formula.si && tmp.unreadFormulas && tmp.unreadFormulas[formula.si];
+        if (unreadFormula) {
+            // the parser can't move the references of this shared formula, each cell gets its own text
+            formula.v = AscCommonExcel.shiftFormulaText(unreadFormula.formula, cell.nRow - unreadFormula.nRow,
+                cell.nCol - unreadFormula.nCol);
+            formula.si = null;
+            formula.ref = null;
+            formula.t = ECellFormulaType.cellformulatypeNormal;
+        }
         if (null !== formula.si && (curFormula = tmp.sharedFormulas[formula.si])) {
             curFormula.parsed.getShared().ref.union3(cell.nCol, cell.nRow);
             if (prevFormula !== curFormula) {
@@ -15222,7 +15835,7 @@
                 }
                 tmp.prevFormulas[cell.nCol] = curFormula;
             }
-        } else if (formula.v && formula.v.length <= AscCommon.c_oAscMaxFormulaLength) {
+        } else if (formula.v && (!isCopyPaste || formula.v.length <= AscCommon.c_oAscMaxFormulaLength)) {
             if (formula.v.startsWith("_xludf.")) {
                 // when opening such formulas ms removes the prefix
                 // TODO it also sets the ca flag - consider whether we should add it
@@ -15254,7 +15867,7 @@
             // therefore when changing the second cell of the two shared ones in the _saveCellValueAfterEdit function
             // we take the array ref and assign the entered data to it, and therefore the data of the second appears in the first cell
             if (prevFormula && formula.t !== ECellFormulaType.cellformulatypeArray &&
-                prevFormula.t !== ECellFormulaType.cellformulatypeArray &&
+                prevFormula.t !== ECellFormulaType.cellformulatypeArray && !prevFormula.isUnread &&
                 prevFormula.nRow + offsetRow === cell.nRow &&
                 AscCommonExcel.compareFormula(prevFormula.formula, prevFormula.refPos, formula.v, offsetRow)) {
                 if (!(shared && shared.ref)) {
@@ -15272,6 +15885,7 @@
                 var newFormulaParent = new AscCommonExcel.CCellWithFormula(cell.ws, cell.nRow, cell.nCol);
                 var parsed = new AscCommonExcel.parserFormula(formula.v, newFormulaParent, cell.ws);
                 parsed.ca = formula.ca;
+                parsed.isArrayAlwaysCalculated = !!formula.aca;
                 parsed.cm = formula.cm;
                 parsed.vm = formula.vm;
                 parseResult.needCorrect = true;
@@ -15279,10 +15893,22 @@
                 if (parseResult.needAssemble) {
                     parsed.Formula = parsed.assemble(true);
                 }
-                if (parseResult.error === Asc.c_oAscError.ID.FrmlMaxReference) {
+                if (isCopyPaste && parseResult.error === Asc.c_oAscError.ID.FrmlMaxReference) {
                     tmp.ws.workbook.openErrors.push(cell.getName());
                     return;
                 }
+
+				// The formula is saved as it was in the file. What was parsed before the error can't be used: it would
+				// make a new, different text of the formula and calculate it again.
+				let isUnread = !parsed.isParsed && parseResult.error !== Asc.c_oAscError.ID.FrmlParenthesesCorrectCount;
+				if (isUnread) {
+					parsed.Formula = formula.v;
+					parsed.setUnread();
+					if (null !== formula.si) {
+						tmp.unreadFormulas = tmp.unreadFormulas || {};
+						tmp.unreadFormulas[formula.si] = {formula: formula.v, nRow: cell.nRow, nCol: cell.nCol};
+					}
+				}
 
 				if (parsed.importFunctionsRangeLinks) {
 					for (let i in parsed.importFunctionsRangeLinks) {
@@ -15298,7 +15924,7 @@
                     if(formula.t === ECellFormulaType.cellformulatypeShared) {
                         range = AscCommonExcel.g_oRangeCache.getAscRange(formula.ref);
                         sharedRef = range && range.clone();
-                        if (sharedRef) {
+                        if (sharedRef && !isUnread) {
                             parsed.setShared(sharedRef, newFormulaParent);
                         }
                     } else if(formula.t === ECellFormulaType.cellformulatypeArray) {//***array-formula***
@@ -15314,14 +15940,13 @@
                 }
 
                 curFormula = new OpenColumnFormula(cell.nRow, formula.v, parsed, parseResult.refPos, newFormulaParent);
+                curFormula.isUnread = isUnread;
                 tmp.prevFormulas[cell.nCol] = curFormula;
             }
             if (null !== formula.si && curFormula.parsed.getShared()) {
                 tmp.sharedFormulas[formula.si] = curFormula;
                 tmp.siFormulas[curFormula.parsed.getListenerId()] = curFormula.parsed;
             }
-        } else if (formula.v && !(this.copyPasteObj && this.copyPasteObj.isCopyPaste)) {
-            tmp.ws.workbook.openErrors.push(cell.getName());
         }
         if (curFormula) {
             cell.setFormulaInternal(curFormula.parsed);
@@ -15339,8 +15964,7 @@
 	InitOpenManager.prototype.setArrayFormulasOpen = function(tmp) {
 		let wb = tmp.ws.workbook;
 		let sheetId = tmp.ws.getId();
-		// fullCalcOnLoad is read from Editor.bin; with it, cells without values are recalculated like on main (cells
-		// with values are not, as before)
+		// fullCalcOnLoad is read from Editor.bin; Workbook.init recalculates calculable formulas after open
 		let isFullCalcOnLoad = !!wb.calcPr.fullCalcOnLoad;
 		for (let i = 0; i < tmp.formulaArray.length; i++) {
 			let parsed = tmp.formulaArray[i];
@@ -15750,6 +16374,9 @@
         var useNumId = false;
         if (null != oNum && oNum.f) {//Excel ignors empty format. bug 70667
             oRes.f = oNum.f;
+            if (0 < oNum.id && oNum.id < g_nNumsMaxId) {
+                oRes.fileId = oNum.id;
+            }
         } else {
             var sStandartNumFormat = AscCommonExcel.aStandartNumFormats[oNum.id];
             if (null != sStandartNumFormat) {
@@ -15840,6 +16467,10 @@
                 if (!oAdditionalData.isThreadedComment) {
                     elem.convertToThreadedComment();
                 }
+                if (0 === i && oAdditionalData.note) {
+                    oAdditionalData.note.plainText = elem.asc_getText();
+                    elem.note = oAdditionalData.note;
+                }
 
                 if (elem.asc_getDocumentFlag()) {
                     this.wb.aComments.push(elem);
@@ -15860,7 +16491,8 @@
         this.slicerCachesExt = null;
 
         this.oSharedStrings = {index: 0, strings: {}};
-        this.personList = [];
+        // The people of the file keep their ids: they can be in the text of a comment
+        this.personList = (wb && wb.filePersons || []).map(person => Object.assign({isFromFile: true}, person));
         this.commentUniqueGuids = {};
 
         this.defNameList;
@@ -15925,18 +16557,24 @@
         var defNameList = this.wb.dependencyFormulas.saveDefName(this.isCopyPaste === false);
         var filterDefName = "_xlnm._FilterDatabase";
         var tempMap = {};
-        var printAreaDefName = "Print_Area";
+        var builtInDefNames = {"Print_Area": 1, "Print_Titles": 1};
         var prefix = "_xlnm.";
+        var aWorksheets = this.wb.aWorksheets;
 
         if(null != defNameList ){
+            // the name of a filter is written below, from the current range of the filter
+            defNameList = defNameList.filter(function (defName) {
+                var ws = null != defName.LocalSheetId && aWorksheets[defName.LocalSheetId];
+                return !(ws && defName.Name === filterDefName && ws.AutoFilter && ws.AutoFilter.Ref);
+            });
             for(var i = 0; i < defNameList.length; i++){
                 if(defNameList[i].Name !== filterDefName) {
                     // TODO temporary fix. _FilterDatabase may come on open. we protect against writing two identical named ranges
                     if(defNameList[i].Name === "_FilterDatabase") {
                         tempMap[defNameList[i].LocalSheetId] = 1;
                     }
-                    // on writing we add a prefix to the print area
-                    if(printAreaDefName === defNameList[i].Name && null != defNameList[i].LocalSheetId && true === defNameList[i].isXLNM) {
+                    // on writing we add a prefix to the built-in names
+                    if(builtInDefNames[defNameList[i].Name] && null != defNameList[i].LocalSheetId && true === defNameList[i].isXLNM) {
                         defNameList[i].Name = prefix + defNameList[i].Name;
                     }
                 }
@@ -16248,7 +16886,7 @@
         if (formula && parsed && parsed.importFunctionsRangeLinks) {
             formula = "IFERROR(__xludf.DUMMYFUNCTION(\"" + formula.replace(/\"/g,"\"\"") + "\")" + "," + cell.getValue() + ")";
         }
-        return {formula: formula, si: si, ref: ref, type: type, ca: parsed.ca, cm: ref ? parsed.cm : null, vm: ref ? parsed.vm : null};
+        return {formula: formula, si: si, ref: ref, type: type, ca: parsed.ca, aca: parsed.isAlwaysCalculated(type), cm: ref ? parsed.cm : null, vm: ref ? parsed.vm : null};
     };
 
     function ReadWbComments (wb, contentWorkbookComment, InitOpenManager) {

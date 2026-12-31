@@ -171,6 +171,11 @@
 		};
 		CCollaborativeEditing.prototype.lock = function (arrLocks, callback) {
 			var type;
+			if (this.isScript) {
+				// The locks are taken when the script ends (ScriptLocks.js)
+				AscCommonExcel.applyFunction(callback, true);
+				return true;
+			}
 			callback = this._checkCollaborative(callback);
 
 			this.onStartCheckLock();
@@ -945,6 +950,10 @@
 				}
 				return false;
 			}
+			if (this.isScript) {
+				asc_applyFunction(callback, true, true);
+				return true;
+			}
 			if (oApi) {
 				oApi.incrementCounterLongAction();
 			}
@@ -1039,14 +1048,8 @@
 
 			this.oRedoObjectParam = new AscCommonExcel.RedoObjectParam();
 			AscCommon.History.UndoRedoPrepare(this.oRedoObjectParam, false, true);
-			// todo integrate into GetReverseOwnChanges
-			if (this.CoHistory.OwnRanges.length > 0) {
-				let range     = this.CoHistory.OwnRanges[this.CoHistory.OwnRanges.length - 1];
-				let change = this.CoHistory.Changes[range.Position];
-				if (change && change.oData && change.oData.snapshot) {
-					this.oRedoObjectParam.snapshot = change.oData.snapshot
-				}
-			}
+			window["Asc"]["editor"].wbModel.isUndoingOwnStep = true;
+			this.oRedoObjectParam.snapshot = this.getOwnSnapshot();
 			return res;
 		}
 		CCollaborativeEditing.prototype.PostUndo = function (state, changes) {
@@ -1064,6 +1067,7 @@
 			}
 			//todo Apply_LinkData inside UndoRedoEnd
 			AscCommon.CollaborativeEditing.Apply_LinkData();
+			window["Asc"]["editor"].wbModel.isUndoingOwnStep = false;
 			AscCommon.History.UndoRedoEnd(Point, this.oRedoObjectParam, false);
 
 			AscCommon.CCollaborativeEditingBase.prototype.PostUndo.apply(this, arguments);

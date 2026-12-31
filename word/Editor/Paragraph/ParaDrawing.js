@@ -135,8 +135,6 @@ function ParaDrawing(W, H, GraphicObj, DrawingDocument, DocumentContent, Parent)
 	// anchoring to a paragraph
 	this.Locked = false;
 
-	// hidden drawings
-	this.Hidden = null;
 
 	// Horizontal position
 	this.PositionH = {
@@ -166,6 +164,7 @@ function ParaDrawing(W, H, GraphicObj, DrawingDocument, DocumentContent, Parent)
 	//--------------------------------------------------------
 	this.wrappingType = WRAPPING_TYPE_THROUGH;
 	this.useWrap      = true;
+	this.wrapText     = undefined; // sides with text (wrapText of the file): both, the largest, left or right
 
 	if (typeof CWrapPolygon !== "undefined")
 		this.wrappingPolygon = new CWrapPolygon(this);
@@ -583,6 +582,14 @@ ParaDrawing.prototype.Set_WrappingType = function(WrapType)
 	History.Add(new CChangesParaDrawingWrappingType(this, this.wrappingType, WrapType));
 	this.wrappingType = WrapType;
 };
+ParaDrawing.prototype.SetWrapText = function(wrapText)
+{
+	if (this.wrapText === wrapText)
+		return;
+
+	History.Add(new CChangesParaDrawingWrapText(this, this.wrapText, wrapText));
+	this.wrapText = wrapText;
+};
 ParaDrawing.prototype.Set_Distance = function(L, T, R, B)
 {
 	var oDistance = this.Get_Distance();
@@ -962,7 +969,7 @@ ParaDrawing.prototype.Get_Bounds = function()
 };
 ParaDrawing.prototype.Search = function(SearchEngine, Type)
 {
-	if (AscCommon.isRealObject(this.GraphicObj) && typeof this.GraphicObj.Search === "function")
+	if (!this.IsHidden() && AscCommon.isRealObject(this.GraphicObj) && typeof this.GraphicObj.Search === "function")
 	{
 		this.GraphicObj.Search(SearchEngine, Type)
 	}
@@ -1218,7 +1225,7 @@ ParaDrawing.prototype.Draw = function( X, Y, pGraphics, PDSE)
 		pGraphics.m_aDrawings.push(new AscFormat.ParaDrawingStruct(undefined, this));
 		return;
 	}
-	if (this.Is_Inline())
+	if (this.Is_Inline() && !this.IsHidden())
 	{
 		pGraphics.shapePageIndex = nPageIndex;
 		this.draw(pGraphics, PDSE);
@@ -1362,7 +1369,10 @@ ParaDrawing.prototype.Copy = function(oPr)
 	c.Set_PositionV(this.PositionV.RelativeFrom, this.PositionV.Align, this.PositionV.Value, this.PositionV.Percent);
 	c.Set_Distance(d.L, d.T, d.R, d.B);
 	c.Set_AllowOverlap(this.AllowOverlap);
+	c.Set_LayoutInCell(this.LayoutInCell);
+	c.Set_Locked(this.Locked);
 	c.Set_WrappingType(this.wrappingType);
+	c.SetWrapText(this.wrapText);
 	if (this.wrappingPolygon)
 	{
 		c.wrappingPolygon.fromOther(this.wrappingPolygon);
@@ -1552,6 +1562,11 @@ ParaDrawing.prototype.deselect = function()
 		this.GraphicObj.deselect();
 };
 
+ParaDrawing.prototype.addToPage = function(pageIndex)
+{
+	if (!this.IsHidden())
+		this.graphicObjects.addObjectOnPage(pageIndex, this.GraphicObj);
+};
 ParaDrawing.prototype.updatePosition3 = function(pageIndex, x, y, oldPageNum)
 {
 	let _x = x;
@@ -1580,7 +1595,7 @@ ParaDrawing.prototype.updatePosition3 = function(pageIndex, x, y, oldPageNum)
 			// TODO: the situation in a header/footer with anchoring to the margin must be handled separately via additional recalculations
 			if (!(bIsHfdFtr && this.GetPositionV().RelativeFrom !== Asc.c_oAscRelativeFromV.Margin))
 			{
-				this.graphicObjects.addObjectOnPage(pageIndex, this.GraphicObj);
+				this.addToPage(pageIndex);
 			}
 			this.bNoNeedToAdd = false;
 		}
@@ -1875,9 +1890,17 @@ ParaDrawing.prototype.SetForceNoWrap = function(noWrap)
 {
 	this.forceNoWrap = noWrap;
 };
+/**
+ * A hidden drawing in a line keeps its place there, another one leaves the text alone
+ * @returns {boolean}
+ */
+ParaDrawing.prototype.IsHidden = function()
+{
+	return !!(this.docPr && this.docPr.isHidden);
+};
 ParaDrawing.prototype.Use_TextWrap = function()
 {
-	if (this.IsInline())
+	if (this.IsInline() || this.IsHidden())
 		return false;
 	
 	// TODO: Check, maybe this check can be replaced with Paragraph.IsInline()
@@ -3138,7 +3161,10 @@ ParaDrawing.prototype.copy = function()
 	c.Set_PositionV(this.PositionV.RelativeFrom, this.PositionV.Align, this.PositionV.Value, this.PositionV.Percent);
 	c.Set_Distance(d.L, d.T, d.R, d.B);
 	c.Set_AllowOverlap(this.AllowOverlap);
+	c.Set_LayoutInCell(this.LayoutInCell);
+	c.Set_Locked(this.Locked);
 	c.Set_WrappingType(this.wrappingType);
+	c.SetWrapText(this.wrapText);
 	c.Set_BehindDoc(this.behindDoc);
 	c.SetForm(this.Form);
 	var EE = this.EffectExtent;
@@ -3153,7 +3179,10 @@ ParaDrawing.prototype.SetDrawingPrFromDrawing = function(oAnotherDrawing)
 	this.Set_PositionV(oAnotherDrawing.PositionV.RelativeFrom, oAnotherDrawing.PositionV.Align, oAnotherDrawing.PositionV.Value, oAnotherDrawing.PositionV.Percent);
 	this.Set_Distance(d.L, d.T, d.R, d.B);
 	this.Set_AllowOverlap(oAnotherDrawing.AllowOverlap);
+	this.Set_LayoutInCell(oAnotherDrawing.LayoutInCell);
+	this.Set_Locked(oAnotherDrawing.Locked);
 	this.Set_WrappingType(oAnotherDrawing.wrappingType);
+	this.SetWrapText(oAnotherDrawing.wrapText);
 	this.Set_BehindDoc(oAnotherDrawing.behindDoc);
 	this.docPr.setFromOther(oAnotherDrawing.docPr);
 };

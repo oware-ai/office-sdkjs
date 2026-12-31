@@ -178,6 +178,7 @@
         this.forceSaveButtonContinue = false;
         this.forceSaveTimeoutTimeout = null;
 		this.forceSaveForm = null;
+		this.isRedoRequest = false; // Whether that request is a Redo
 		this.forceSaveUndoRequest = false; // The flag is needed so that we know that this save came on an Undo request in co-editing
 		this.forceSaveSendFormRequest = false;
 		this.forceSaveDisconnectRequest = false;
@@ -1500,6 +1501,13 @@
 		// the freeze event is not needed... it is already frozen
 		// we just need to output information to the status bar (that image loading has started)
 	};
+	// The converter leaves a list next to the pictures if it could not read all parts of the file. What was in them is
+	// not in the editor, and saving makes that final
+	baseEditorsApi.prototype._checkDamagedParts                  = function()
+	{
+		if (!this.VersionHistory && AscCommon.g_oDocumentUrls.getImageUrl('damagedparts.xml'))
+			this.sendEvent('asc_onError', c_oAscError.ID.DamagedParts, c_oAscError.Level.NoCritical);
+	};
 	baseEditorsApi.prototype.onDocumentContentReady              = function()
 	{
 		var t = this;
@@ -1509,6 +1517,7 @@
 		}
 		this.sync_EndAction(c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.Open);
 		this.sendEvent('asc_onDocumentContentReady');
+		this._checkDamagedParts();
 
 		let time = this.VersionHistory ? undefined : performance.now();//todo perfStart?
 		AscCommon.sendClientLog("debug", AscCommon.getClientInfoString("onDocumentContentReady", time, AscCommon.getMemoryInfo()), t);
@@ -1519,8 +1528,12 @@
 		if (this.DocInfo)
 			this["pluginMethod_SetProperties"](this.DocInfo.asc_getOptions());
 
-		if (this.macros && !this.disableAutostartMacros && this.macros.isExistAuto())
+		// Custom functions of a spreadsheet are document code like its macros, so they ask the same way.
+		if (this.macros && !this.disableAutostartMacros && (this.macros.isExistAuto() || this.hasDocumentCustomFunctions()))
+		{
+			this.documentMacrosAsked = true;
 			this.sendEvent("asc_onRunAutostartMacroses");
+		}
 
 		if (window["AscDesktopEditor"] && window["AscDesktopEditor"]["onDocumentContentReady"])
             window["AscDesktopEditor"]["onDocumentContentReady"]();
@@ -2381,7 +2394,7 @@
             };
 
 			this.SpellCheckApi.spellCheck = function (spellData) {
-				window["AscDesktopEditor"]["SpellCheck"](JSON.stringify(spellData));
+				window["AscDesktopEditor"]["SpellCheck"](JSON.stringify(Asc.getSpellCheckMessage(spellData)));
 			};
 			this.SpellCheckApi.disconnect = function () {
 			};
@@ -3126,6 +3139,30 @@
 		options.isPdfPrint = true;
 		this.downloadAs(c_oAscAsyncAction.Print, options);
 	};
+	/** Whether there is an undone step of a person who isn't alone in the file */
+	baseEditorsApi.prototype.canRedoOwnStep = function () {
+		const coEditing = AscCommon.CollaborativeEditing;
+		return !!coEditing && !AscCommon.History.Can_Undo() && !AscCommon.History.Can_Redo() && true === coEditing.Is_Fast() &&
+			true !== coEditing.Is_SingleUser() && coEditing.CanRedo();
+	};
+	/** Asks for the turn to change the file, the step is brought back when we have it */
+	baseEditorsApi.prototype.requestRedoOwnStep = function () {
+		if (true !== this.canSave)
+			return;
+		AscCommon.CollaborativeEditing.Set_GlobalLock(true);
+		this.isRedoRequest = true;
+		this.forceSaveUndoRequest = true;
+	};
+	baseEditorsApi.prototype.undoOrRedoOwnStep = function () {
+		const coEditing = AscCommon.CollaborativeEditing;
+		coEditing.Set_GlobalLock(false);
+		if (this.isRedoRequest)
+			coEditing.Redo();
+		else
+			coEditing.Undo();
+		this.forceSaveUndoRequest = false;
+		this.isRedoRequest = false;
+	};
 	baseEditorsApi.prototype.asc_Save = function (isAutoSave, isIdle) {
 		var t = this;
 		var res = false;
@@ -3200,14 +3237,18 @@
 		if (!this.canUndoRedoByRestrictions())
 			return false;
 
-		return AscCommon.History.Can_Undo();
+		if (AscCommon.History.Can_Undo())
+			return true;
+
+		let coEditing = AscCommon.CollaborativeEditing;
+		return !!coEditing && true === coEditing.Is_Fast() && true !== coEditing.Is_SingleUser() && coEditing.CanUndo();
 	};
 	baseEditorsApi.prototype.asc_getCanRedo = function()
 	{
 		if (!this.canUndoRedoByRestrictions())
 			return false;
 
-		return AscCommon.History.Can_Redo();
+		return AscCommon.History.Can_Redo() || this.canRedoOwnStep();
 	};
 	// Offline mode
 	baseEditorsApi.prototype.asc_isOffline  = function()
@@ -3718,6 +3759,7 @@
     {
 		var arrCharCodes = [code];
         AscFonts.FontPickerByCharacter.checkTextLight(arrCharCodes, true);
+        AscFonts.checkSymbolFontText(familyName, String.fromCodePoint(code));
 
         var fonts = [new AscFonts.CFont(AscFonts.g_fontApplication.GetFontInfoName(familyName))];
         AscFonts.FontPickerByCharacter.extendFonts(fonts);
@@ -3815,15 +3857,19 @@
 		{
 			_t._executeBuilderEndActions();
 			
-			let result = _t._onEndBuilderScript(callback);
-
-			if (_t.SaveAfterMacros)
+			return _t._onEndBuilderScript(function(result, refusal)
 			{
-				_t.asc_Save();
-				_t.SaveAfterMacros = false;
-			}
+				if (callback)
+					callback(result, refusal);
+				else if (refusal)
+					_t.sendEvent("asc_onError", Asc.c_oAscError.ID.ScriptChangedLocked, Asc.c_oAscError.Level.NoCritical);
 
-			return result;
+				if (_t.SaveAfterMacros)
+				{
+					_t.SaveAfterMacros = false;
+					_t.asc_Save();
+				}
+			});
 		});
 		
 		return true;
@@ -4681,6 +4727,13 @@
 	};
 
 
+	baseEditorsApi.prototype.hasDocumentCustomFunctions = function()
+	{
+		return false;
+	};
+	baseEditorsApi.prototype.onDocumentMacrosAllowed = function()
+	{
+	};
 	baseEditorsApi.prototype.asc_runAutostartMacroses = function()
     {
     	if (!this.macros || this.disableAutostartMacros)
@@ -4691,6 +4744,8 @@
 
 		if (window["AscDesktopEditor"] && window["AscDesktopEditor"]["isSupportMacroses"] && !window["AscDesktopEditor"]["isSupportMacroses"]())
 			return;
+
+		this.onDocumentMacrosAllowed();
 
 		if (!this.canRunBuilderScript())
 			return;
@@ -5446,6 +5501,37 @@
 	{
 		this.onPluginCloseToolbarMenuItem(guid);
 		this.onPluginCloseContextMenuItem(guid);
+		this.setPluginCommentActions(guid, []);
+	};
+
+	// actions of plugins in the comments
+	baseEditorsApi.prototype.setPluginCommentActions = function(guid, items)
+	{
+		if (!this.pluginsWithCommentActions)
+			this.pluginsWithCommentActions = {};
+
+		if (0 === items.length && !this.pluginsWithCommentActions[guid])
+			return;
+
+		if (0 === items.length)
+			delete this.pluginsWithCommentActions[guid];
+		else
+			this.pluginsWithCommentActions[guid] = true;
+		this.sendEvent("onPluginCommentActions", [{ "guid" : guid, "items" : items }]);
+	};
+	baseEditorsApi.prototype["onPluginCommentActionClick"] = function(guid, itemId, commentId)
+	{
+		let data = this.getPluginCommentData(commentId);
+		if (!data)
+			return;
+
+		let guids = {}; guids[guid] = true;
+		window.g_asc_plugins.onPluginEvent2("onCommentActionClick", { "ActionId" : itemId, "Id" : commentId, "Data" : data }, guids);
+	};
+	baseEditorsApi.prototype.getPluginCommentData = function(commentId)
+	{
+		let comment = this["pluginMethod_GetAllComments"]().find(function(item) { return commentId === item["Id"]; });
+		return comment ? comment["Data"] : null;
 	};
 
 	// ---------------------------------------------------- wopi ---------------------------------------------

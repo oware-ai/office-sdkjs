@@ -33,49 +33,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 $(function()
 {
-    AscTest.Editor.GetPresentation = AscCommon.SlideEditorApi.prototype.GetPresentation.bind(AscTest.Editor);
-
-    AscTest.Editor.private_checkPlaceholders = function(){};
-    AscTest.Editor.private_CreateApiDocContent = AscCommon.SlideEditorApi.prototype.private_CreateApiDocContent.bind(AscTest.Editor);
-    AscTest.Editor.private_CreateApiParagraph = AscCommon.SlideEditorApi.prototype.private_CreateApiParagraph.bind(AscTest.Editor);
-
-	AscTest.JsApi = {};
-
-	AscTest.JsApi.GetPresentation = AscCommon.SlideEditorApi.prototype.GetPresentation.bind(AscTest.Editor);
-	AscTest.JsApi.CreateSlide = AscCommon.SlideEditorApi.prototype.CreateSlide.bind(AscTest.Editor);
-	AscTest.JsApi.CreateMaster = AscCommon.SlideEditorApi.prototype.CreateMaster.bind(AscTest.Editor);
-	AscTest.JsApi.CreateLayout = AscCommon.SlideEditorApi.prototype.CreateLayout.bind(AscTest.Editor);
-	AscTest.JsApi.CreatePlaceholder = AscCommon.SlideEditorApi.prototype.CreatePlaceholder.bind(AscTest.Editor);
-	AscTest.JsApi.CreateTheme = AscCommon.SlideEditorApi.prototype.CreateTheme.bind(AscTest.Editor);
-
-	AscTest.JsApi.CreateImage = AscCommon.SlideEditorApi.prototype.CreateImage.bind(AscTest.Editor);
-	AscTest.JsApi.CreateShape = AscCommon.SlideEditorApi.prototype.CreateShape.bind(AscTest.Editor);
-	AscTest.JsApi.CreateChart = AscCommon.SlideEditorApi.prototype.CreateChart.bind(AscTest.Editor);
-	AscTest.JsApi.CreateGroup = AscCommon.SlideEditorApi.prototype.CreateGroup.bind(AscTest.Editor);
-	AscTest.JsApi.CreateTable = AscCommon.SlideEditorApi.prototype.CreateTable.bind(AscTest.Editor);
-	AscTest.JsApi.CreateParagraph = AscCommon.SlideEditorApi.prototype.CreateParagraph.bind(AscTest.Editor);
-	AscTest.JsApi.CreateWordArt = AscCommon.SlideEditorApi.prototype.CreateWordArt.bind(AscTest.Editor);
-
-	AscTest.JsApi.CreateSolidFill = AscCommon.SlideEditorApi.prototype.CreateSolidFill.bind(AscTest.Editor);
-	AscTest.JsApi.CreateLinearGradientFill = AscCommon.SlideEditorApi.prototype.CreateLinearGradientFill.bind(AscTest.Editor);
-	AscTest.JsApi.CreateRadialGradientFill = AscCommon.SlideEditorApi.prototype.CreateRadialGradientFill.bind(AscTest.Editor);
-	AscTest.JsApi.CreatePatternFill = AscCommon.SlideEditorApi.prototype.CreatePatternFill.bind(AscTest.Editor);
-	AscTest.JsApi.CreateBlipFill = AscCommon.SlideEditorApi.prototype.CreateBlipFill.bind(AscTest.Editor);
-	AscTest.JsApi.CreateNoFill = AscCommon.SlideEditorApi.prototype.CreateNoFill.bind(AscTest.Editor);
-	AscTest.JsApi.CreateStroke = AscCommon.SlideEditorApi.prototype.CreateStroke.bind(AscTest.Editor);
-	AscTest.JsApi.CreateGradientStop = AscCommon.SlideEditorApi.prototype.CreateGradientStop.bind(AscTest.Editor);
-
-	AscTest.JsApi.CreateRGBColor = AscCommon.SlideEditorApi.prototype.CreateRGBColor.bind(AscTest.Editor);
-	AscTest.JsApi.CreateSchemeColor = AscCommon.SlideEditorApi.prototype.CreateSchemeColor.bind(AscTest.Editor);
-	AscTest.JsApi.CreatePresetColor = AscCommon.SlideEditorApi.prototype.CreatePresetColor.bind(AscTest.Editor);
+	AscTest.JsApi = AscBuilder.Slide.Api;
 
 	Asc.editor.getLogicDocument = function(){return Asc.editor.WordControl.m_oLogicDocument}
-	// QUnit.testStart(function()
-	// {
-	// 	AscTest.CreateLogicDocument();
-	// 	AscCommon.History.Clear();
-	// 	AscTest.ClearDocument();
-	// });
 });

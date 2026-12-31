@@ -2034,6 +2034,7 @@
 	window['AscDFH'].historyitem_TextPr_BoldCS                = window['AscDFH'].historyitem_type_TextPr | 35;
 	window['AscDFH'].historyitem_TextPr_ItalicCS              = window['AscDFH'].historyitem_type_TextPr | 36;
 	window['AscDFH'].historyitem_TextPr_Ligatures             = window['AscDFH'].historyitem_type_TextPr | 37;
+	window['AscDFH'].historyitem_TextPr_KeptValues            = window['AscDFH'].historyitem_type_TextPr | 38;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the ParaDrawing class
 	//------------------------------------------------------------------------------------------------------------------
@@ -2057,6 +2058,7 @@
 	window['AscDFH'].historyitem_Drawing_SetSizeRelH       = window['AscDFH'].historyitem_type_Drawing | 18;
 	window['AscDFH'].historyitem_Drawing_SetSizeRelV       = window['AscDFH'].historyitem_type_Drawing | 19;
 	window['AscDFH'].historyitem_Drawing_Form              = window['AscDFH'].historyitem_type_Drawing | 20;
+	window['AscDFH'].historyitem_Drawing_WrapText          = window['AscDFH'].historyitem_type_Drawing | 21;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the CTable class
 	//------------------------------------------------------------------------------------------------------------------
@@ -2120,6 +2122,8 @@
 	window['AscDFH'].historyitem_TableCell_NoWrap        = window['AscDFH'].historyitem_type_TableCell | 13;
 	window['AscDFH'].historyitem_TableCell_HMerge        = window['AscDFH'].historyitem_type_TableCell | 14;
 	window['AscDFH'].historyitem_TableCell_PrChange      = window['AscDFH'].historyitem_type_TableCell | 15;
+	window['AscDFH'].historyitem_TableCell_Border_TL2BR  = window['AscDFH'].historyitem_type_TableCell | 16;
+	window['AscDFH'].historyitem_TableCell_Border_TR2BL  = window['AscDFH'].historyitem_type_TableCell | 17;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the CDocumentContent class
 	//------------------------------------------------------------------------------------------------------------------
@@ -2157,6 +2161,7 @@
 	window['AscDFH'].historyitem_Hyperlink_AddItem    = window['AscDFH'].historyitem_type_Hyperlink | 3;
 	window['AscDFH'].historyitem_Hyperlink_RemoveItem = window['AscDFH'].historyitem_type_Hyperlink | 4;
 	window['AscDFH'].historyitem_Hyperlink_Anchor     = window['AscDFH'].historyitem_type_Hyperlink | 5;
+	window['AscDFH'].historyitem_Hyperlink_KeptValues = window['AscDFH'].historyitem_type_Hyperlink | 6;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the CStyle class
 	//------------------------------------------------------------------------------------------------------------------
@@ -2315,6 +2320,7 @@
 	window['AscDFH'].historyitem_ParaRun_CS                    = window['AscDFH'].historyitem_type_ParaRun | 53;
 	window['AscDFH'].historyitem_ParaRun_RTL                   = window['AscDFH'].historyitem_type_ParaRun | 54;
 	window['AscDFH'].historyitem_ParaRun_MathMetaData          = window['AscDFH'].historyitem_type_ParaRun | 55;
+	window['AscDFH'].historyitem_ParaRun_KeptValues            = window['AscDFH'].historyitem_type_ParaRun | 56;
 	
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the AscCommon.ParaComment class
@@ -2382,6 +2388,7 @@
 	window['AscDFH'].historyitem_SdtPr_BorderColor          = window['AscDFH'].historyitem_type_SdtPr | 28;
 	window['AscDFH'].historyitem_SdtPr_RepeatingSection     = window['AscDFH'].historyitem_type_SdtPr | 29;
 	window['AscDFH'].historyitem_SdtPr_RepeatingSectionItem = window['AscDFH'].historyitem_type_SdtPr | 30;
+	window['AscDFH'].historyitem_SdtPr_KeptValues           = window['AscDFH'].historyitem_type_SdtPr | 31;
 	//------------------------------------------------------------------------------------------------------------------
 	// Types of changes in the CSdtPr class
 	//------------------------------------------------------------------------------------------------------------------
@@ -2421,6 +2428,9 @@
 	window['AscDFH'].historyitem_CommonChart_AddErrBars           = window['AscDFH'].historyitem_type_CommonShape | 316;
 	window['AscDFH'].historyitem_CommonSeries_AddTrendline        = window['AscDFH'].historyitem_type_CommonShape | 317;
 	window['AscDFH'].historyitem_CommonSeries_RemoveTrendline     = window['AscDFH'].historyitem_type_CommonShape | 318;
+	window['AscDFH'].historyitem_CommonChart_SetFileChart         = window['AscDFH'].historyitem_type_CommonShape | 319;
+	window['AscDFH'].historyitem_CommonSeries_SetFileSeries       = window['AscDFH'].historyitem_type_CommonShape | 320;
+	window['AscDFH'].historyitem_CommonChart_SetKeptExt           = window['AscDFH'].historyitem_type_CommonShape | 321;
 
 	window['AscDFH'].historyitem_Common_AddWatermark = window['AscDFH'].historyitem_type_CommonShape | 401;
 	//------------------------------------------------------------------------------------------------------------------
@@ -2676,6 +2686,7 @@
 	window['AscDFH'].historyitem_LineChart_SetSmooth     = window['AscDFH'].historyitem_type_LineChart | 7;
 	window['AscDFH'].historyitem_LineChart_SetUpDownBars = window['AscDFH'].historyitem_type_LineChart | 8;
 	window['AscDFH'].historyitem_LineChart_SetVaryColors = window['AscDFH'].historyitem_type_LineChart | 9;
+	window['AscDFH'].historyitem_LineChart_SetGapDepth   = window['AscDFH'].historyitem_type_LineChart | 10;
 
 	window['AscDFH'].historyitem_DLbls_SetDelete          = window['AscDFH'].historyitem_type_DLbls | 1;
 	window['AscDFH'].historyitem_DLbls_SetDLbl            = window['AscDFH'].historyitem_type_DLbls | 2;
@@ -2765,6 +2776,7 @@
 	window['AscDFH'].historyitem_AreaChart_SetDropLines  = window['AscDFH'].historyitem_type_AreaChart | 3;
 	window['AscDFH'].historyitem_AreaChart_SetGrouping   = window['AscDFH'].historyitem_type_AreaChart | 4;
 	window['AscDFH'].historyitem_AreaChart_SetVaryColors = window['AscDFH'].historyitem_type_AreaChart | 5;
+	window['AscDFH'].historyitem_AreaChart_SetGapDepth   = window['AscDFH'].historyitem_type_AreaChart | 6;
 
 	window['AscDFH'].historyitem_ScatterSer_SetDLbls     = window['AscDFH'].historyitem_type_ScatterSer | 1;
 	window['AscDFH'].historyitem_ScatterSer_SetDPt       = window['AscDFH'].historyitem_type_ScatterSer | 2;
@@ -3786,6 +3798,7 @@
 	AscDFH.historyitem_ChartStyleEntryDefRPr         = AscDFH.historyitem_type_ChartStyleEntry | 7;
 	AscDFH.historyitem_ChartStyleEntryBodyPr         = AscDFH.historyitem_type_ChartStyleEntry | 8;
 	AscDFH.historyitem_ChartStyleEntrySpPr           = AscDFH.historyitem_type_ChartStyleEntry | 9;
+	AscDFH.historyitem_ChartStyleEntryMods           = AscDFH.historyitem_type_ChartStyleEntry | 10;
 
 	AscDFH.historyitem_MarkerLayoutSymbol = AscDFH.historyitem_type_MarkerLayout | 1;
 	AscDFH.historyitem_MarkerLayoutSize   = AscDFH.historyitem_type_MarkerLayout | 2;
@@ -3799,6 +3812,7 @@
 	AscDFH.historyitem_SmartArtStyleDef  = AscDFH.historyitem_type_SmartArt | 5;
 	AscDFH.historyitem_SmartArtParent    = AscDFH.historyitem_type_SmartArt | 6;
 	AscDFH.historyitem_SmartArtType      = AscDFH.historyitem_type_SmartArt | 7;
+	AscDFH.historyitem_SmartArtDrawingSource = AscDFH.historyitem_type_SmartArt | 8;
 
 	AscDFH.historyitem_ViewPrGridSpacing        = AscDFH.historyitem_type_ViewPr | 1;
 	AscDFH.historyitem_ViewPrSlideViewerPr      = AscDFH.historyitem_type_ViewPr | 2;

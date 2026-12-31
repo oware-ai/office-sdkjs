@@ -90,6 +90,17 @@
 	}
 
 	/**
+	 * A place where a word can be split (w:softHyphen). It has no width, there is only a hyphen if the line ends here.
+	 * The character itself is in files too, it doesn't split the words there
+	 */
+	function CreateSoftHyphen()
+	{
+		let t = new CRunText(0x00AD);
+		t.SetSpaceAfter(true);
+		return t;
+	}
+
+	/**
 	 * Characters that we consider combining in any case, even if the text shaper did not merge them
 	 * with the previous character into one glyph
 	 * @param nCodePoint {number}
@@ -558,6 +569,10 @@
 	{
 		return (false === this.IsSpaceAfter() && this.Value === 0x002D);
 	};
+	CRunText.prototype.IsSoftHyphen = function()
+	{
+		return (0x00AD === this.Value && !!(this.Flags & FLAGS_SPACEAFTER));
+	};
 	CRunText.prototype.Write_ToBinary = function(Writer)
 	{
 		// Long : Type
@@ -777,6 +792,7 @@
 	window['AscWord'] = window['AscWord'] || {};
 	window['AscWord'].CRunText = CRunText;
 	window['AscWord'].CreateNonBreakingHyphen = CreateNonBreakingHyphen;
+	window['AscWord'].CreateSoftHyphen = CreateSoftHyphen;
 	window['AscWord'].isCombiningMark = isCombiningMark;
 	
 	/**

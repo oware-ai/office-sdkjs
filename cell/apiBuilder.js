@@ -48,6 +48,20 @@
 			return new AscCommonExcel.cString(value + '');
 		}
 	}
+	function setRuleValue(valueObject, value) {
+		AscCommonExcel.executeWithScriptValues(function () {
+			valueObject.asc_setVal(value);
+		});
+	}
+	/** The formula of a rule as text, with the sign in front when it is a formula */
+	function getRuleFormula(formula) {
+		return formula instanceof ApiRange ? "=" + formula.GetAddress(true, true) : formula.toString();
+	}
+	function setScriptValue(range, value, arrayRef) {
+		AscCommonExcel.executeWithScriptValues(function () {
+			range.setValue(value.toString(), null, null, arrayRef);
+		});
+	}
 
 	/**
 	 * Base class.
@@ -760,6 +774,7 @@
 
 	/**
 	 * Registers a new custom functions library (see the <b>SetCustomFunctions</b> plugin method).
+	 * The library is added to the current spreadsheet and saved with it; the user's own library is not changed.
 	 * The description of the function parameters and result is specified using JSDoc. The *@customfunction* tag is required in JSDoc.
 	 * Parameters and results can be specified as the *number / string / boolean / any / number[][] / string[][] / boolean[][] / any[][]* types.
 	 * Parameters can be required or optional. A user can also set a default value.
@@ -1094,7 +1109,7 @@
 	 * @see office-js-api/Examples/{Editor}/Api/Methods/Save.js
 	 */
 	Api.Save = function () {
-		this.SaveAfterMacros = true;
+		Asc.editor.SaveAfterMacros = true;
 		return true;
 	};
 
@@ -7632,6 +7647,16 @@
 	};
 
 	/**
+	 * Returns the names of the cell styles: the built-in ones and those of the active workbook.
+	 * @memberof Api
+	 * @typeofeditors ["CSE"]
+	 * @returns {string[]}
+	 */
+	Api.GetCellStyles = function () {
+		return private_GetCellStyleNames(Asc.editor.wbModel);
+	};
+
+	/**
 	 * Recalculates all formulas in the active workbook.
 	 * @memberof Api
 	 * @typeofeditors ["CSE"]
@@ -8673,7 +8698,7 @@
 			r1 = Math.min(Range1.bbox.r1, Range2.bbox.r1);
 			c1 = Math.min(Range1.bbox.c1, Range2.bbox.c1);
 			r2 = Math.max(Range1.bbox.r2, Range2.bbox.r2);
-			c2 = Math.max(Range1.bbox.c1, Range2.bbox.c2);
+			c2 = Math.max(Range1.bbox.c2, Range2.bbox.c2);
 		} else {
 			r1 = Range1.bbox.r1;
 			c1 = Range1.bbox.c1;
@@ -9109,6 +9134,168 @@
 		}
 
 		return null;
+	};
+
+	/**
+	 * The pages a header or footer is for: all pages without an own one, the first page or the even pages.
+	 * @typedef {("default" | "first" | "even")} HeaderFooterPages
+	 */
+
+	/**
+	 * Sets the header of the printed pages. The texts can contain the codes of the file format, for example &P (page number),
+	 * &N (number of pages), &D (date), &F (file name), &A (sheet name) and &B (bold); && is a plain ampersand.
+	 * A header for the first or the even pages also switches on that they differ.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {string} [sLeft=""] - The left part.
+	 * @param {string} [sCenter=""] - The middle part.
+	 * @param {string} [sRight=""] - The right part.
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {boolean} - returns false if the pages are not valid. Without any text the header is removed.
+	 */
+	ApiWorksheet.prototype.SetHeader = function (sLeft, sCenter, sRight, sPages) {
+		return private_SetHeaderFooter(this.worksheet, true, [sLeft, sCenter, sRight], sPages);
+	};
+	/**
+	 * Returns the left, middle and right part of the header of the printed pages.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {string[]}
+	 */
+	ApiWorksheet.prototype.GetHeader = function (sPages) {
+		return private_GetHeaderFooter(this.worksheet, true, sPages);
+	};
+	/**
+	 * Sets the footer of the printed pages, see {@link ApiWorksheet#SetHeader}.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {string} [sLeft=""] - The left part.
+	 * @param {string} [sCenter=""] - The middle part.
+	 * @param {string} [sRight=""] - The right part.
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {boolean} - returns false if the pages are not valid. Without any text the footer is removed.
+	 */
+	ApiWorksheet.prototype.SetFooter = function (sLeft, sCenter, sRight, sPages) {
+		return private_SetHeaderFooter(this.worksheet, false, [sLeft, sCenter, sRight], sPages);
+	};
+	/**
+	 * Returns the left, middle and right part of the footer of the printed pages.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {HeaderFooterPages} [sPages="default"] - The pages.
+	 * @returns {string[]}
+	 */
+	ApiWorksheet.prototype.GetFooter = function (sPages) {
+		return private_GetHeaderFooter(this.worksheet, false, sPages);
+	};
+
+	/**
+	 * Sets the cells that are printed.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {?string} sRange - One or more ranges of this sheet, for example "A1:F40" or "A1:F40,H1:K40".
+	 * null or an empty string removes the print area, so the whole sheet is printed.
+	 * @returns {boolean} - returns false if a range is not valid.
+	 */
+	ApiWorksheet.prototype.SetPrintArea = function (sRange) {
+		let worksheet = this.worksheet;
+		let workbook  = worksheet.workbook;
+		let current   = private_GetPrintArea(worksheet);
+		if (!sRange) {
+			current && workbook.delDefinesNames(current.getAscCDefName());
+			return true;
+		}
+
+		let ranges = sRange.split(",").map(function (address) {
+			let range = worksheet.getRange2(address.trim());
+			return range && range.bbox;
+		});
+		if (!ranges.every(Boolean)) {
+			return false;
+		}
+
+		let ref = null;
+		AscCommonExcel.executeInR1C1Mode(false, function () {
+			ref = ranges.map(function (bbox) {
+				return AscCommon.parserHelp.get3DRef(worksheet.getName(), bbox.getAbsName());
+			}).join(",");
+		});
+		workbook.editDefinesNames(current ? current.getAscCDefName() : null,
+			new Asc.asc_CDefName("Print_Area", ref, worksheet.getIndex(), null, null, null, true));
+		return true;
+	};
+	/**
+	 * Returns the cells that are printed.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @returns {string} - The ranges with the sheet name, for example "Sheet1!$A$1:$F$40", or an empty string if the whole sheet is printed.
+	 */
+	ApiWorksheet.prototype.GetPrintArea = function () {
+		let printArea = private_GetPrintArea(this.worksheet);
+		return printArea ? printArea.getAscCDefName().asc_getRef() : "";
+	};
+
+	/**
+	 * What users may still do on a protected sheet. Everything that is not named stays forbidden, except for selecting cells.
+	 * @typedef {Object} SheetProtectionOptions
+	 * @property {boolean} [FormatCells=false]
+	 * @property {boolean} [FormatColumns=false]
+	 * @property {boolean} [FormatRows=false]
+	 * @property {boolean} [InsertColumns=false]
+	 * @property {boolean} [InsertRows=false]
+	 * @property {boolean} [InsertHyperlinks=false]
+	 * @property {boolean} [DeleteColumns=false]
+	 * @property {boolean} [DeleteRows=false]
+	 * @property {boolean} [Sort=false]
+	 * @property {boolean} [AutoFilter=false]
+	 * @property {boolean} [PivotTables=false]
+	 * @property {boolean} [SelectLockedCells=true]
+	 * @property {boolean} [SelectUnlockedCells=true]
+	 */
+
+	/**
+	 * Protects the sheet without a password: locked cells can't be changed any more.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @param {SheetProtectionOptions} [oAllowed] - What is still allowed.
+	 * @returns {boolean} - returns false if the sheet is protected already.
+	 */
+	ApiWorksheet.prototype.Protect = function (oAllowed) {
+		if (this.IsProtected()) {
+			return false;
+		}
+		let protection = new Asc.CSheetProtection();
+		protection.setDefaultInterface();
+		protection.setSheet(true);
+		private_AllowOnProtectedSheet(protection, oAllowed || {});
+		return private_SetSheetProtection(this.worksheet, protection);
+	};
+	/**
+	 * Removes the protection of the sheet.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean} - returns false if the protection has a password: it can only be removed in the editor.
+	 */
+	ApiWorksheet.prototype.Unprotect = function () {
+		if (!this.IsProtected()) {
+			return true;
+		}
+		if (this.worksheet.sheetProtection.asc_isPassword()) {
+			return false;
+		}
+		let protection = this.worksheet.sheetProtection.clone();
+		protection.setSheet(false);
+		return private_SetSheetProtection(this.worksheet, protection);
+	};
+	/**
+	 * Checks if the sheet is protected.
+	 * @memberof ApiWorksheet
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean}
+	 */
+	ApiWorksheet.prototype.IsProtected = function () {
+		return !!this.worksheet.getSheetProtection();
 	};
 
 	/**
@@ -10377,7 +10564,7 @@
 								cell = this.range.worksheet.getRange3(merged.r1, merged.c1, merged.r1, merged.c1);
 
 							value = checkFormat(value.toString());
-							cell.setValue(value.toString());
+							setScriptValue(cell, value);
 							if (value.type === AscCommonExcel.cElementType.number)
 								cell.setNumFormat(AscCommon.getShortDateFormat());
 						}
@@ -10397,7 +10584,7 @@
 		if (merged)
 			range = this.range.worksheet.getRange3(merged.r1, merged.c1, merged.r1, merged.c1);
 
-		range.setValue(data.toString());
+		setScriptValue(range, data);
 		if (data.type === AscCommonExcel.cElementType.number)
 			range.setNumFormat(AscCommon.getShortDateFormat());
 
@@ -10852,6 +11039,82 @@
 			return this.SetReadingOrder(direction);
 		}
 	});
+
+	/**
+	 * Sets the cell style, for example "Heading 1", "Good" or a style of the workbook, see {@link Api#GetCellStyles}.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @param {string} sStyle - The name of the style.
+	 * @returns {boolean} - returns false if there is no such style or the cells are protected.
+	 */
+	ApiRange.prototype.SetStyle = function (sStyle) {
+		if (!this._checkProtection(Asc.c_oAscSheetProtectType.formatCells)) {
+			return false;
+		}
+		if (-1 === private_GetCellStyleNames(this.range.worksheet.workbook).indexOf(sStyle)) {
+			return false;
+		}
+		private_ForEachArea(this, function (range) {
+			range.setCellStyle(sStyle);
+		});
+		return true;
+	};
+	/**
+	 * Returns the name of the cell style of the first cell.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {string}
+	 */
+	ApiRange.prototype.GetStyle = function () {
+		return this.range.getStyleName();
+	};
+	Object.defineProperty(ApiRange.prototype, "Style", {
+		get: function () {
+			return this.GetStyle();
+		},
+		set: function (sStyle) {
+			this.SetStyle(sStyle);
+		}
+	});
+
+	/**
+	 * Groups the rows or columns of the range one level deeper, so they can be collapsed. The range must span entire rows or columns.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean} - returns false for other ranges and for protected sheets.
+	 */
+	ApiRange.prototype.Group = function () {
+		return private_GroupRange(this, false);
+	};
+	/**
+	 * Takes the rows or columns of the range out of their innermost group. The range must span entire rows or columns.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {boolean} - returns false for other ranges and for protected sheets.
+	 */
+	ApiRange.prototype.Ungroup = function () {
+		return private_GroupRange(this, true);
+	};
+	/**
+	 * Returns in how many groups the first row or column of the range lies. The range must span entire rows or columns.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CSE"]
+	 * @returns {number} - from 0 to 7
+	 */
+	ApiRange.prototype.GetOutlineLevel = function () {
+		let worksheet = this.range.worksheet;
+		let bbox      = this.range.bbox;
+		let level     = 0;
+		if (Asc.c_oAscSelectionType.RangeCol === bbox.getType()) {
+			let col = worksheet._getColNoEmptyWithAll(bbox.c1);
+			level = col && col.getOutlineLevel();
+		} else if (Asc.c_oAscSelectionType.RangeRow === bbox.getType()) {
+			worksheet._getRowNoEmptyWithAll(bbox.r1, function (row) {
+				level = row && row.getOutlineLevel();
+			});
+		}
+		return level || 0;
+	};
 
 	/**
 	 * Sets the bold property to the text characters in the current cell or cell range.
@@ -11507,6 +11770,53 @@
 		}
 	});*/
 
+	/** Is it whole rows, whole columns or only cells that move? The same numbers stand for inserting and deleting */
+	function getShiftType(bbox, isVertical) {
+		const type = bbox.getType();
+		if (isVertical)
+			return Asc.c_oAscSelectionType.RangeRow === type ? Asc.c_oAscInsertOptions.InsertRows : Asc.c_oAscInsertOptions.InsertCellsAndShiftDown;
+		return Asc.c_oAscSelectionType.RangeCol === type ? Asc.c_oAscInsertOptions.InsertColumns : Asc.c_oAscInsertOptions.InsertCellsAndShiftRight;
+	}
+
+	/** Moves what lies over the cells of a sheet after cells were inserted or deleted, as is done by hand */
+	function shiftOverCells(view, isInsert, type, bbox, pane) {
+		if (view.objectRender && view.model.Drawings.length) {
+			view._initCellsArea(AscCommonExcel.recalcType.full);
+			view.objectRender.updateDrawingObject(isInsert, type, bbox);
+		}
+		if (pane)
+			view._updateFreezePane(pane.col, pane.row, true);
+	}
+
+	function insertCells(range, isVertical, displayName) {
+		const bbox = range.bbox.clone();
+		const type = getShiftType(bbox, isVertical);
+		const view = Asc.editor.wb.getWorksheet(range.worksheet.getIndex());
+		const pane = view._getFreezePaneOffset(type, bbox, true);
+		if (!(isVertical ? range.addCellsShiftBottom(displayName) : range.addCellsShiftRight(displayName)))
+			return;
+
+		AscCommon.History.addFollowing(function () {
+			view.cellCommentator.updateCommentsDependencies(true, type, bbox);
+			view.shiftCellWatches(true, type, bbox);
+			shiftOverCells(view, true, type, bbox, pane);
+		});
+	}
+
+	function deleteCells(range, isVertical) {
+		const bbox = range.bbox.clone();
+		const type = getShiftType(bbox, isVertical);
+		const view = Asc.editor.wb.getWorksheet(range.worksheet.getIndex());
+		const pane = view._getFreezePaneOffset(type, bbox, false);
+		const beforeDelete = function () {
+			view.cellCommentator.updateCommentsDependencies(false, type, bbox);
+			view.shiftCellWatches(false, type, bbox);
+			view._cleanCache(isVertical ? new Asc.Range(bbox.c1, bbox.r1, bbox.c2, AscCommon.gc_nMaxRow0) : new Asc.Range(bbox.c1, bbox.r1, AscCommon.gc_nMaxCol0, bbox.r2));
+		};
+		if (isVertical ? range.deleteCellsShiftUp(beforeDelete) : range.deleteCellsShiftLeft(beforeDelete))
+			AscCommon.History.addFollowing(shiftOverCells.bind(null, view, false, type, bbox, pane));
+	}
+
 	/**
 	 * Deletes the Range object.
 	 * @memberof ApiRange
@@ -11515,19 +11825,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiRange/Methods/Delete.js
 	 */
 	ApiRange.prototype.Delete = function (shift) {
-		let preDeleteAction = function() {
-			cellCommentator.updateCommentsDependencies(false, val, checkRange);
-			wsView.shiftCellWatches(false, val, bbox);
-			wsView.model.shiftDataValidation(false, val, checkRange, true);
-			wsView._cleanCache(lockRange);
-		};
-		let val;
-		let ws = this.GetWorksheet().worksheet;
-		let wsView = Asc['editor'].wb.getWorksheet(ws.getIndex());
-		let cellCommentator = wsView.cellCommentator;
 		let bbox = this.range.bbox;
-		let checkRange = bbox.clone();
-		let lockRange;
 		if (shift && shift.toLocaleLowerCase) {
 			shift = shift.toLocaleLowerCase();
 		} else {
@@ -11540,15 +11838,7 @@
 			throwException(new Error('Cannot modify protected sheet'));
 			return null;
 		}
-		if (shift === "up") {
-			val = Asc.c_oAscDeleteOptions.DeleteCellsAndShiftTop;
-			lockRange = ws.getRange3(bbox.r1, bbox.c1, bbox.r2, AscCommon.gc_nMaxCol0);
-			this.range.deleteCellsShiftUp(preDeleteAction);
-		} else {
-			val = Asc.c_oAscDeleteOptions.DeleteCellsAndShiftLeft;
-			lockRange = ws.getRange3(bbox.r1, bbox.c1, AscCommon.gc_nMaxRow0, AscCommon.c2);
-			this.range.deleteCellsShiftLeft(preDeleteAction);
-		}
+		deleteCells(this.range, shift === "up");
 	};
 
 	/**
@@ -11572,10 +11862,7 @@
 			throwException(new Error('Cannot modify protected sheet'));
 			return null;
 		}
-		if (shift == "down")
-			this.range.addCellsShiftBottom();
-		else
-			this.range.addCellsShiftRight()
+		insertCells(this.range, shift === "down");
 	};
 
 	/**
@@ -12882,7 +13169,7 @@
 			range = this.range.worksheet.getRange3(merged.r1, merged.c1, merged.r1, merged.c1);
 		}
 
-		range.setValue(data.toString(), null, null, range.bbox);
+		setScriptValue(range, data, range.bbox);
 
 		if (data.type === AscCommonExcel.cElementType.number) {
 			range.setNumFormat(AscCommon.getShortDateFormat());
@@ -14753,12 +15040,18 @@
 	 * @see office-js-api/Examples/{Editor}/ApiComment/Methods/Delete.js
 	 */
 	ApiComment.prototype.Delete = function () {
-		this.WB.Api.asc_removeComment(this.Comment.asc_getId());
+		this.private_GetCommentator().removeComment(this.Comment.asc_getId());
 		return true;
 	};
 
 	ApiComment.prototype.private_OnChange = function () {
-		this.WB.Api.asc_changeComment(this.Comment.asc_getId(), this.Comment);
+		this.private_GetCommentator().changeComment(this.Comment.asc_getId(), this.Comment);
+	};
+	/** The comments of the sheet that this one is on, which does not have to be the active sheet */
+	ApiComment.prototype.private_GetCommentator = function () {
+		if (this.Comment.bDocument)
+			return this.WB.cellCommentator;
+		return (this.WB.getWorksheetById(this.Comment.wsId) || this.WB.getWorksheet()).cellCommentator;
 	};
 
 
@@ -16297,7 +16590,9 @@
 			let bbox = tempRange.range.bbox;
 			let r = bbox.r2 < AscCommon.gc_nMaxRow0 ? bbox.r2 + 1 : bbox.r2;
 			let c = bbox.c2 < AscCommon.gc_nMaxCol0 ? bbox.c2 + 1 : bbox.c2;
-			api.asc_freezePane(null, c, r);
+			let wsView = api.wb.getWorksheetById(this.ws.getId());
+			if (api.canEdit() && wsView)
+				wsView.freezePane(null, c, r);
 		} else {
 			throwException(new Error('Invalid parametr "frozenRange".'));
 		}
@@ -16395,8 +16690,10 @@
 	 * @see office-js-api/Examples/{Editor}/ApiFreezePanes/Methods/Unfreeze.js
 	 */
 	ApiFreezePanes.prototype.Unfreeze = function () {
-		if (!!this.ws.workbook.oApi.wb.getWorksheet().topLeftFrozenCell)
-			this.ws.workbook.oApi.asc_freezePane(undefined);
+		let api = this.ws.workbook.oApi;
+		let wsView = api.wb.getWorksheetById(this.ws.getId());
+		if (wsView && wsView.topLeftFrozenCell && api.canEdit())
+			wsView.freezePane(undefined);
 	};
 
 	/**
@@ -20554,8 +20851,11 @@
             const formulaText = getFormulaString(formula);
             if (formulaText !== null) {
                 // check for validation if validation provided else simply pass
-                const res = t.range && t.range.range && t.range.range.worksheet && t.range.range.worksheet.workbook && t.range.range.worksheet.workbook.oApi && t.range.range.worksheet.workbook.oApi.asc_checkDataRange ?
-                    t.range.range.worksheet.workbook.oApi.asc_checkDataRange(Asc.c_oAscSelectionDialogType.DataValidation, formulaText, true, undefined, internalType) : Asc.c_oAscError.ID.No;
+                const model = t.range && t.range.range && t.range.range.worksheet;
+                const api = model && model.workbook && model.workbook.oApi;
+                const res = api && api.asc_checkDataRange ? AscCommonExcel.executeWithScriptValues(function () {
+                    return api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.DataValidation, formulaText, true, undefined, internalType);
+                }) : Asc.c_oAscError.ID.No;
                 if (res !== Asc.c_oAscError.ID.No) {
                     throwException(new Error('Provide correct formula!'));
                     return null;
@@ -20600,7 +20900,9 @@
 			worksheet.dataValidations = new window['AscCommonExcel'].CDataValidations();
 		}
 
-        dataValidation.correctFromInterface(worksheet);
+		AscCommonExcel.executeWithScriptValues(function () {
+			dataValidation.correctFromInterface(worksheet);
+		});
 		dataValidation._init(worksheet);
 
 		worksheet.dataValidations.add(worksheet, dataValidation, true);
@@ -20965,7 +21267,9 @@
 		let worksheet = this.range && this.range.range && this.range.range.worksheet;
 		if (formula1 && worksheet) {
 			formula1 = formula1.clone(true);
-			formula1.correctToInterface(worksheet, validation);
+			AscCommonExcel.executeWithScriptValues(function () {
+				formula1.correctToInterface(worksheet, validation);
+			});
 		}
 		return formula1 ? formula1.asc_getValue() : "";
 	};
@@ -20986,7 +21290,9 @@
 		let worksheet = this.range && this.range.range && this.range.range.worksheet;
 		if (formula2 && worksheet) {
 			formula2 = formula2.clone(true);
-			formula2.correctToInterface(worksheet, validation);
+			AscCommonExcel.executeWithScriptValues(function () {
+				formula2.correctToInterface(worksheet, validation);
+			});
 		}
 		return formula2 ? formula2.asc_getValue() : "";
 	};
@@ -21498,7 +21804,7 @@
 		switch (internalType) {
 			case Asc.ECfType.containsText:
 				if (Formula1 !== undefined) {
-					let formula1String = (Formula1 instanceof ApiRange) ? Formula1.GetAddress() : Formula1.toString();
+					let formula1String = getRuleFormula(Formula1);
 					props.asc_setContainsText(formula1String);
 				}
 				let newType, newOperator;
@@ -21523,19 +21829,19 @@
 
 			case Asc.ECfType.cellIs:
 				if (Formula1 !== undefined) {
-					let formula1String = (Formula1 instanceof ApiRange) ? Formula1.GetAddress() : Formula1.toString();
-					props.asc_setValue1(formula1String);
+					let formula1String = getRuleFormula(Formula1);
+					AscCommonExcel.executeWithScriptValues(function () { props.asc_setValue1(formula1String); });
 				}
 				if (Formula2 !== undefined && (props.operator === AscCommonExcel.ECfOperator.Operator_between || props.operator === AscCommonExcel.ECfOperator.Operator_notBetween)) {
-					let formula2String = (Formula2 instanceof ApiRange) ? Formula2.GetAddress() : Formula2.toString();
-					props.asc_setValue2(formula2String);
+					let formula2String = getRuleFormula(Formula2);
+					AscCommonExcel.executeWithScriptValues(function () { props.asc_setValue2(formula2String); });
 				}
 				break;
 
 			case Asc.ECfType.expression:
 				if (Formula1 !== undefined) {
-					let formula1String = (Formula1 instanceof ApiRange) ? Formula1.GetAddress() : Formula1.toString();
-					props.asc_setValue1(formula1String);
+					let formula1String = getRuleFormula(Formula1);
+					AscCommonExcel.executeWithScriptValues(function () { props.asc_setValue1(formula1String); });
 				}
 				break;
 
@@ -21634,7 +21940,7 @@
 				for (let i = 0; i < iconCount - 1; i++) {
 					let value = new window['AscCommonExcel'].CConditionalFormatValueObject();
 					value.asc_setType(AscCommonExcel.ECfvoType.Percent);
-					value.asc_setVal(i === 0 ? "33" : "67");
+					setRuleValue(value, i === 0 ? "33" : "67");
 					value.asc_setGte(true);
 					values.push(value);
 				}
@@ -22281,7 +22587,7 @@
 		});
 		rule.priority = maxPriority + 1;
 		for (let i = 0; i < arr.length; i++) {
-			worksheet.setCFRule(arr[i]);
+			worksheet.setCFRule(arr[i], true);
 		}
 	};
 
@@ -22354,6 +22660,7 @@
 			return null;
 		}
 
+		const worksheet = this.range && this.range.range && this.range.range.worksheet;
 		let newRule = this.rule.clone();
 		if (Type !== undefined) {
 			let internalType = FromXlFormatConditionTypeTo(Type);
@@ -22376,7 +22683,14 @@
 
 			if (typeof formula === "string") {
 				let formulaCF = new window['AscCommonExcel'].CFormulaCF();
-				formulaCF.Text = formula;
+				if (formula[0] === "=") {
+					formulaCF.Text = formula.slice(1);
+					AscCommonExcel.executeWithScriptValues(function () {
+						formulaCF.recalcFormula(worksheet);
+					});
+				} else {
+					formulaCF.Text = AscCommonExcel.getFileNumber(formula);
+				}
 				return formulaCF;
 			} else if (typeof formula === "number") {
 				let formulaCF = new window['AscCommonExcel'].CFormulaCF();
@@ -22416,8 +22730,7 @@
 			}
 		}
 
-		let worksheet = this.range && this.range.range && this.range.range.worksheet;
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 
 		return this;
 	};
@@ -22453,7 +22766,7 @@
 		}
 
 		newRule.ranges = ranges;
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 
 		this.range = Range;
 	};
@@ -22489,11 +22802,11 @@
 				let oldOtherRule = rule;
 				let newOtherRule = rule.clone();
 				newOtherRule.priority = rule.priority + 1;
-				worksheet.changeCFRule(oldOtherRule, newOtherRule, true);
+				worksheet.changeCFRule(oldOtherRule, newOtherRule, true, true);
 			}
 		});
 
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 	};
 
 	/**
@@ -22535,11 +22848,11 @@
 				let oldOtherRule = rule;
 				let newOtherRule = rule.clone();
 				newOtherRule.priority = rule.priority - 1;
-				worksheet.changeCFRule(oldOtherRule, newOtherRule, true);
+				worksheet.changeCFRule(oldOtherRule, newOtherRule, true, true);
 			}
 		});*/
 
-		worksheet.changeCFRule(this.rule, newRule, true);
+		worksheet.changeCFRule(this.rule, newRule, true, true);
 	};
 
 	/**
@@ -23070,7 +23383,7 @@
 				break;
 		}
 
-		worksheet.changeCFRule(oldRule, newRule, true);
+		worksheet.changeCFRule(oldRule, newRule, true, true);
 	};
 
 	Object.defineProperty(ApiFormatCondition.prototype, "ScopeType", {
@@ -23409,7 +23722,7 @@
 		}
 		callback(newRule);
 
-		worksheet.changeCFRule(oldRule, newRule, true);
+		worksheet.changeCFRule(oldRule, newRule, true, true);
 		//this.rule = newRule;
 		return true;
 	};
@@ -24338,10 +24651,10 @@
 			let t = this;
 			this.parent.private_changeStyle(function (newRule) {
 				let index = t.GetIndex();
-				newRule.aRuleElements[0].aCFVOs[index].asc_setVal(value);
+				setRuleValue(newRule.aRuleElements[0].aCFVOs[index], value);
 				newRule.aRuleElements[0].aCFVOs[index].formula = null;
 				newRule.aRuleElements[0].aCFVOs[index].formulaParent = null;
-				t.cfvo.asc_setVal(value);
+				setRuleValue(t.cfvo, value);
 			}, true);
 		}
 	};
@@ -24948,7 +25261,7 @@
 		this.private_changeStyle(function(newRule) {
 			if (newRule.aRuleElements && newRule.aRuleElements[0] &&
 				newRule.aRuleElements[0].aCFVOs && newRule.aRuleElements[0].aCFVOs[0]) {
-				newRule.aRuleElements[0].aCFVOs[0].asc_setVal(value);
+				setRuleValue(newRule.aRuleElements[0].aCFVOs[0], value);
 			}
 		}, true);
 	};
@@ -25036,7 +25349,7 @@
 		this.private_changeStyle(function(newRule) {
 			if (newRule.aRuleElements && newRule.aRuleElements[0] &&
 				newRule.aRuleElements[0].aCFVOs && newRule.aRuleElements[0].aCFVOs[1]) {
-				newRule.aRuleElements[0].aCFVOs[1].asc_setVal(value);
+				setRuleValue(newRule.aRuleElements[0].aCFVOs[1], value);
 			}
 		}, true);
 	};
@@ -25841,7 +26154,7 @@
 					if (hasCustomValues && i < currentCFVOs.length && currentCFVOs[i]) {
 						newCFVO.asc_setGte(currentCFVOs[i].asc_getGte());
 						newCFVO.asc_setType(currentCFVOs[i].asc_getType());
-						newCFVO.asc_setVal(currentCFVOs[i].asc_getVal());
+						setRuleValue(newCFVO, currentCFVOs[i].asc_getVal());
 
 						if (currentCFVOs[i].formula) {
 							newCFVO.formula = currentCFVOs[i].formula.clone();
@@ -25859,9 +26172,9 @@
 							let baseValue = parseFloat(lastCFVO.asc_getVal()) || 0;
 							let step = (100 - baseValue) / (newIconCount - currentCFVOs.length + 1);
 							let newValue = Math.round(baseValue + step * (i - currentCFVOs.length + 1));
-							newCFVO.asc_setVal(newValue.toString());
+							setRuleValue(newCFVO, newValue.toString());
 						} else {
-							newCFVO.asc_setVal(lastCFVO.asc_getVal());
+							setRuleValue(newCFVO, lastCFVO.asc_getVal());
 						}
 
 						if (lastCFVO.formula) {
@@ -25874,7 +26187,7 @@
 						newCFVO.asc_setGte(true);
 						newCFVO.asc_setType(window['AscCommonExcel'].ECfvoType.Percent);
 						let percentileValue = Math.round((i * 100) / newIconCount);
-						newCFVO.asc_setVal(percentileValue.toString());
+						setRuleValue(newCFVO, percentileValue.toString());
 					}
 
 					newCFVOs.push(newCFVO);
@@ -25998,7 +26311,7 @@
 							// For 3-icon set: 33%, 67%; for 4-icon set: 25%, 50%, 75%; for 5-icon set: 20%, 40%, 60%, 80%
 							let totalCfvos = iconSetElement.aCFVOs.length;
 							let percentileValue = Math.round((i / (totalCfvos - 1)) * 100);
-							cfvo.asc_setVal(percentileValue.toString());
+							setRuleValue(cfvo, percentileValue.toString());
 						}
 					} else {
 						cfvo.asc_setType(AscCommonExcel.ECfvoType.Number);
@@ -26548,7 +26861,7 @@
 		let t = this;
 		this.parent.private_changeStyle(function (newRule) {
 			let index = t.GetIndex() - 1;
-			newRule.aRuleElements[0].aCFVOs[index].asc_setVal(value);
+			setRuleValue(newRule.aRuleElements[0].aCFVOs[index], value);
 		}, true);
 	};
 
@@ -29191,7 +29504,7 @@
 			range = ws.getRange3(ref.r1, colIndex, ref.r2, colIndex);
 			displayName = undefined;
 		}
-		range.addCellsShiftRight(displayName);
+		insertCells(range, false, displayName);
 		if (bFirstColumn) {
 			var redrawArr = ws.autoFilters.insertFirstTableColumn(tablePart.DisplayName, range.bbox);
 			ws.autoFilters.redrawStylesTables(redrawArr);
@@ -29498,7 +29811,7 @@
 			return;
 		}
 		var range = ws.getRange3(bbox.r1, bbox.c1, bbox.r2, bbox.c2);
-		range.deleteCellsShiftLeft();
+		deleteCells(range, false);
 	};
 
 	// -------------------------------------------------------------------------
@@ -29567,6 +29880,7 @@
 						null, null, false
 					);
 				}
+				ws.autoFilters.fillCalculatedColumns(tablePart, rowIndex, rowIndex);
 				return new ApiListRow(nPosition, this);
 			}
 		}
@@ -29582,7 +29896,7 @@
 			range            = ws.getRange3(insertRowIdx, ref.c1, insertRowIdx, ref.c2);
 			displayName      = undefined;
 		}
-		range.addCellsShiftBottom(displayName);
+		insertCells(range, true, displayName);
 		return new ApiListRow(nPosition, this);
 	};
 
@@ -29673,7 +29987,7 @@
 		var absRow   = startRow + (this.index - 1);
 		var ws = this.listObject.ws.worksheet;
 		var range = ws.getRange3(absRow, ref.c1, absRow, ref.c2);
-		range.deleteCellsShiftUp();
+		deleteCells(range, true);
 	};
 
 	// -------------------------------------------------------------------------
@@ -30457,6 +30771,7 @@
 	Api["GetRange"] = Api.GetRange;
 
 	Api["RecalculateAllFormulas"] = Api.RecalculateAllFormulas;
+	Api["GetCellStyles"] = Api.GetCellStyles;
 	Api["AddComment"]  = Api.AddComment;
 	Api["GetComments"] = Api.GetComments;
 	Api["GetAllComments"] = Api.GetAllComments;
@@ -30528,6 +30843,15 @@
 	ApiWorksheet.prototype["GetPageOrientation"] = ApiWorksheet.prototype.GetPageOrientation;
 	ApiWorksheet.prototype["GetPrintHeadings"] = ApiWorksheet.prototype.GetPrintHeadings;
 	ApiWorksheet.prototype["SetPrintHeadings"] = ApiWorksheet.prototype.SetPrintHeadings;
+	ApiWorksheet.prototype["SetHeader"] = ApiWorksheet.prototype.SetHeader;
+	ApiWorksheet.prototype["GetHeader"] = ApiWorksheet.prototype.GetHeader;
+	ApiWorksheet.prototype["SetFooter"] = ApiWorksheet.prototype.SetFooter;
+	ApiWorksheet.prototype["GetFooter"] = ApiWorksheet.prototype.GetFooter;
+	ApiWorksheet.prototype["SetPrintArea"] = ApiWorksheet.prototype.SetPrintArea;
+	ApiWorksheet.prototype["GetPrintArea"] = ApiWorksheet.prototype.GetPrintArea;
+	ApiWorksheet.prototype["Protect"] = ApiWorksheet.prototype.Protect;
+	ApiWorksheet.prototype["Unprotect"] = ApiWorksheet.prototype.Unprotect;
+	ApiWorksheet.prototype["IsProtected"] = ApiWorksheet.prototype.IsProtected;
 	ApiWorksheet.prototype["GetPrintGridlines"] = ApiWorksheet.prototype.GetPrintGridlines;
 	ApiWorksheet.prototype["SetPrintGridlines"] = ApiWorksheet.prototype.SetPrintGridlines;
 	ApiWorksheet.prototype["GetDefNames"] = ApiWorksheet.prototype.GetDefNames;
@@ -30714,6 +31038,11 @@
 	ApiRange.prototype["SetAlignHorizontal"] = ApiRange.prototype.SetAlignHorizontal;
 	ApiRange.prototype["SetReadingOrder"] = ApiRange.prototype.SetReadingOrder;
 	ApiRange.prototype["SetBold"] = ApiRange.prototype.SetBold;
+	ApiRange.prototype["SetStyle"] = ApiRange.prototype.SetStyle;
+	ApiRange.prototype["GetStyle"] = ApiRange.prototype.GetStyle;
+	ApiRange.prototype["Group"] = ApiRange.prototype.Group;
+	ApiRange.prototype["Ungroup"] = ApiRange.prototype.Ungroup;
+	ApiRange.prototype["GetOutlineLevel"] = ApiRange.prototype.GetOutlineLevel;
 	ApiRange.prototype["SetItalic"] = ApiRange.prototype.SetItalic;
 	ApiRange.prototype["SetUnderline"] = ApiRange.prototype.SetUnderline;
 	ApiRange.prototype["SetStrikeout"] = ApiRange.prototype.SetStrikeout;
@@ -31907,6 +32236,133 @@
 		let defName = new Asc.asc_CDefName(name, ref, sheetInd, undefined, hidden, undefined, undefined, true);
 		wb.oApi.asc_setDefinedNames(defName);
 
+		return true;
+	}
+
+	function private_GetCellStyleNames(workbook) {
+		let names = [];
+		workbook.CellStyles.DefaultStyles.concat(workbook.CellStyles.CustomStyles).forEach(function (style) {
+			if (!style.Hidden && -1 === names.indexOf(style.Name)) {
+				names.push(style.Name);
+			}
+		});
+		return names;
+	}
+
+	/**
+	 * Calls the function for every area of the range: "A1:B2,D4" has two
+	 */
+	function private_ForEachArea(apiRange, callback) {
+		(apiRange.areas || [apiRange.range]).forEach(callback);
+	}
+
+	function private_GroupRange(apiRange, isUngroup) {
+		let range     = apiRange.range;
+		let worksheet = range.worksheet;
+		let bbox      = range.bbox;
+		let isCol     = Asc.c_oAscSelectionType.RangeCol === bbox.getType();
+		if ((!isCol && Asc.c_oAscSelectionType.RangeRow !== bbox.getType()) || worksheet.getSheetProtection()) {
+			return false;
+		}
+		if (isCol) {
+			worksheet.setGroupCol(isUngroup, bbox.c1, bbox.c2);
+		} else {
+			worksheet.setGroupRow(isUngroup, bbox.r1, bbox.r2);
+		}
+		let view = private_GetExistingView(worksheet);
+		view && view._updateGroups(isCol);
+		return true;
+	}
+
+	/**
+	 * The view of the sheet if it was shown before
+	 */
+	function private_GetExistingView(worksheet) {
+		let workbookView = worksheet.workbook.oApi.wb;
+		return workbookView ? workbookView.getWorksheet(worksheet.getIndex(), true) : null;
+	}
+
+	function private_GetPrintArea(worksheet) {
+		let printArea = worksheet.workbook.getDefinesNames("Print_Area", worksheet.getId());
+		return printArea && printArea.sheetId === worksheet.getId() ? printArea : null;
+	}
+
+	function private_GetHeaderFooterType(isHeader, pages) {
+		let types = Asc.c_oAscPageHFType;
+		switch (pages) {
+			case undefined:
+			case "default":
+				return isHeader ? types.oddHeader : types.oddFooter;
+			case "first":
+				return isHeader ? types.firstHeader : types.firstFooter;
+			case "even":
+				return isHeader ? types.evenHeader : types.evenFooter;
+		}
+		return null;
+	}
+
+	function private_SetHeaderFooter(worksheet, isHeader, parts, pages) {
+		let type = private_GetHeaderFooterType(isHeader, pages);
+		if (null === type) {
+			return false;
+		}
+		let text = "";
+		["&L", "&C", "&R"].forEach(function (code, index) {
+			if (parts[index]) {
+				text += code + parts[index];
+			}
+		});
+		if (text && "first" === pages) {
+			worksheet.headerFooter.setDifferentFirst(true);
+		} else if (text && "even" === pages) {
+			worksheet.headerFooter.setDifferentOddEven(true);
+		}
+		worksheet.headerFooter.setHeaderFooterData(text || null, type);
+		return true;
+	}
+
+	/**
+	 * Splits the text of a header or footer into its parts. A text before the first code is in the middle.
+	 */
+	function private_GetHeaderFooter(worksheet, isHeader, pages) {
+		let types = Asc.c_oAscPageHFType;
+		let data  = worksheet.headerFooter;
+		let items = {};
+		items[types.oddHeader]   = data.getOddHeader();
+		items[types.oddFooter]   = data.getOddFooter();
+		items[types.firstHeader] = data.getFirstHeader();
+		items[types.firstFooter] = data.getFirstFooter();
+		items[types.evenHeader]  = data.getEvenHeader();
+		items[types.evenFooter]  = data.getEvenFooter();
+
+		let item  = items[private_GetHeaderFooterType(isHeader, pages)];
+		let parts = {L: "", C: "", R: ""};
+		let part  = "C";
+		// "&&" is an ampersand and "&"..." a font, so they are no beginning of a part
+		((item && item.getStr()) || "").replace(/&&|&"[^"]*"|&([LCR])|[^&]+|&/gi, function (token, code) {
+			if (code) {
+				part = code.toUpperCase();
+			} else {
+				parts[part] += token;
+			}
+		});
+		return [parts.L, parts.C, parts.R];
+	}
+
+	function private_AllowOnProtectedSheet(protection, allowed) {
+		// In the file format true means that something is forbidden
+		["FormatCells", "FormatColumns", "FormatRows", "InsertColumns", "InsertRows", "InsertHyperlinks", "DeleteColumns", "DeleteRows",
+			"Sort", "AutoFilter", "PivotTables"].forEach(function (name) {
+			protection["asc_set" + name](true !== allowed[name]);
+		});
+		protection.setSelectLockedCells(false === allowed["SelectLockedCells"]);
+		protection.setSelectUnlockedCells(false === allowed["SelectUnlockedCells"]);
+	}
+
+	function private_SetSheetProtection(worksheet, protection) {
+		worksheet.setProtectedSheet(protection, true);
+		let view = private_GetExistingView(worksheet);
+		view && view.updateAfterChangeSheetProtection();
 		return true;
 	}
 

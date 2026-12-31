@@ -59,6 +59,24 @@
 		return !isNaN(parseFloat(value)) && isFinite(value);
 	}
 
+	// In a list the text stays as it is typed
+	function getTypedNumber(type, text) {
+		return Asc.EDataValidationType.List === type ? text : AscCommonExcel.getFileNumber(text);
+	}
+	/** The entries of a list, with the separator of the file */
+	function getTypedList(text) {
+		const uiSep = AscCommon.FormulaSeparators.functionArgumentSeparator;
+		const defSep = AscCommon.FormulaSeparators.functionArgumentSeparatorDef;
+		// A script may give a list in the form of the file or of the region
+		const isInFileForm = AscCommonExcel.oFormulaLocaleInfo.IsScript && -1 !== text.indexOf(defSep);
+		if (!uiSep || !defSep || uiSep === defSep || isInFileForm) {
+			return text;
+		}
+		return text.split(uiSep).map(function (entry) {
+			return entry.trim();
+		}).filter(Boolean).join(defSep);
+	}
+
 	function CDataFormula(value) {
 		this.text = value;
 		this._formula = null;
@@ -76,7 +94,7 @@
 				t._formula.parse();
 			});
 		} else {
-			this._formula.parse(locale);
+			AscCommonExcel.parseDialogFormula(this._formula);
 		}
 
 		if (!doNotBuildDependencies) {
@@ -93,12 +111,23 @@
 		return res;
 	};
 	CDataFormula.prototype.onFormulaEvent = function (type, eventData) {
+		// DataValidationReferences does it when cells are inserted, removed or moved: the validation may have to be divided
+		const Types = AscCommon.c_oNotifyType;
+		if (eventData && eventData.notifyData && -1 !== [Types.Shift, Types.Move, Types.Delete].indexOf(eventData.notifyData.type)) {
+			return AscCommon.c_oNotifyParentType.ProcessNotify === type;
+		}
 		if (AscCommon.c_oNotifyParentType.ChangeFormula === type) {
 			this.text = eventData.assemble;
 		}
 	};
+	CDataFormula.prototype.stopListening = function () {
+		if (this._formula) {
+			this._formula.removeDependencies();
+			this._formula = null;
+		}
+	};
 	CDataFormula.prototype.getValue = function (ws, returnRaw, local, offset) {
-		this._init(ws, local);
+		this._init(ws, local, true);
 		if (offset) {
 			this._formula.changeOffset(offset);
 		}
@@ -175,10 +204,16 @@
 				if (formatVal && formatVal[0] && formatVal[0].text) {
 					t.asc_setValue(formatVal[0].text);
 				}
+			} else if (!wasQuoted) {
+				t.asc_setValue(AscCommonExcel.getShownNumber(data.val));
 			}
 		}
 
 		const toListPreview = function (data) {
+			if (AscCommonExcel.oFormulaLocaleInfo.IsScript) {
+				t.asc_setValue(data.val);
+				return;
+			}
 			const parts = data.val
 				.split(/[,]/g)
 				.map(function (s) {
@@ -202,6 +237,9 @@
 		} else {
 			if (wasQuoted && oValidation.type === Asc.EDataValidationType.List) {
 				toListPreview(data);
+			} else if (AscCommonExcel.oFormulaLocaleInfo.IsScript) {
+				// The same as what a script sets
+				this.asc_setValue("=" + this.text);
 			} else if (this && this._formula) {
 				// if the formula contains references to ranges, then depending on the active area they need to be shifted
 				var offset = oValidation.calculateOffset(ws);
@@ -209,7 +247,7 @@
 					this._formula.changeOffset(offset);
 				}
 
-				const formulaVal = this._formula.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale);
+				const formulaVal = this._formula.assembleLocale(AscCommonExcel.cFormulaFunctionToLocale, true);
 				this.asc_setValue("=" + formulaVal);
 			}
 		}
@@ -269,6 +307,20 @@
 		if (this.formula2) {
 			this.formula2._init(ws, null, doNotBuildDependencies);
 		}
+	};
+	/** It is no longer in the workbook, or is about to get other formulas */
+	CDataValidation.prototype.stopListening = function () {
+		if (this.formula1) {
+			this.formula1.stopListening();
+		}
+		if (this.formula2) {
+			this.formula2.stopListening();
+		}
+	};
+	/** It is in the workbook now: its formulas follow the cells they refer to */
+	CDataValidation.prototype.startListening = function (ws) {
+		this.stopListening();
+		this._init(ws);
 	};
 	CDataValidation.prototype._buildDependencies = function (ws, doNotBuildDependencies) {
 		if (this.formula1 && this.formula1._formula) {
@@ -700,6 +752,7 @@
 		var res = Asc.c_oAscError.ID.No;
 
 		var _getNumber = function (_text) {
+			_text = AscCommonExcel.getFileNumber(_text);
 			var _val = null;
 			if (!isNum(_text)) {
 				var date = AscCommon.g_oFormatParser.parseDate(_text, AscCommon.g_oDefaultCultureInfo);
@@ -801,6 +854,7 @@
 				return formulaError;
 			}
 		} else {
+			_val = getTypedNumber(type, _val);
 			isNumeric = isNum(_val);
 			if (!isNumeric) {
 				// let's check, maybe it is a date or time
@@ -979,6 +1033,12 @@
 		this.formula2 = newVal;
 	};
 	CDataValidation.prototype.shift = function (bInsert, type, updateRange) {
+		// Whole rows and columns move, however few of their cells are selected
+		if (type === c_oAscInsertOptions.InsertRows) {
+			updateRange = new Asc.Range(0, updateRange.r1, AscCommon.gc_nMaxCol0, updateRange.r2);
+		} else if (type === c_oAscInsertOptions.InsertColumns) {
+			updateRange = new Asc.Range(updateRange.c1, 0, updateRange.c2, AscCommon.gc_nMaxRow0);
+		}
 
 		var _setDiff = function (_range) {
 			var _newRanges, offset, tempRange, intersection, otherPart, diff;
@@ -1075,21 +1135,12 @@
 			return null;
 		}
 
-		var newRanges = [];
-		var isChanged;
-		for (var i = 0; i < this.ranges.length; i++) {
-			for (var j = 0; j < ranges.length; j++) {
-				var intersection = this.ranges[i].intersection(ranges[j]);
-				if (intersection) {
-					isChanged = true;
-					newRanges = newRanges.concat(intersection.difference(this.ranges[i]));
-				} else {
-					newRanges.push(this.ranges[i]);
-				}
-			}
-		}
-
-		return isChanged ? newRanges : null;
+		var isChanged = this.ranges.some(function (range) {
+			return ranges.some(function (cleared) {
+				return cleared.isIntersect(range);
+			});
+		});
+		return isChanged ? AscCommonExcel.ConditionalFormattingReferences.exclude(this.ranges, ranges) : null;
 	};
 
 	CDataValidation.prototype.move = function (oBBoxFrom, copyRange, offset) {
@@ -1167,6 +1218,7 @@
 		};
 
 		var doCorrect = function (_formula) {
+			_formula.text = getTypedNumber(t.type, _formula.text);
 			var _val = _formula.text;
 			var isNumeric = isNum(_val);
 			if (isNumeric) {
@@ -1178,7 +1230,7 @@
 				var isFormula;
 				if (!isNumeric) {
 					if (_val[0] === "=") {
-						_val = _val.slice(1);
+						_val = AscCommonExcel.getFileNumber(_val.slice(1));
 						_formula.text = _val;
 
 						if (isNum(_val)) {
@@ -1202,18 +1254,7 @@
 				}
 
 				if (t.type === Asc.EDataValidationType.List && typeof _formula.text === "string" && _formula.text[0] !== "=") {
-					const uiSep = AscCommon.FormulaSeparators.functionArgumentSeparator;
-					const defSep = AscCommon.FormulaSeparators.functionArgumentSeparatorDef;
-
-					if (uiSep && defSep && uiSep !== defSep) {
-						_formula.text = _formula.text
-							.split(uiSep)
-							.map(function(s) {
-								return s.trim();
-							})
-							.filter(Boolean)
-							.join(defSep);
-					}
+					_formula.text = getTypedList(_formula.text);
 				}
 
 				if (!isFormula) {
@@ -1260,10 +1301,9 @@
 			if (_row === null && _col === null) {
 				_row = this.ranges[i].r1;
 				_col = this.ranges[i].c1;
-			} else if (_row > this.ranges[i].r1) {
-				_row = this.ranges[i].r1;
-			} else if (_col > this.ranges[i].c1) {
-				_col = this.ranges[i].c1;
+			} else {
+				_row = Math.min(_row, this.ranges[i].r1);
+				_col = Math.min(_col, this.ranges[i].c1);
 			}
 		}
 		if (_row !== null && _col !== null) {
@@ -1300,23 +1340,9 @@
 		}
 		return res;
 	};
-	CDataValidations.prototype.shift = function (ws, bInsert, type, updateRange, addToHistory) {
-		for (var i = 0; i < this.elems.length; i++) {
-			var isUpdate = this.elems[i].shift(bInsert, type, updateRange);
-			if (isUpdate === -1) {
-				if (this.delete(ws, this.elems[i].Id, addToHistory)) {
-					i--;
-				}
-			} else if (isUpdate) {
-				var to = this.elems[i].clone();
-				to.ranges = isUpdate;
-				this.change(ws, this.elems[i], to, addToHistory);
-			}
-		}
-	};
-
 	CDataValidations.prototype.add = function (ws, val, addToHistory) {
 		this.elems.push(val);
+		val.startListening(ws);
 		if (addToHistory) {
 			History.Add(AscCommonExcel.g_oUndoRedoWorksheet, AscCH.historyitem_Worksheet_DataValidationAdd, ws.getId(), null,
 				new AscCommonExcel.UndoRedoData_DataValidation(val.Id, null, val));
@@ -1330,7 +1356,7 @@
 		to.Id = from.Id;
 		for (var i = 0; i < this.elems.length; i++) {
 			if (this.elems[i].Id === to.Id) {
-				this.elems[i] = to;
+				this.replace(ws, i, to);
 			}
 		}
 		if (addToHistory) {
@@ -1339,11 +1365,28 @@
 		}
 	};
 
+	CDataValidations.prototype.replace = function (ws, index, to) {
+		this.elems[index].stopListening();
+		this.elems[index] = to;
+		to.startListening(ws);
+	};
+
+	/** isMoved: its only cell was moved, and refers to the same cells as before */
+	CDataValidations.prototype.changeRanges = function (ws, from, ranges, addToHistory, isMoved) {
+		var to = from.clone();
+		to.ranges = ranges;
+		if (!isMoved) {
+			AscCommonExcel.DataValidationReferences.anchor(to, from.ranges, ws);
+		}
+		this.change(ws, from, to, addToHistory);
+	};
+
 	CDataValidations.prototype.delete = function (ws, id, addToHistory) {
 		var deleteElem;
 		for (var i = 0; i < this.elems.length; i++) {
 			if (this.elems[i].Id === id) {
 				deleteElem = this.elems[i];
+				deleteElem.stopListening();
 				this.elems.splice(i, 1);
 			}
 		}
@@ -1411,117 +1454,14 @@
 		}
 
 		for (let i = 0; i < validations.length; i++) {
-			const originalValidation = validations[i];
-			let val = originalValidation.clone();
-			if (originalValidation && originalValidation.ranges && originalValidation.ranges.length > 0) {
-				// find intersecting ranges
-				for (let j = 0; j < val.ranges.length; j++) {
-					let range = val.ranges[j];
-					let intersectR1 = Math.max(rangeBbox.r1, range.r1);
-					let intersectC1 = Math.max(rangeBbox.c1, range.c1);
-					let intersectR2 = Math.min(rangeBbox.r2, range.r2);
-					let intersectC2 = Math.min(rangeBbox.c2, range.c2);
-					if (intersectR1 <= intersectR2 && intersectC1 <= intersectC2) {
-						if (rangeBbox.r1 <= range.r1 && rangeBbox.c1 <= range.c1 && rangeBbox.r2 >= range.r2 && rangeBbox.c2 >= range.c2) {
-							// case 1
-							ws.dataValidations.delete(ws, originalValidation.Id, addToHistory);
-						} else if (rangeBbox.r1 >= range.r1 && rangeBbox.c1 >= range.c1 && rangeBbox.r2 <= range.r2 && rangeBbox.c2 <= range.c2) {
-							// case 2
-							// need to split validation range into up to 4 new ranges
-							let newRanges = [];
-							// above
-							if (rangeBbox.r1 > range.r1) {
-								const topRange = range.clone();
-								topRange.r2 = rangeBbox.r1 - 1;
-								newRanges.push(topRange);
-							}
-							// below
-							if (rangeBbox.r2 < range.r2) {
-								const bottomRange = range.clone();
-								bottomRange.r1 = rangeBbox.r2 + 1;
-								newRanges.push(bottomRange);
-							}
-							// left
-							if (rangeBbox.c1 > range.c1) {
-								const leftRange = range.clone();
-								leftRange.c2 = rangeBbox.c1 - 1;
-								leftRange.r1 = Math.max(range.r1, rangeBbox.r1);
-								leftRange.r2 = Math.min(range.r2, rangeBbox.r2);
-								newRanges.push(leftRange);
-							}
-							// right
-							if (rangeBbox.c2 < range.c2) {
-								const rightRange = range.clone();
-								rightRange.c1 = rangeBbox.c2 + 1;
-								rightRange.r1 = Math.max(range.r1, rangeBbox.r1);
-								rightRange.r2 = Math.min(range.r2, rangeBbox.r2);
-								newRanges.push(rightRange);
-							}
-							// remove the range from j place and insert 4 new ranges
-							val.ranges.splice(j, 1);
-							for (let k = 0; k < newRanges.length; k++) {
-								val.ranges.splice(j + k, 0, newRanges[k]);
-							}
-
-							val._init(ws);
-							ws.dataValidations.change(ws, originalValidation, val, addToHistory);
-							// adjust j to skip over newly added ranges
-							j += newRanges.length - 1;
-						} else {
-							// case 3
-							// need to adjust existing range to remove intersection
-
-							let newRanges = [];
-
-							// above
-							if (range.r1 < intersectR1) {
-								const topRange = range.clone();
-								topRange.r2 = intersectR1 - 1;
-								newRanges.push(topRange);
-							}
-
-							// below
-							if (range.r2 > intersectR2) {
-								const bottomRange = range.clone();
-								bottomRange.r1 = intersectR2 + 1;
-								newRanges.push(bottomRange);
-							}
-
-							// left
-							if (range.c1 < intersectC1) {
-								const leftRange = range.clone();
-								leftRange.c2 = intersectC1 - 1;
-								leftRange.r1 = Math.max(range.r1, intersectR1);
-								leftRange.r2 = Math.min(range.r2, intersectR2);
-								newRanges.push(leftRange);
-							}
-
-							// right
-							if (range.c2 > intersectC2) {
-								const rightRange = range.clone();
-								rightRange.c1 = intersectC2 + 1;
-								rightRange.r1 = Math.max(range.r1, intersectR1);
-								rightRange.r2 = Math.min(range.r2, intersectR2);
-								newRanges.push(rightRange);
-							}
-
-							// remove the range from j place and insert up to 4 new ranges
-							val.ranges.splice(j, 1);
-							for (let k = 0; k < newRanges.length; k++) {
-								val.ranges.splice(j + k, 0, newRanges[k]);
-							}
-
-							val._init(ws);
-
-							ws.dataValidations.change(ws, originalValidation, val, addToHistory);
-							// adjust j to skip over newly added ranges
-							j += newRanges.length - 1;
-						}
-					}
-				}
+			const ranges = validations[i].clear([rangeBbox]);
+			if (ranges && ranges.length) {
+				this.changeRanges(ws, validations[i], ranges, addToHistory);
+			} else if (ranges) {
+				this.delete(ws, validations[i].Id, addToHistory);
 			}
 		}
-	}
+	};
 
 	CDataValidations.prototype.getSelectedRangeValidations = function (ranges, ws) {
 		var _obj = this.getIntersections(ranges);
@@ -1667,6 +1607,7 @@
 				} else {
 					var newDataValidation = _dataValidation.clone();
 					newDataValidation.ranges = _newRanges;
+					AscCommonExcel.DataValidationReferences.anchor(newDataValidation, _dataValidation.ranges, ws);
 					t.change(ws, _dataValidation, prepeareAdd(newDataValidation, _newRanges), true);
 				}
 			};
@@ -1737,9 +1678,7 @@
 							i--;
 						}
 					} else {
-						var newDataValidation = this.elems[i].clone();
-						newDataValidation.ranges = changedRanges;
-						this.change(ws, this.elems[i], newDataValidation, addToHistory);
+						this.changeRanges(ws, this.elems[i], changedRanges, addToHistory);
 					}
 				}
 			}
@@ -1750,21 +1689,19 @@
 		for (var i = 0; i < this.elems.length; i++) {
 			var changedRanges = this.elems[i].move(oBBoxFrom, copyRange, offset);
 			if (changedRanges) {
-				var newDataValidation = this.elems[i].clone();
-				newDataValidation.ranges = changedRanges;
-				this.change(ws, this.elems[i], newDataValidation, true);
+				this.changeRanges(ws, this.elems[i], changedRanges, true, !copyRange && AscCommonExcel.DataValidationReferences.isOneCell(this.elems[i]));
 			}
 		}
 	};
 
-	CDataValidations.prototype.getCopyByRange = function (range, offset) {
+	CDataValidations.prototype.getCopyByRange = function (ws, range, offset) {
 		var res = [];
 		for (var i = 0; i < this.elems.length; i++) {
 			var changedRanges = this.elems[i].getIntersections(range, offset);
 			if (changedRanges) {
 				var newDataValidation = this.elems[i].clone();
 				newDataValidation.ranges = changedRanges;
-				res.push(newDataValidation);
+				res.push(AscCommonExcel.DataValidationReferences.anchor(newDataValidation, this.elems[i].ranges, ws));
 			}
 		}
 		return res.length ? res : null;

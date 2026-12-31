@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 
 (function (window) {
@@ -355,12 +360,9 @@
 	}
 	If.prototype.funcPosEven = function (nodes, currentNode) {
 		const conditionValue = parseInt(this.getConditionValue(), 10);
-		for (let i = 0; i < nodes.length; i += 1) {
-			if (nodes === currentNode) {
-				return this.check(conditionValue, (i + 1) % 2 === 0 ? 1 : 0);
-			}
-		}
-		return false;
+		const position = currentNode.getPositionByParent() + 1;
+		// transitions have no position of their own
+		return this.check(conditionValue, position > 0 && position % 2 === 0 ? 1 : 0);
 	};
 	If.prototype.funcPosOdd = function (nodes, currentNode) {
 		const conditionValue = parseInt(this.getConditionValue(), 10);
@@ -374,8 +376,10 @@
 	};
 	If.prototype.funcRevPos = function (nodes, currentNode) {
 		const conditionValue = parseInt(this.getConditionValue(), 10);
-		const position = currentNode.getPositionByParent();
-		const parentLength = currentNode.getParentChildLength();
+		// a transition stands at the place of its node
+		const node = currentNode.isContentNode() ? currentNode : currentNode.parent;
+		const position = node.getPositionByParent();
+		const parentLength = node.getParentChildLength();
 		return this.check(conditionValue, parentLength - position);
 	};
 	If.prototype.funcDepth = function (currentNode) {
@@ -722,7 +726,7 @@
 	};
 	SmartArtAlgorithm.prototype.getForEachMap = function() {
 		if (this.forEachMap === null) {
-			const layout = this.smartart.getLayoutDef();
+			const layout = this.smartart.getDrawingLayoutDef();
 			const layoutNode = layout.getLayoutNode();
 			this.forEachMap = layoutNode.getForEachMap();
 		}
@@ -830,10 +834,17 @@
 		const ptMap = ptLst.getPtMap();
 		const dataRootId = this.dataRoot.point.getModelId();
 		delete ptMap[dataRootId];
+		const pointCount = ptLst.list.length;
+		const cxnCount = cxnLst.list.length;
 		this.checkPresOfCxn(this.presRoot, dataRootId, cxnMap, cxnLst);
 		this.updatePresParOfData(cxnMap, ptMap);
 		this.updatePresOfData(cxnMap);
+		this.keepPresOfData(cxnMap);
 		this.updateParOfData(cxnMap, ptMap);
+		if (pointCount === ptLst.list.length && cxnCount === cxnLst.list.length && !Object.keys(ptMap).length) {
+			// Nothing has changed, so all of them are still right
+			this.keepAllPresOfData(cxnMap);
+		}
 		cxnLst.removeChildrenFromMap(cxnMap);
 		ptLst.removeChildrenFromMap(ptMap);
 		this.relations = this.smartart.getRelationOfContent2();
@@ -937,6 +948,34 @@
 			oThis.checkPresOfData(node, cxnMap, cxnLst);
 			oThis.checkPresOfData(node.sibNode, cxnMap, cxnLst);
 			oThis.checkPresOfData(node.parNode, cxnMap, cxnLst);
+		});
+	};
+
+	/**
+	 * Shapes without text can show a content node too, for example the connector of a person in an
+	 * organization chart. Their connections stay as long as the shape shows the same node.
+	 */
+	SmartArtAlgorithm.prototype.keepPresOfData = function(cxnMap) {
+		this.forEachPresFromTop(function(presNode) {
+			const presModelId = presNode.presPoint.getModelId();
+			[presNode.node].concat(presNode.contentNodes).forEach(function(contentNode) {
+				const connections = contentNode && cxnMap[contentNode.getModelId()];
+				const cxn = connections && connections[presModelId];
+				if (cxn && cxn.type === AscFormat.Cxn_type_presOf) {
+					delete connections[presModelId];
+				}
+			});
+		});
+	};
+
+	SmartArtAlgorithm.prototype.keepAllPresOfData = function(cxnMap) {
+		Object.keys(cxnMap).forEach(function(srcId) {
+			const connections = cxnMap[srcId];
+			Object.keys(connections).forEach(function(destId) {
+				if (connections[destId].type === AscFormat.Cxn_type_presOf) {
+					delete connections[destId];
+				}
+			});
 		});
 	};
 
@@ -1092,7 +1131,7 @@
 		const mockPresNode = new PresNode();
 		this.addCurrentPresNode(mockPresNode);
 
-		const layout = this.smartart.getLayoutDef();
+		const layout = this.smartart.getDrawingLayoutDef();
 		const layoutNode = layout.getLayoutNode();
 		layoutNode.executeAlgorithm(this);
 		this.presRoot = mockPresNode.childs[0];
@@ -5012,7 +5051,7 @@ function HierarchyAlgorithm() {
 		return false;
 	}
 	LinearAlgorithm.prototype.is2DFallback = function () {
-		return this.params[AscFormat.Param_type_fallback] === AscFormat.ParameterVal_fallbackDimension_2D || this.isHaveChildLinear();
+		return this.params[AscFormat.Param_type_fallback] === AscFormat.ParameterVal_fallbackDimension_2D;
 	}
 	LinearAlgorithm.prototype.setScaleCoefficient = function () {
 		if (!(!this.parentNode.parent || this.parentNode.parent.algorithm instanceof CompositeAlgorithm)) {

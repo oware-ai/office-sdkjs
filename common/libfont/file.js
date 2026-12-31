@@ -1877,7 +1877,7 @@
 		{
 			var fontManager = pFontFile.m_oFontManager;
 
-			var name = AscFonts.FontPickerByCharacter.getFontBySymbol(symbol);
+			var name = AscFonts.getFontForSign(pFontFile.GetFamilyName(), symbol);
 			if (undefined === name || name == "")
 				return null;
 

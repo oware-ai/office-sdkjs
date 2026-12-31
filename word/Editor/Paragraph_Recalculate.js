@@ -1358,7 +1358,7 @@ Paragraph.prototype.private_RecalculateLineMetrics     = function(CurLine, CurPa
 Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPage, PRS, ParaPr)
 {
 	// Important: the Border.Space value is always taken into account, even when Border.Value = none, while
-	//        Border.Size already depends on Border.Value
+	//        Border.GetLineWidth() already depends on Border.Value
 
     var BaseLineOffset = 0;
     if (CurLine === this.Pages[CurPage].FirstLine)
@@ -1394,13 +1394,13 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 			{
 				BaseLineOffset += ParaPr.Brd.Top.Space;
 				if (border_Single === ParaPr.Brd.Top.Value)
-					BaseLineOffset += ParaPr.Brd.Top.Size;
+					BaseLineOffset += ParaPr.Brd.Top.GetLineWidth();
 			}
 			else if (false === ParaPr.Brd.First)
 			{
 				BaseLineOffset += ParaPr.Brd.Between.Space;
 				if (border_Single === ParaPr.Brd.Between.Value)
-					BaseLineOffset += ParaPr.Brd.Between.Size;
+					BaseLineOffset += ParaPr.Brd.Between.GetLineWidth();
 			}
 		}
 
@@ -1437,8 +1437,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 					Bottom2 += ParaPr.Brd.Top.Space;
 					if (border_Single === ParaPr.Brd.Top.Value)
 					{
-						Top2 += ParaPr.Brd.Top.Size;
-						Bottom2 += ParaPr.Brd.Top.Size;
+						Top2 += ParaPr.Brd.Top.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 					}
 				}
 				else if (false === ParaPr.Brd.First)
@@ -1448,8 +1448,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 					if (border_Single === ParaPr.Brd.Between.Value)
 					{
-						Top2 += ParaPr.Brd.Between.Size;
-						Bottom2 += ParaPr.Brd.Between.Size;
+						Top2 += ParaPr.Brd.Between.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Between.GetLineWidth();
 					}
 				}
 			}
@@ -1463,8 +1463,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 				if (border_Single === ParaPr.Brd.Top.Value)
 				{
-					Top2 += ParaPr.Brd.Top.Size;
-					Bottom2 += ParaPr.Brd.Top.Size;
+					Top2 += ParaPr.Brd.Top.GetLineWidth();
+					Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 				}
 			}
 		}
@@ -1507,8 +1507,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 					if (border_Single === ParaPr.Brd.Top.Value)
 					{
-						Top2 += ParaPr.Brd.Top.Size;
-						Bottom2 += ParaPr.Brd.Top.Size;
+						Top2 += ParaPr.Brd.Top.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 					}
 				}
 				else if (false === ParaPr.Brd.First)
@@ -1518,8 +1518,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 					if (border_Single === ParaPr.Brd.Between.Value)
 					{
-						Top2 += ParaPr.Brd.Between.Size;
-						Bottom2 += ParaPr.Brd.Between.Size;
+						Top2 += ParaPr.Brd.Between.GetLineWidth();
+						Bottom2 += ParaPr.Brd.Between.GetLineWidth();
 					}
 				}
 			}
@@ -1533,8 +1533,8 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 
 				if (border_Single === ParaPr.Brd.Top.Value)
 				{
-					Top2 += ParaPr.Brd.Top.Size;
-					Bottom2 += ParaPr.Brd.Top.Size;
+					Top2 += ParaPr.Brd.Top.GetLineWidth();
+					Bottom2 += ParaPr.Brd.Top.GetLineWidth();
 				}
 			}
 		}
@@ -1557,7 +1557,7 @@ Paragraph.prototype.private_RecalculateLinePosition    = function(CurLine, CurPa
 			Bottom += ParaPr.Brd.Bottom.Space;
 
 			if (border_Single === ParaPr.Brd.Bottom.Value)
-				Bottom += ParaPr.Brd.Bottom.Size;
+				Bottom += ParaPr.Brd.Bottom.GetLineWidth();
 		}
 		else
 		{
@@ -2140,6 +2140,14 @@ Paragraph.prototype.private_RecalculateLineAlign       = function(CurLine, CurPa
 						}
 						break;
 					}
+					case AscCommon.align_Distributed:
+					{
+						// All lines are stretched to the full width, the last one too, and all letters are moved apart
+						const free = Math.max(0, RangeWidth - Range.W);
+						X = (bRtlAlign ? Range.X - rtlShift : Range.X) + (PRSC.Letters > 1 ? 0 : free / 2);
+						JustifyWord = PRSC.Letters > 1 ? free / (PRSC.Letters - 1) : 0;
+						break;
+					}
 					default:
 					{
 						if (bRtlAlign)
@@ -2362,6 +2370,17 @@ Paragraph.prototype.private_RecalculateRangeEndPos     = function(PRS, PRP, Dept
 	this.Lines[CurLine].setRangeEndPos(CurRange, CurPos);
 };
 
+Paragraph.prototype.private_AddRecalculateTab = function(tabs, tab)
+{
+	if (tab_Clear !== tab.Value)
+		tabs.push(tab);
+};
+
+Paragraph.prototype.private_GetRecalculateTabValue = function(tab)
+{
+	return tab_Num === tab.Value ? tab_Left : tab.Value;
+};
+
 Paragraph.prototype.private_RecalculateGetTabPos = function(PRS, X, ParaPr, CurPage, NumTab)
 {
 	let contentFrame = this.GetPageContentFrame(CurPage);
@@ -2405,8 +2424,7 @@ Paragraph.prototype.private_RecalculateGetTabPos = function(PRS, X, ParaPr, CurP
 			addLefInd = false;
 		}
 		
-		if (tab_Clear !== tab.Value)
-			tabs.push(tab);
+		this.private_AddRecalculateTab(tabs, tab);
 	}
 	
 	if (addLefInd)
@@ -2424,10 +2442,24 @@ Paragraph.prototype.private_RecalculateGetTabPos = function(PRS, X, ParaPr, CurP
 		let twX      = AscCommon.MMToTwips(X);
 		let twTabPos = AscCommon.MMToTwips(tab.Pos + startX);
 		
+		// A bar tab is a visual rule, not a stop for tab characters.
+		if (tab_Bar === tab.Value)
+			continue;
+
 		if ((true === NumTab && twX <= twTabPos) || (true !== NumTab && twX < twTabPos))
 		{
+			// Word list tabs behave like left tabs.
 			customTab = tab;
-			break;
+			return {
+				TabWidth     : tab.Pos + startX - X,
+				TabValue     : this.private_GetRecalculateTabValue(tab),
+				DefaultTab   : false,
+				TabLeader    : tab.Leader,
+				TabRightEdge : false,
+				PageX        : startX,
+				PageXLimit   : endX
+			};
+
 		}
 	}
 
@@ -2478,6 +2510,54 @@ Paragraph.prototype.private_RecalculateGetTabPos = function(PRS, X, ParaPr, CurP
 		DefaultTab   : !customTab,
 		TabLeader    : customTab ? customTab.Leader : Asc.c_oAscTabLeader.None,
 		TabRightEdge : isTabToRightEdge,
+		PageX        : startX,
+		PageXLimit   : endX
+	};
+};
+
+/**
+ * Position of an absolute position tab (w:ptab). The result has the shape of private_RecalculateGetTabPos: the tab
+ * stop is the left edge, the center or the right edge of the area between the margins (or the indents).
+ */
+Paragraph.prototype.private_RecalculateGetPTabPos = function(PRS, X, ParaPr, CurPage, ptab)
+{
+	let contentFrame = this.GetPageContentFrame(CurPage);
+	
+	let startX = contentFrame.X;
+	let endX   = contentFrame.XLimit;
+	
+	let paraFrame = this.Get_FramePr();
+	if (paraFrame)
+	{
+		startX = 0;
+		endX   = paraFrame.W;
+	}
+	
+	let left  = startX;
+	let right = endX;
+	if ("indent" === ptab.GetRelativeTo())
+	{
+		left  += ParaPr.Ind.Left;
+		right -= ParaPr.Ind.Right;
+	}
+	
+	let tabType = ptab.GetTabType();
+	let newX    = left;
+	if (tab_Right === tabType)
+		newX = right;
+	else if (tab_Center === tabType)
+		newX = (left + right) / 2;
+	
+	// A tab never moves the text back
+	if (newX < X)
+		newX = X;
+	
+	return {
+		TabWidth     : newX - X,
+		TabValue     : tabType,
+		DefaultTab   : false,
+		TabLeader    : ptab.GetTabLeaderType(),
+		TabRightEdge : false,
 		PageX        : startX,
 		PageXLimit   : endX
 	};
@@ -3273,20 +3353,24 @@ CParaPage.prototype =
 
 function CParagraphRecalculateTabInfo()
 {
-    this.TabPos =  0;
-    this.X      =  0;
-    this.Value  = -1;
-    this.Item   = null;
+    this.TabPos               =  0;
+    this.X                    =  0;
+    this.Value                = -1;
+    this.Item                 = null;
+    this.DecimalTextWidth     =  0;
+    this.DecimalSeparatorWidth = -1;
 }
 
 CParagraphRecalculateTabInfo.prototype =
 {
     Reset : function()
     {
-        this.TabPos =  0;
-        this.X      =  0;
-        this.Value  = -1;
-        this.Item   = null;
+        this.TabPos                =  0;
+        this.X                     =  0;
+        this.Value                 = -1;
+        this.Item                  = null;
+        this.DecimalTextWidth      =  0;
+        this.DecimalSeparatorWidth = -1;
     }
 };
 
@@ -3679,16 +3763,16 @@ CParagraphRecalculateStateWrap.prototype.ResetLastAutoHyphen = function()
 };
 CParagraphRecalculateStateWrap.prototype.checkLastAutoHyphen = function()
 {
-	if (!this.isAutoHyphenation())
-		return;
-	
 	this.ResetLastAutoHyphen();
 	let lastItem = this.LastItem;
-	if (!lastItem || lastItem !== this.lastAutoHyphen)
-		return;
-	
-	if (this.isExceedConsecutiveAutoHyphenLimit())
-		return;
+	if (!lastItem || !this.isSoftHyphen(lastItem))
+	{
+		if (!this.isAutoHyphenation() || !lastItem || lastItem !== this.lastAutoHyphen)
+			return;
+
+		if (this.isExceedConsecutiveAutoHyphenLimit())
+			return;
+	}
 	
 	this.LastHyphenItem = lastItem;
 	lastItem.SetTemporaryHyphenAfter(true);
@@ -4350,6 +4434,24 @@ CParagraphRecalculateStateWrap.prototype.getAutoHyphenWidth = function(item, run
 	if (!this.isAutoHyphenation() || !item || !item.IsText() || !item.isHyphenAfter())
 		return 0;
 	
+	return this.getHyphenWidth(run);
+};
+CParagraphRecalculateStateWrap.prototype.isSoftHyphen = function(item)
+{
+	return para_Text === item.Type && item.IsSoftHyphen();
+};
+/**
+ * Whether the line can be broken after this element. After a soft hyphen only if there is a place for the hyphen
+ */
+CParagraphRecalculateStateWrap.prototype.isBreakAfter = function(item, run, textPr, x, width)
+{
+	if (this.isSoftHyphen(item))
+		return this.isFitOnLine(x, width + this.getHyphenWidth(run));
+
+	return item.IsSpaceAfter(textPr.RFonts.Hint);
+};
+CParagraphRecalculateStateWrap.prototype.getHyphenWidth = function(run)
+{
 	let textPr = run.Get_CompiledPr(false);
 	let fontInfo = textPr.GetFontInfo(AscWord.fontslot_ASCII);
 	return AscFonts.GetGraphemeWidth(AscCommon.g_oTextMeasurer.GetGraphemeByUnicode(0x002D, fontInfo.Name, fontInfo.Style)) * textPr.FontSize;

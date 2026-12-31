@@ -86,6 +86,8 @@ function CSdtPr()
 
 	this.RepeatingSection = false;
 	this.RepeatingSectionItem = false;
+
+	this.Kept = undefined; // What the editor doesn't use, see AscWord.KeptValues
 }
 
 CSdtPr.prototype.Copy = function()
@@ -140,6 +142,8 @@ CSdtPr.prototype.Copy = function()
 
 	oPr.RepeatingSection = this.RepeatingSection;
 	oPr.RepeatingSectionItem = this.RepeatingSectionItem;
+
+	oPr.Kept = this.Kept;
 
 	return oPr;
 };
@@ -318,6 +322,12 @@ CSdtPr.prototype.Write_ToBinary = function(Writer)
 		Writer.WriteBool(this.RepeatingSectionItem);
 		Flags |= (1 << 27);
 	}
+
+	if (this.Kept)
+	{
+		this.Kept.Write_ToBinary(Writer);
+		Flags |= (1 << 28);
+	}
 	
 	var EndPos = Writer.GetCurPosition();
 	Writer.Seek(StartPos);
@@ -438,6 +448,9 @@ CSdtPr.prototype.Read_FromBinary = function(Reader)
 
 	if (Flags & (1 << 27))
 		this.RepeatingSectionItem = Reader.GetBool();
+
+	if (Flags & (1 << 28))
+		this.Kept = AscWord.KeptValues.FromBinary(Reader);
 };
 CSdtPr.prototype.IsBuiltInDocPart = function()
 {

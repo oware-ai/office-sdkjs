@@ -2119,6 +2119,38 @@
 	};
 	
 	/**
+	 * @typedef {Object} CommentAction
+	 * An action which is shown in each comment.
+	 * @property {string} id - The action ID.
+	 * @property {string | Object} text - The label, or an object with labels by language (*{"en": "...", "da": "..."}*).
+	 * @property {string} [icons] - The icons (see the plugins {@link /docs/plugin-and-macros/structure/configuration/ config} documentation). Without them the label is shown.
+	 * @see office-js-api/Examples/Plugins/{Editor}/Enumeration/CommentAction.js
+	 */
+
+	/**
+	 * Sets the actions which the plugin offers in each comment: in the comment itself and in the list of comments, also
+	 * if the file is open for reading only. They replace the previous ones of the plugin and disappear when it is closed.
+	 * A click calls the *onCommentActionClick* event.
+	 * @memberof Api
+	 * @typeofeditors ["CDE", "CSE", "CPE"]
+	 * @alias SetCommentActions
+	 * @param {CommentAction[]} items - The actions. An empty array removes them.
+	 * @since 9.4.0
+	 * @see office-js-api/Examples/Plugins/{Editor}/Api/Methods/SetCommentActions.js
+	 */
+	Api.prototype["pluginMethod_SetCommentActions"] = function(items)
+	{
+		let guid = this.pluginsManager.getCurrentPluginGuid();
+		let plugin = this.pluginsManager.pluginsMap[guid];
+		if (!plugin || !this["pluginMethod_GetAllComments"] || this.isPdfEditor())
+			return;
+
+		let actions = Array.isArray(items) ? items.filter(function(item) { return item && item["id"] && item["text"]; }) : [];
+		actions.forEach(function(item) { correctItemIcons(item, plugin.baseUrl); });
+		this.setPluginCommentActions(guid, actions);
+	};
+
+	/**
 	 * Adds a button to the specified content controls track.
 	 * @undocumented
 	 * @memberof Api

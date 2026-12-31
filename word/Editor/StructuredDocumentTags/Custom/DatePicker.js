@@ -87,7 +87,7 @@
 		var oFormat = AscCommon.oNumFormatCache.get(sFormat, AscCommon.NumFormatType.WordFieldDate);
 		if (oFormat)
 		{
-			var oCultureInfo = AscCommon.g_aCultureInfos[nLangId];
+			var oCultureInfo = AscCommon.g_aCultureInfos[Asc.getDictionaryLanguage(nLangId)];
 			if (!oCultureInfo)
 				oCultureInfo = AscCommon.g_aCultureInfos[1033];
 

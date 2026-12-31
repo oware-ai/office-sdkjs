@@ -3718,6 +3718,101 @@ window.AscCommon.g_cIsBeta = "false";
 		g_oLcidNameToIdMap[name] = id;
 		g_oLcidIdToNameMap[id] = name;
 	}
+
+	// Office writes languages that have no number of their own too, like en-DK. They get one that has the name in it, so it
+	// is the same for everybody who edits the document: 1 bit, 2 bits for the kind, 15 for the language, 10 for the region
+	const NAMED_LANGUAGE   = 0x20000000;
+	const LANGUAGE_ONLY    = 0;
+	const LANGUAGE_COUNTRY = 1;
+	const LANGUAGE_AREA    = 2; // es-419
+	const LANGUAGE_OTHER   = 3;
+	// The number is saved in the changes, so it has to mean the same everywhere: add new names only at the end
+	const g_aOtherLanguages = ["x-none", "ca-ES-valencia", "sr-Cyrl", "sr-Latn", "zh-Hans-HK", "zh-Hans-MO", "zh-Hant-TW", "zh-Hant-HK", "zh-Hant-MO",
+		"zh-Hans-CN", "zh-Hans-SG", "en-US-POSIX", "de-DE-1901", "de-DE-1996", "sr-Cyrl-XK", "sr-Latn-XK", "x-default", "i-default"];
+
+	function encodeLetters(text, length)
+	{
+		let result = 0;
+		for (let i = 0; i < length; ++i)
+			result = result * 32 + (i < text.length ? text.toLowerCase().charCodeAt(i) - 96 : 0);
+		return result;
+	}
+	function decodeLetters(value, length)
+	{
+		let result = "";
+		for (; length > 0; --length, value >>= 5)
+			result = (value & 31 ? String.fromCharCode(96 + (value & 31)) : "") + result;
+		return result;
+	}
+	/**
+	 * @param {?string} name - for example "en-CA"
+	 * @param {boolean} [isChecked] - only a name that can be one of a language. Files may have any
+	 * @returns {number | undefined}
+	 */
+	function getLanguageId(name, isChecked)
+	{
+		if (!name)
+			return undefined;
+		if (g_oLcidNameToIdMap.hasOwnProperty(name))
+			return g_oLcidNameToIdMap[name];
+
+		const parts = /^([a-z]{2,3})(?:-(?:([a-z]{2})|(\d{3})))?$/i.exec(name);
+		if (parts)
+		{
+			const usualName = parts[1].toLowerCase() + (parts[2] || parts[3] ? "-" + (parts[2] || parts[3]).toUpperCase() : "");
+			if (g_oLcidNameToIdMap.hasOwnProperty(usualName))
+				return g_oLcidNameToIdMap[usualName];
+
+			const kind   = parts[2] ? LANGUAGE_COUNTRY : parts[3] ? LANGUAGE_AREA : LANGUAGE_ONLY;
+			const region = parts[2] ? encodeLetters(parts[2], 2) : parts[3] ? parseInt(parts[3], 10) : 0;
+			return NAMED_LANGUAGE + (kind << 25) + (encodeLetters(parts[1], 3) << 10) + region;
+		}
+		const other = isChecked ? -1 : g_aOtherLanguages.findIndex(function(value) {
+			return value.toLowerCase() === name.toLowerCase();
+		});
+		return -1 === other ? undefined : NAMED_LANGUAGE + (LANGUAGE_OTHER << 25) + other;
+	}
+	/**
+	 * @param {?number} id
+	 * @returns {string | undefined}
+	 */
+	function getLanguageName(id)
+	{
+		if (g_oLcidIdToNameMap.hasOwnProperty(id) || !(id >= NAMED_LANGUAGE && id < 2 * NAMED_LANGUAGE))
+			return g_oLcidIdToNameMap[id];
+
+		const kind = (id >> 25) & 3;
+		if (LANGUAGE_OTHER === kind)
+			return g_aOtherLanguages[id & 0x1FFFFFF];
+
+		const language = decodeLetters((id >> 10) & 0x7FFF, 3);
+		if (LANGUAGE_COUNTRY === kind)
+			return language + "-" + decodeLetters(id & 0x3FF, 2).toUpperCase();
+		return LANGUAGE_AREA === kind ? language + "-" + String(id & 0x3FF).padStart(3, "0") : language;
+	}
+	/**
+	 * The language whose dictionary is used for a language without a number of its own
+	 * @param {number} id
+	 * @returns {number}
+	 */
+	function getDictionaryLanguage(id)
+	{
+		if (!(id >= NAMED_LANGUAGE))
+			return id;
+
+		const language = (getLanguageName(id) || "").split("-")[0];
+		const usual    = {"en" : "en-GB", "ar" : "ar-SA", "ca" : "ca-ES", "cs" : "cs-CZ", "da" : "da-DK", "el" : "el-GR", "no" : "nb-NO", "nb" : "nb-NO",
+			"sl" : "sl-SI", "sr" : "sr-Latn-RS", "sv" : "sv-SE", "uk" : "uk-UA", "vi" : "vi-VN"}[language] || language + "-" + language.toUpperCase();
+		return g_oLcidNameToIdMap.hasOwnProperty(usual) ? g_oLcidNameToIdMap[usual] : id;
+	}
+	/**
+	 * @param {Object} message - words to check and their languages
+	 * @returns {Object}
+	 */
+	function getSpellCheckMessage(message)
+	{
+		return message["usrLang"] ? Object.assign({}, message, {"usrLang" : message["usrLang"].map(getDictionaryLanguage)}) : message;
+	}
 	var availableIdeographLanguages = ['zh-CN', 'vi-VN', 'ko-KR', 'ja-JP', 'zh-Hans', 'zh-TW', 'zh-CN', 'zh-HK', 'zh-SG',
 		'zh-MO', 'zh-Hant', 'zh'];
 	var availableBidiLanguages = [];
@@ -3913,6 +4008,25 @@ window.AscCommon.g_cIsBeta = "false";
 	
 	var c_oAscDateTimeFormat = {};
 	c_oAscDateTimeFormat[lcid_arSA] = [
+		"dd/MM/yyyy",
+		"dddd, dd MMMM, yyyy",
+		"dd MMMM, yyyy",
+		"dd/MM/yy",
+		"yyyy-MM-dd",
+		"d-MMM-yy",
+		"dd.MM.yyyy",
+		"dd MMM, yy",
+		"d MMMM yyyy",
+		"MMMM yy",
+		"MMM-yy",
+		"dd/MM/yyyy hh:mm am/pm",
+		"dd/MM/yyyy hh:mm:ss am/pm",
+		"h:mm am/pm",
+		"h:mm:ss am/pm",
+		"HH:mm",
+		"HH:mm:ss"
+	];
+	c_oAscDateTimeFormat[lcid_arEG] = [
 		"dd/MM/yyyy",
 		"dddd, dd MMMM, yyyy",
 		"dd MMMM, yyyy",
@@ -4924,6 +5038,10 @@ window.AscCommon.g_cIsBeta = "false";
 	window['Asc'].availableIdeographLanguages = availableIdeographLanguages;
 	window['Asc'].availableBidiLanguages = availableBidiLanguages;
 	window['Asc'].g_oLcidIdToNameMap = g_oLcidIdToNameMap;
+	window['Asc'].getLanguageId = getLanguageId;
+	window['Asc']['asc_getLanguageName'] = window['Asc'].getLanguageName = getLanguageName;
+	window['Asc'].getDictionaryLanguage = getDictionaryLanguage;
+	window['Asc'].getSpellCheckMessage = getSpellCheckMessage;
 	prot                         = c_oAscFileType;
 	prot['UNKNOWN']              = prot.UNKNOWN;
 	prot['PDF']                  = prot.PDF;

@@ -71,6 +71,7 @@ function (window, undefined) {
 	window['AscCH'].historyitem_Workbook_RichValueStructures = 22;
 	window['AscCH'].historyitem_Workbook_RichValueTypesInfo = 23;
 	window['AscCH'].historyitem_Workbook_RichValueData = 24;
+	window['AscCH'].historyitem_Workbook_SetDocumentCustomFunctions = 25;
 
 	window['AscCH'].historyitem_Worksheet_RemoveCell = 1;
 	window['AscCH'].historyitem_Worksheet_RemoveRows = 2;
@@ -142,6 +143,10 @@ function (window, undefined) {
 	window['AscCH'].historyitem_Worksheet_ChangeLegacyDrawingHFDrawing = 64;
 
 	window['AscCH'].historyitem_Worksheet_TimelineDelete = 65;
+
+	// Euro-Office extension, far away from the numbers that are given one after another
+	window['AscCH'].historyitem_Worksheet_ChangeKeptItems = 200;
+	window['AscCH'].historyitem_Worksheet_ChangePicture = 201;
 
 
 	window['AscCH'].historyitem_RowCol_Fontname = 1;
@@ -222,6 +227,8 @@ function (window, undefined) {
 	window['AscCH'].historyitem_AutoFilter_ClearFilterColumn = 15;
 	window['AscCH'].historyitem_AutoFilter_ChangeColumnName = 16;
 	window['AscCH'].historyitem_AutoFilter_ChangeTotalRow = 17;
+	window['AscCH'].historyitem_AutoFilter_ChangeColumnFormulaUndo = 18;
+	window['AscCH'].historyitem_AutoFilter_Restore = 19;
 
 	window['AscCH'].historyitem_PivotTable_StyleName = 1;
 	window['AscCH'].historyitem_PivotTable_StyleShowRowHeaders = 2;
@@ -478,6 +485,8 @@ function CHistory(Document)
 
 	//todo remove all below
 	this.Transaction = 0;
+	this.EndTransactionCallbacks = [];
+	this.IsFollowing = false;
     this.LocalChange = false;// if true, all added changes will not go into co-editing.
 
 	this.lastDrawingObjects = null;
@@ -1181,6 +1190,17 @@ CHistory.prototype.Create_NewPoint = function(nDescription)
 // Register a new change:
 // Class - the object in which it occurred
 // Data  - the changes themselves
+/** Marks the changes that an action adds as following from the change of rows, columns or cells before or after them */
+CHistory.prototype.addFollowing = function(action)
+{
+	const wasFollowing = this.IsFollowing;
+	this.IsFollowing = true;
+	try {
+		action();
+	} finally {
+		this.IsFollowing = wasFollowing;
+	}
+};
 CHistory.prototype.Add = function(Class, Type, sheetid, range, Data, LocalChange, isRedoAdd)
 {
 	if (!this.CanAddChanges())
@@ -1214,6 +1234,7 @@ CHistory.prototype.Add = function(Class, Type, sheetid, range, Data, LocalChange
 			Range : null,
 			Data  : Data,
 			LocalChange: this.LocalChange,
+			IsFollowing: this.IsFollowing,
 			Binary : {
 				Pos : 0,
 				Len : 0
@@ -1421,9 +1442,20 @@ CHistory.prototype.StartTransaction = function()
 	}
 	this.Transaction++;
 };
-CHistory.prototype.EndTransaction = function(checkLockLastAction)
+/**
+ * @param {boolean} [checkLockLastAction] Undo the last step if it changed what may not be changed now
+ * @param {function} [callback] Called once when that is known, never from within the recalculation
+ */
+CHistory.prototype.EndTransaction = function(checkLockLastAction, callback)
 {
 	let t = this;
+	let isRecalculated = false;
+	if (callback)
+		this.EndTransactionCallbacks.push(callback);
+	let runCallbacks = function () {
+		if (isRecalculated && t.IsEndTransaction())
+			t.EndTransactionCallbacks.splice(0).forEach(function (run) { run(); });
+	};
 	let doEndTransaction = function (skipRecal) {
 		if (1 === t.Transaction && !t.Is_LastPointEmpty()) {
 			var api = t.workbook && t.workbook.oApi;
@@ -1450,6 +1482,8 @@ CHistory.prototype.EndTransaction = function(checkLockLastAction)
 				t.Undo();
 			}
 		}
+		// Formulas that wait for something end the transaction later
+		runCallbacks();
 	}
 
 	//for custom function - add value in history
@@ -1463,6 +1497,8 @@ CHistory.prototype.EndTransaction = function(checkLockLastAction)
 	} else {
 		doEndTransaction();
 	}
+	isRecalculated = true;
+	runCallbacks();
 };
 /** @returns {boolean} */
 CHistory.prototype.IsEndTransaction = function()

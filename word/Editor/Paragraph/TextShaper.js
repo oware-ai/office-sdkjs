@@ -172,6 +172,11 @@
 				this.FlushWord();
 				this.private_HandleNBSP(oItem);
 			}
+			else if (oItem.IsSoftHyphen())
+			{
+				this.FlushWord();
+				this.private_HandleItem(oItem, AscFonts.NO_GRAPHEME, 0, this.TextPr.GetFontInfo(AscWord.fontslot_ASCII).Size, AscWord.fontslot_ASCII, CODEPOINT_TYPE.BASE);
+			}
 			else if (oItem.IsDigit() && this.private_IsReplaceToHindiDigits())
 			{
 				this.FlushWord();

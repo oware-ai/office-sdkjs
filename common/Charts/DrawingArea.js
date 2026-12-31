@@ -570,6 +570,9 @@ function FrozenPlace(ws, type) {
 		_this.restore(canvas.shapeCtx);
 	}
 	_this.drawObject = function(object, oRect) {
+		if (AscCommon.IsHiddenObj(object.graphicObject)) {
+			return;
+		}
 		this._updateGraphicCanvas(function (graphics) {
 			object.draw(graphics);
 			if ( (object.graphicObject.lockType !== undefined) && (object.graphicObject.lockType !== AscCommon.c_oAscLockTypes.kLockTypeNone) ) {

@@ -324,6 +324,12 @@ CTableCell.prototype =
             TextPr = TablePr.TableWholeTable.TextPr.Copy();
         }
 
+        // Sides of the cell where there is a next cell
+        var hasLeft   = CellIndex > 0;
+        var hasRight  = CellIndex < this.Row.Get_CellsCount() - 1;
+        var hasTop    = RowIndex > 0;
+        var hasBottom = RowIndex < Table.Content.length - 1;
+
         // Combine the settings with the settings for row groups. First the row groups, then the column groups.
         if ( true === TableLook.IsBandHor() )
         {
@@ -336,7 +342,12 @@ CTableCell.prototype =
             else
                 TableBandStyle = TablePr.TableBand2Horz;
 
-            CellPr.Merge( TableBandStyle.TableCellPr );
+            CellPr.MergeTableStylePart( TableBandStyle.TableCellPr, {
+                Left   : hasLeft,
+                Right  : hasRight,
+                Top    : __RowIndex > 0 && 0 !== __RowIndex % RowBandSize,
+                Bottom : hasBottom && 0 !== (__RowIndex + 1) % RowBandSize
+            } );
             TextPr.Merge( TableBandStyle.TextPr );
             ParaPr.Merge( TableBandStyle.ParaPr );
         }
@@ -372,7 +383,12 @@ CTableCell.prototype =
 			else
 				TableBandStyle = TablePr.TableBand2Vert;
 
-			CellPr.Merge(TableBandStyle.TableCellPr);
+			CellPr.MergeTableStylePart(TableBandStyle.TableCellPr, {
+				Left   : _ColIndex > 0 && 0 !== _ColIndex % ColBandSize,
+				Right  : hasRight && 0 !== (_ColIndex + 1) % ColBandSize,
+				Top    : hasTop,
+				Bottom : hasBottom
+			});
 			TextPr.Merge(TableBandStyle.TextPr);
 			ParaPr.Merge(TableBandStyle.ParaPr);
 		}
@@ -381,7 +397,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the last column
         if ( true === TableLook.IsLastCol() && this.Row.Get_CellsCount() - 1 === CellIndex )
         {
-            CellPr.Merge( TablePr.TableLastCol.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableLastCol.TableCellPr, { Left : false, Right : false, Top : hasTop, Bottom : hasBottom } );
             TextPr.Merge( TablePr.TableLastCol.TextPr );
             ParaPr.Merge( TablePr.TableLastCol.ParaPr );
         }
@@ -389,7 +405,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the first column
         if ( true === TableLook.IsFirstCol() && 0 === CellIndex )
         {
-            CellPr.Merge( TablePr.TableFirstCol.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableFirstCol.TableCellPr, { Left : false, Right : false, Top : hasTop, Bottom : hasBottom } );
             TextPr.Merge( TablePr.TableFirstCol.TextPr );
             ParaPr.Merge( TablePr.TableFirstCol.ParaPr );
         }
@@ -397,7 +413,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the last row
         if ( true === TableLook.IsLastRow() && Table.Content.length - 1 === RowIndex )
         {
-            CellPr.Merge( TablePr.TableLastRow.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableLastRow.TableCellPr, { Left : hasLeft, Right : hasRight, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableLastRow.TextPr );
             ParaPr.Merge( TablePr.TableLastRow.ParaPr );
         }
@@ -405,7 +421,12 @@ CTableCell.prototype =
         // Combine the settings with the settings for the first row
         if ( true === TableLook.IsFirstRow() && ( 0 === RowIndex || true === this.Row.Pr.TableHeader )  )
         {
-            CellPr.Merge( TablePr.TableFirstRow.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableFirstRow.TableCellPr, {
+                Left   : hasLeft,
+                Right  : hasRight,
+                Top    : hasTop,
+                Bottom : hasBottom && true === Table.Content[RowIndex + 1].Pr.TableHeader
+            } );
             TextPr.Merge( TablePr.TableFirstRow.TextPr );
             ParaPr.Merge( TablePr.TableFirstRow.ParaPr );
         }
@@ -413,7 +434,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the bottom-right cell
         if ( this.Row.Get_CellsCount() - 1 === CellIndex && Table.Content.length - 1 === RowIndex && (!Table.bPresentation || true === TableLook.IsLastRow() && true === TableLook.IsLastCol()))
         {
-            CellPr.Merge( TablePr.TableBRCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableBRCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableBRCell.TextPr );
             ParaPr.Merge( TablePr.TableBRCell.ParaPr );
         }
@@ -421,7 +442,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the bottom-left cell
         if ( 0 === CellIndex && Table.Content.length - 1 === RowIndex && (!Table.bPresentation || true === TableLook.IsLastRow() && true === TableLook.IsFirstCol()))
         {
-            CellPr.Merge( TablePr.TableBLCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableBLCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableBLCell.TextPr );
             ParaPr.Merge( TablePr.TableBLCell.ParaPr );
         }
@@ -429,7 +450,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the top-right cell
         if ( this.Row.Get_CellsCount() - 1 === CellIndex && 0 === RowIndex && (!Table.bPresentation || true === TableLook.IsFirstRow() && true === TableLook.IsLastCol()) )
         {
-            CellPr.Merge( TablePr.TableTRCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableTRCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableTRCell.TextPr );
             ParaPr.Merge( TablePr.TableTRCell.ParaPr );
         }
@@ -437,7 +458,7 @@ CTableCell.prototype =
         // Combine the settings with the settings for the top-left cell
         if ( 0 === CellIndex && 0 === RowIndex && (!Table.bPresentation || true === TableLook.IsFirstRow() && true === TableLook.IsFirstCol()))
         {
-            CellPr.Merge( TablePr.TableTLCell.TableCellPr );
+            CellPr.MergeTableStylePart( TablePr.TableTLCell.TableCellPr, { Left : false, Right : false, Top : false, Bottom : false } );
             TextPr.Merge( TablePr.TableTLCell.TextPr );
             ParaPr.Merge( TablePr.TableTLCell.ParaPr );
         }
@@ -1003,27 +1024,27 @@ CTableCell.prototype =
 
 					if (border_Single === oBorders.Left.Value)
 					{
-						nAdd += oBorders.Left.Size;
+						nAdd += oBorders.Left.GetLineWidth();
 					}
 					if (border_Single === oBorders.Right.Value)
 					{
-						nAdd += oBorders.Right.Size;
+						nAdd += oBorders.Right.GetLineWidth();
 					}
 				}
 				else
 				{
-					if (border_Single === oBorders.Left.Value && oBorders.Left.Size / 2 > oMargins.Left.W)
+					if (border_Single === oBorders.Left.Value && oBorders.Left.GetLineWidth() / 2 > oMargins.Left.W)
 					{
-						nAdd += oBorders.Left.Size / 2;
+						nAdd += oBorders.Left.GetLineWidth() / 2;
 					}
 					else
 					{
 						nAdd += oMargins.Left.W;
 					}
 
-					if (border_Single === oBorders.Right.Value && oBorders.Right.Size / 2 > oMargins.Right.W)
+					if (border_Single === oBorders.Right.Value && oBorders.Right.GetLineWidth() / 2 > oMargins.Right.W)
 					{
-						nAdd += oBorders.Right.Size / 2;
+						nAdd += oBorders.Right.GetLineWidth() / 2;
 					}
 					else
 					{
@@ -1202,6 +1223,8 @@ CTableCell.prototype =
         this.Set_Border( undefined, 1 );
         this.Set_Border( undefined, 2 );
         this.Set_Border( undefined, 3 );
+        this.SetDiagonalBorder( undefined, false );
+        this.SetDiagonalBorder( undefined, true );
 
         if ( true === bClearMerge )
         {
@@ -1356,7 +1379,20 @@ CTableCell.prototype =
 
         // NoWrap
         this.SetNoWrap(OtherPr.NoWrap);
+
+        this.private_CopyKept(OtherPr, bCopyOnlyVisualProps);
     },
+
+	// What the editor doesn't use, see AscWord.KeptValues
+	private_CopyKept : function(OtherPr, bCopyOnlyVisualProps)
+	{
+		if (true === bCopyOnlyVisualProps || AscWord.KeptValues.IsEqual(this.Pr.Kept, OtherPr.Kept))
+			return;
+
+		const pr = this.Pr.Copy(true);
+		pr.Kept = OtherPr.Kept;
+		this.Set_Pr(pr);
+	},
 
     Get_W : function()
     {
@@ -1805,11 +1841,15 @@ CTableCell.prototype =
 		{
 			var NewBorder = this.Get_Border(Type).Copy();
 
+			if (null != Border.Value)
+				NewBorder.CopyType(Border);
 			NewBorder.Value   = null != Border.Value ? Border.Value : NewBorder.Value;
 			NewBorder.Size    = null != Border.Size ? Border.Size : NewBorder.Size;
 			NewBorder.Color.r = null != Border.Color ? Border.Color.r : NewBorder.Color.r;
 			NewBorder.Color.g = null != Border.Color ? Border.Color.g : NewBorder.Color.g;
 			NewBorder.Color.b = null != Border.Color ? Border.Color.b : NewBorder.Color.b;
+			if (null != Border.Color)
+				NewBorder.Color.Auto = true === Border.Color.Auto;
 			NewBorder.Unifill = null != Border.Unifill ? Border.Unifill : NewBorder.Unifill;
 
 			this.private_AddPrChange();
@@ -1851,11 +1891,13 @@ CTableCell.prototype =
 			if (undefined === DefBorder)
 				DefBorder = new CDocumentBorder();
 
+			NewBorder.CopyType(null != Border.Value ? Border : DefBorder);
 			NewBorder.Value   = null != Border.Value ? Border.Value : DefBorder.Value;
 			NewBorder.Size    = null != Border.Size ? Border.Size : DefBorder.Size;
 			NewBorder.Color.r = null != Border.Color ? Border.Color.r : DefBorder.Color.r;
 			NewBorder.Color.g = null != Border.Color ? Border.Color.g : DefBorder.Color.g;
 			NewBorder.Color.b = null != Border.Color ? Border.Color.b : DefBorder.Color.b;
+			NewBorder.Color.Auto = true === (null != Border.Color ? Border.Color : DefBorder.Color).Auto;
 			NewBorder.Unifill = null != Border.Unifill ? Border.Unifill : DefBorder.Unifill;
 
 			this.private_AddPrChange();
@@ -2724,6 +2766,61 @@ CTableCell.prototype.GetBorders = function()
 		Bottom : this.GetBorder(2),
 		Left   : this.GetBorder(3)
 	};
+};
+/**
+ * Diagonal border of the cell
+ * @param {boolean} isUp - false: from the top left to the bottom right (w:tl2br), true: from the top right to the bottom left (w:tr2bl)
+ * @returns {?CDocumentBorder} undefined if there is no diagonal
+ */
+CTableCell.prototype.GetDiagonalBorder = function(isUp)
+{
+	var oBorders = this.Get_CompiledPr(false).TableCellBorders;
+	var oBorder  = isUp ? oBorders.TR2BL : oBorders.TL2BR;
+	if (!oBorder || border_Single !== oBorder.Value)
+		return undefined;
+
+	return oBorder;
+};
+/**
+ * Sets or removes a diagonal border of the cell
+ * @param {?CDocumentBorder | asc_CTextBorder} oBorder - undefined, null or a border without a line (Value none or nil, as the interface sends it) removes the diagonal
+ * @param {boolean} isUp - false: from the top left to the bottom right (w:tl2br), true: from the top right to the bottom left (w:tr2bl)
+ */
+CTableCell.prototype.SetDiagonalBorder = function(oBorder, isUp)
+{
+	var oOld = isUp ? this.Pr.TableCellBorders.TR2BL : this.Pr.TableCellBorders.TL2BR;
+	var oNew = undefined;
+
+	if (oBorder && (null === oBorder.Value || undefined === oBorder.Value || border_Single === oBorder.Value))
+	{
+		var oDef = oOld ? oOld : new CDocumentBorder();
+		oNew = new CDocumentBorder();
+
+		oNew.CopyType(null != oBorder.Value ? oBorder : oDef);
+		oNew.Value   = border_Single;
+		oNew.Size    = null != oBorder.Size ? oBorder.Size : oDef.Size;
+		oNew.Space   = 0;
+		oNew.Color.r = null != oBorder.Color ? oBorder.Color.r : oDef.Color.r;
+		oNew.Color.g = null != oBorder.Color ? oBorder.Color.g : oDef.Color.g;
+		oNew.Color.b = null != oBorder.Color ? oBorder.Color.b : oDef.Color.b;
+		oNew.Unifill = null != oBorder.Unifill ? oBorder.Unifill : oDef.Unifill;
+	}
+
+	if (oOld === oNew || (oOld && oNew && oOld.IsEqual(oNew)))
+		return;
+
+	this.private_AddPrChange();
+	if (isUp)
+	{
+		AscCommon.History.Add(new CChangesTableCellBorderTR2BL(this, oOld, oNew));
+		this.Pr.TableCellBorders.TR2BL = oNew;
+	}
+	else
+	{
+		AscCommon.History.Add(new CChangesTableCellBorderTL2BR(this, oOld, oNew));
+		this.Pr.TableCellBorders.TL2BR = oNew;
+	}
+	this.Recalc_CompiledPr();
 };
 CTableCell.prototype.CheckContentControlEditingLock = function()
 {

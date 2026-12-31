@@ -79,8 +79,83 @@ var c_oMainTables = {
 	SlideNotesRels	: 45,
 	NotesRels		: 46,
 	NotesMastersRels: 47,
-	CustomProperties: 48
+	CustomProperties: 48,
+	HandoutMastersRels: 49
 };
+
+// Far away from the numbers that are given one after another
+const c_nKeptPartRecord = 200;
+const c_nOlePropertiesRecord = 201; // name, colours and exact size of an embedded object of a presentation
+const c_nMediaSettingsRecord = 202; // start, end, fading, bookmarks and captions of a video or a sound
+const c_nChangedTransitionRecord = 201; // what was kept of a transition that was changed
+// In the common data of a slide
+const c_nSlideControlsRecord = 2;
+const c_nCreationIdRecord = 3;
+// Of a modern comment
+const c_nCommentIdsRecord = 100;
+const c_nKeptCommentRecord = 200;
+// In the list of authors
+const c_nModernAuthorsRecord = 1;
+const c_nKeptAuthorsRecord = 2;
+const c_nCustomShowsRecord = 201;
+const c_nSectionsRecord = 7;
+const c_nFirstSlideId = 256;
+
+// Sections as {id, name, slides: indexes}. A section holds slides that follow each other, so a slide that was added
+// or moved goes to the section of the slide before it. A section that was moved as a whole gets its new place.
+function getSectionsForSlides(sectionList, slides)
+{
+    if (!sectionList.length)
+        return [];
+
+    const sectionOfSlide = new Map();
+    const sections = sectionList.map(function(section, order) {
+        const indexes = section.slides.map(function(slide) {
+            return slides.indexOf(slide);
+        }).filter(function(index) {
+            return index >= 0;
+        });
+        const sum = indexes.reduce(function(result, index) {return result + index;}, 0);
+        const result = {id: section.id, name: section.name, slides: [], order: order, place: indexes.length ? sum / indexes.length : null};
+        indexes.forEach(function(index) {sectionOfSlide.set(index, result);});
+        return result;
+    });
+    // An empty section stays behind the one before it
+    sections.forEach(function(section, i) {
+        if (section.place === null)
+            section.place = i ? sections[i - 1].place : -1;
+    });
+    sections.sort(function(a, b) {return a.place - b.place || a.order - b.order;});
+
+    // The most slides that can stay in their section
+    const best = sections.map(function() {return null;});
+    slides.forEach(function(slide, index) {
+        const own = sections.indexOf(sectionOfSlide.get(index));
+        if (own < 0)
+            return;
+        let previous = null;
+        for (let i = 0; i <= own; i++)
+        {
+            if (best[i] && (!previous || best[i].count > previous.count))
+                previous = best[i];
+        }
+        best[own] = {index: index, section: own, count: previous ? previous.count + 1 : 1, previous: previous};
+    });
+    const staying = new Map();
+    let last = best.reduce(function(result, item) {return item && (!result || item.count > result.count) ? item : result;}, null);
+    for (; last; last = last.previous)
+        staying.set(last.index, last.section);
+
+    let current = 0;
+    slides.forEach(function(slide, index) {
+        if (staying.has(index))
+            current = staying.get(index);
+        sections[current].slides.push(index);
+    });
+    return sections.map(function(section) {
+        return {id: section.id, name: section.name, slides: section.slides};
+    });
+}
 
 function CSeekTableEntry()
 {
@@ -104,6 +179,12 @@ function GUID()
             S4() + "-" +
             S4() + S4() + S4()
         );
+}
+
+// An object without a size has none in the file either
+function PixToTwips(value)
+{
+    return null == value ? null : Math.round(value * 15);
 }
 
 function CBinaryFileWriter()
@@ -276,7 +357,7 @@ function CBinaryFileWriter()
     };
     this.WriteDouble = function(val)
     {
-        this.WriteULong((val * 100000) >> 0);
+        this.WriteULong(Math.round(val * 100000));
     };
     var tempHelp = new ArrayBuffer(8);
     var tempHelpUnit = new Uint8Array(tempHelp);
@@ -524,13 +605,13 @@ function CBinaryFileWriter()
 
     this._WriteInt3 = function (type, val, scale)
     {
-        this._WriteInt1(type, val * scale);
+        this._WriteInt1(type, Math.round(val * scale));
     };
 
     this._WriteInt4 = function (type, val, scale)
     {
         if (val != null)
-            this._WriteInt1(type, (val * scale) >> 0);
+            this._WriteInt1(type, Math.round(val * scale));
     };
 
     this._WriteDouble1 = function(type, val)
@@ -699,8 +780,8 @@ function CBinaryFileWriter()
         var _dst_masters = [];
         var _dst_layouts = [];
         var _dst_slides = [];
-        var _dst_notes = [];
-        var _dst_notesMasters = [];
+        var _dst_notes = this.GetUsedNotes(presentation);
+        var _dst_notesMasters = this.GetOwnNotesMasters(presentation);
 
         var _slides_rels = [];
         var _master_rels = [];
@@ -730,10 +811,6 @@ function CBinaryFileWriter()
         for (var i = 0; i < _slide_count; i++)
         {
             _dst_slides[i] = _slides[i];
-            if(_slides[i].notes)
-            {
-                _dst_notes.push(_slides[i].notes);
-            }
             var _layoutsC = _dst_layouts.length;
             for (var ii = 0; ii < _layoutsC; ii++)
             {
@@ -815,6 +892,12 @@ function CBinaryFileWriter()
                 _dst_themes.push(_dst_notesMasters[i].Theme);
             }
         }
+        const _dst_handoutMasters = presentation.handoutMasters || [];
+        _dst_handoutMasters.forEach(function(master) {
+            if(!_dst_themes.includes(master.Theme)) {
+                _dst_themes.push(master.Theme);
+            }
+        });
 
         //var _count_table_styles = presentation.globalTableStyles.length;
         //if (0 < _count_table_styles)
@@ -931,6 +1014,17 @@ function CBinaryFileWriter()
         this.WriteUChar(g_nodeAttributeEnd);
         this.EndRecord();
 
+        if (_dst_handoutMasters.length) {
+            this.StartMainRecord(c_oMainTables.HandoutMastersRels);
+            this.StartRecord(c_oMainTables.HandoutMastersRels);
+            this.WriteUChar(g_nodeAttributeStart);
+            _dst_handoutMasters.forEach(function(master) {
+                oThis._WriteInt1(0, _dst_themes.indexOf(master.Theme));
+            });
+            this.WriteUChar(g_nodeAttributeEnd);
+            this.EndRecord();
+        }
+
         this.StartMainRecord(c_oMainTables.NotesRels);
         this.StartRecord(c_oMainTables.NotesRels);
         this.WriteUChar(g_nodeAttributeStart);
@@ -1024,6 +1118,14 @@ function CBinaryFileWriter()
         this.WriteULong(_count_arr);
         for (var i = 0; i < _count_arr; i++)
             this.WriteNoteMaster(_dst_notesMasters[i]);
+
+        if (_dst_handoutMasters.length) {
+            this.StartMainRecord(c_oMainTables.HandoutMasters);
+            this.WriteULong(_dst_handoutMasters.length);
+            _dst_handoutMasters.forEach(function(master) {
+                oThis.WriteNoteMaster(master);
+            });
+        }
 
         // during writing - FontMap and ImagesMap need to be generated at the same time
         this.StartMainRecord(c_oMainTables.FontMap);
@@ -1124,6 +1226,17 @@ function CBinaryFileWriter()
         this.StartMainRecord(c_oMainTables.CustomProperties);
         customProperties.toStream(this, api);
     };
+    // Without the pages that the editor has added on opening and that are still empty
+    this.GetUsedNotes = function(presentation)
+    {
+        return presentation.Slides.map(function(slide) {return slide.notes;}).filter(function(notes) {return notes && !notes.isUnused();});
+    };
+    // The master of the file, which can be there without notes
+    this.GetOwnNotesMasters = function(presentation)
+    {
+        return (presentation.notesMasters || []).filter(function(master) {return !master.isImplied;}).slice(0, 1);
+    };
+
     this.WriteViewProps = function(viewPr)
     {
         this.StartMainRecord(c_oMainTables.ViewProps);
@@ -1131,6 +1244,120 @@ function CBinaryFileWriter()
         viewPr.toPPTY(this);
         this.EndRecord();
     };
+    this.WriteKeptParts = function(owner)
+    {
+        (owner.keptParts || []).forEach(function(part) {
+            oThis.StartRecord(c_nKeptPartRecord);
+            oThis.WriteUChar(g_nodeAttributeStart);
+            oThis._WriteString1(0, part.name);
+            oThis._WriteString1(1, part.xml);
+            oThis.WriteUChar(g_nodeAttributeEnd);
+            oThis.EndRecord();
+        });
+    };
+
+    // See KeepRecord in BinaryPPTYLoader
+    this.WriteKeptRecords = function(owner)
+    {
+        (owner.keptRecords || []).forEach(function(record) {
+            oThis.WriteUChar(record.type);
+            oThis.WriteULong(record.data.length);
+            oThis.WriteBuffer(record.data, 0, record.data.length);
+        });
+    };
+
+    // Ink, a 3D model or an add-in that the picture stands for. Not if there is another picture now. A video can have any
+    this.WriteKeptObject = function(image)
+    {
+        const getName = function(url) {return String(url || "").split("?")[0].split("/").pop();};
+        const isSamePicture = getName(image.keptImage) === getName(image.getImageUrl());
+        oThis.WriteKeptRecords({keptRecords : (image.keptRecords || []).filter(function(record) {
+            if (c_nMediaSettingsRecord === record.type)
+                return image.isMedia();
+            return isSamePicture || c_nOlePropertiesRecord === record.type;
+        })});
+    };
+
+    this.WriteCustomShows = function(presentation)
+    {
+        // A show without slides can't be played
+        const shows = (presentation.custShowList || []).map(function(show) {
+            return {name: show.name, id: show.id, slides: show.slides.map(function(slide) {
+                return presentation.Slides.indexOf(slide);
+            }).filter(function(index) {
+                return index >= 0;
+            })};
+        }).filter(function(show) {
+            return show.slides.length > 0;
+        });
+        if (!shows.length)
+            return;
+
+        this.StartRecord(c_nCustomShowsRecord);
+        this.WriteRecordArray(0, 0, shows, function(show) {
+            oThis.WriteUChar(g_nodeAttributeStart);
+            oThis._WriteString2(0, show.name);
+            oThis._WriteInt2(1, show.id);
+            show.slides.forEach(function(index) {
+                oThis._WriteInt1(2, index);
+            });
+            oThis.WriteUChar(g_nodeAttributeEnd);
+        });
+        this.EndRecord();
+    };
+
+    this.WriteCommentAuthors = function(presentation)
+    {
+        const authors = Object.values(presentation.CommentAuthors);
+        if (this.IsUseFullUrl || (!authors.length && !presentation.keptAuthors))
+            return;
+
+        this.StartRecord(6);
+        this.WriteRecords(presentation.keptAuthors);
+        this.StartRecord(0);
+        this.WriteULong(authors.length);
+        for (const author of authors)
+        {
+            this.StartRecord(0);
+            this.WriteUChar(g_nodeAttributeStart);
+            this._WriteInt1(0, author.Id);
+            this._WriteInt1(1, author.LastId);
+            this._WriteInt1(2, author.ColorIndex !== null ? author.ColorIndex : author.Id - 1);
+            this._WriteString1(3, author.Name);
+            this._WriteString1(4, author.Initials);
+            // Modern authors are in the kept records
+            if (!presentation.keptAuthors)
+            {
+                this._WriteString2(6, author.UserId);
+                this._WriteString2(7, author.ProviderId);
+            }
+            this.WriteUChar(g_nodeAttributeEnd);
+            this.EndRecord();
+        }
+        this.EndRecord();
+        this.EndRecord();
+    };
+    this.WriteSections = function(presentation)
+    {
+        const sections = getSectionsForSlides(presentation.sectionList || [], presentation.Slides);
+        if (!sections.length)
+            return;
+
+        this.StartRecord(c_nSectionsRecord);
+        this.WriteRecordArray(0, 0, sections, function(section) {
+            oThis.WriteUChar(g_nodeAttributeStart);
+            oThis._WriteString2(0, section.id);
+            oThis._WriteString2(1, section.name);
+            oThis.WriteUChar(g_nodeAttributeEnd);
+            oThis.WriteRecordArray(0, 0, section.slides, function(index) {
+                oThis.WriteUChar(g_nodeAttributeStart);
+                oThis._WriteString1(0, String(c_nFirstSlideId + index));
+                oThis.WriteUChar(g_nodeAttributeEnd);
+            });
+        });
+        this.EndRecord();
+    };
+
     this.WritePresProps = function(presentation)
     {
         this.StartMainRecord(c_oMainTables.PresProps);
@@ -1151,7 +1378,9 @@ function CBinaryFileWriter()
 
             if (showPr.browse) {
                 this.StartRecord(0);
-                //todo browseShowScrollbar
+                this.WriteUChar(g_nodeAttributeStart);
+                this._WriteBool2(0, showPr.showScrollbar);
+                this.WriteUChar(g_nodeAttributeEnd);
                 this.EndRecord();
             }
             if (showPr.show && null != showPr.show.custShow) {
@@ -1187,6 +1416,7 @@ function CBinaryFileWriter()
             }
             this.EndRecord();
         }
+        this.WriteKeptParts(presentation);
         this.EndRecord();
     };
 
@@ -1259,42 +1489,8 @@ function CBinaryFileWriter()
             this.EndRecord();
         }
 
-        if (!this.IsUseFullUrl)
-        {
-            var _countAuthors = 0;
-            for (var i in presentation.CommentAuthors)
-                ++_countAuthors;
-
-            if (_countAuthors > 0)
-            {
-                this.StartRecord(6);
-                this.StartRecord(0);
-
-                this.WriteULong(_countAuthors);
-
-                for (var i in presentation.CommentAuthors)
-                {
-                    var _author = presentation.CommentAuthors[i];
-
-                    this.StartRecord(0);
-
-                    this.WriteUChar(g_nodeAttributeStart);
-
-                    this._WriteInt1(0, _author.Id);
-                    this._WriteInt1(1, _author.LastId);
-                    this._WriteInt1(2, _author.Id - 1);
-                    this._WriteString1(3, _author.Name);
-                    this._WriteString1(4, _author.Initials);
-
-                    this.WriteUChar(g_nodeAttributeEnd);
-
-                    this.EndRecord();
-                }
-
-                this.EndRecord();
-                this.EndRecord();
-            }
-        }
+        this.WriteCommentAuthors(presentation);
+        this.WriteSections(presentation);
         this.WriteRecord4(8, presentation.Api.vbaProject);
 
 		var macros = presentation.Api.macros.GetData();
@@ -1306,8 +1502,10 @@ function CBinaryFileWriter()
 			this.EndRecord();
 		}
         if (presentation.writecomments) {
-            this.WriteComments(10, presentation.writecomments);
+            this.WriteComments(10, presentation.writecomments, presentation.keptComments);
         }
+        this.WriteCustomShows(presentation);
+        this.WriteKeptParts(pres);
 
         this.EndRecord();
     };
@@ -1330,6 +1528,7 @@ function CBinaryFileWriter()
         this.WriteRecord2(3, _theme.txDef, this.WriteDefaultShapeDefinition);
 
         this.WriteRecordArray(4, 0, _theme.extraClrSchemeLst, this.WriteExtraClrScheme);
+        this.WriteKeptParts(_theme);
 
         this.EndRecord();
     };
@@ -1350,6 +1549,7 @@ function CBinaryFileWriter()
         });
         this.WriteRecord2(5, _master.hf, this.WriteHF);
         this.WriteRecord2(6, _master.txStyles, this.WriteTxStyles);
+        this.WriteKeptParts(_master);
         this.EndRecord();
     };
 
@@ -1373,6 +1573,7 @@ function CBinaryFileWriter()
             _layout.timing.toPPTY(oThis);
         });
         this.WriteRecord2(4, _layout.hf, this.WriteHF);
+        this.WriteKeptParts(_layout);
         this.EndRecord();
     };
 
@@ -1392,10 +1593,11 @@ function CBinaryFileWriter()
         this.WriteRecord2(3, _slide.timing, function() {
             _slide.timing.toPPTY(oThis);
         });
-        this.WriteComments(4, _slide.writecomments);
+        this.WriteComments(4, _slide.writecomments, _slide.presentation && _slide.presentation.keptComments);
+        this.WriteKeptParts(_slide);
         this.EndRecord();
     };
-    this.WriteComments = function(type, comments)
+    this.WriteComments = function(type, comments, keptComments)
     {
         var _countComments = 0;
 
@@ -1423,8 +1625,8 @@ function CBinaryFileWriter()
                 oThis._WriteInt1(0, _comment.WriteAuthorId);
                 oThis._WriteString1(1, _comment.WriteTime);
                 oThis._WriteInt1(2, _comment.WriteCommentId);
-                oThis._WriteInt1(3, (22.66*_comment.x) >> 0);
-                oThis._WriteInt1(4, (22.66*_comment.y) >> 0);
+                oThis._WriteInt1(3, Math.round(22.66*_comment.x));
+                oThis._WriteInt1(4, Math.round(22.66*_comment.y));
                 oThis._WriteString1(5, _comment.Data.m_sText);
 
                 if (0 != _comment.WriteParentAuthorId)
@@ -1444,6 +1646,8 @@ function CBinaryFileWriter()
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }
+                if (keptComments)
+                    oThis.WriteRecords(keptComments[_comment.Data.m_sGuid]);
 
                 oThis.EndRecord();
             }
@@ -1451,6 +1655,15 @@ function CBinaryFileWriter()
             oThis.EndRecord();
             oThis.EndRecord();
         }
+    };
+    // Records that are saved as they were opened
+    this.WriteRecords = function(records)
+    {
+        (records || []).forEach(function(record) {
+            oThis.StartRecord(record.type);
+            oThis.WriteBuffer(record.data, 0, record.data.length);
+            oThis.EndRecord();
+        });
     };
 
 	this.WriteSlideTransition = function (_transition) {
@@ -1495,6 +1708,13 @@ function CBinaryFileWriter()
 		} else {
 			oThis.WriteUChar(g_nodeAttributeEnd);
 		}
+
+		if (_transition.keptXml) {
+			// Only the sound of a transition that was changed is saved again
+			oThis.StartRecord(_transition.isKept() ? c_nKeptPartRecord : c_nChangedTransitionRecord);
+			oThis.WriteString2(_transition.keptXml);
+			oThis.EndRecord();
+		}
 	};
 
     this.WriteSlideNote = function(_note)
@@ -1516,6 +1736,7 @@ function CBinaryFileWriter()
         this.WriteRecord1(1, _master.clrMap, this.WriteClrMap);
         this.WriteRecord2(2, _master.hf, this.WriteHF);
         this.WriteRecord2(3, _master.txStyles, this.WriteTextListStyle);
+        this.WriteKeptParts(_master);
         this.EndRecord();
     };
 
@@ -1630,9 +1851,21 @@ function CBinaryFileWriter()
     };
     this.WriteFontCollection = function(coll)
     {
-        oThis.WriteRecord1(0, { Name: coll.latin, Index : -1 }, oThis.WriteTextFontTypeface);
-        oThis.WriteRecord1(1, { Name: coll.ea, Index : -1 }, oThis.WriteTextFontTypeface);
-        oThis.WriteRecord1(2, { Name: coll.cs, Index : -1 }, oThis.WriteTextFontTypeface);
+        const kept = coll.kept;
+        [coll.latin, coll.ea, coll.cs].forEach(function(name, id)
+        {
+            oThis.WriteTextFont(id, {Name : name, Index : -1}, kept);
+        });
+
+        if (kept && kept.Get("fonts"))
+        {
+            oThis.StartRecord(3);
+            AscCommon.Base64.decode(kept.Get("fonts")).forEach(function(byte)
+            {
+                oThis.WriteUChar(byte);
+            });
+            oThis.EndRecord();
+        }
     };
     this.WriteFmtScheme = function(fmt)
     {
@@ -1697,6 +1930,15 @@ function CBinaryFileWriter()
         }
         oThis.EndRecord();
         oThis.EndRecord();
+
+        // PowerPoint finds the slide of a comment by it. It isn't copied with a slide, as it is unique
+        if (undefined !== cSld.creationId)
+        {
+            oThis.StartRecord(c_nCreationIdRecord);
+            oThis.WriteULong(cSld.creationId);
+            oThis.EndRecord();
+        }
+        oThis.WriteKeptRecords(cSld);
     };
     this.WriteSpTree = function (spTree)
     {
@@ -1907,6 +2149,7 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeStart);
 
         var pPr = tPr.pPr;
+        const kept = pPr ? pPr.Kept : undefined;
         if (undefined !== pPr && null != pPr)
         {
             switch (pPr.Jc)
@@ -1921,7 +2164,10 @@ function CBinaryFileWriter()
                     oThis._WriteUChar1(0, 5);
                     break;
                 case AscCommon.align_Justify:
-                    oThis._WriteUChar1(0, 2);
+                    oThis._WriteUChar1(0, kept && 3 === kept.Get("p0") ? 3 : 2);
+                    break;
+                case AscCommon.align_Distributed:
+                    oThis._WriteUChar1(0, kept && 6 === kept.Get("p0") ? 6 : 1);
                     break;
                 default:
                     break;
@@ -1931,7 +2177,7 @@ function CBinaryFileWriter()
             var defTab = pPr.DefaultTab;
             if (defTab !== undefined && defTab != null)
             {
-                oThis._WriteInt1(1, defTab * 36000);
+                oThis._WriteInt1(1, Math.round(defTab * 36000));
             }
 
             var ind = pPr.Ind;
@@ -1939,21 +2185,28 @@ function CBinaryFileWriter()
             {
                 if (ind.FirstLine != null)
                 {
-                    oThis._WriteInt2(5, ind.FirstLine * 36000);
+                    oThis._WriteInt2(5, Math.round(ind.FirstLine * 36000));
                 }
                 if (ind.Left != null)
                 {
-                    oThis._WriteInt1(8, ind.Left * 36000);
+                    oThis._WriteInt1(8, Math.round(ind.Left * 36000));
                 }
                 if (ind.Right != null)
                 {
-                    oThis._WriteInt1(9, ind.Right * 36000);
+                    oThis._WriteInt1(9, Math.round(ind.Right * 36000));
                 }
             }
         }
 
         oThis._WriteInt2(7, tPr.lvl);
         oThis._WriteBool2(10, pPr.Bidi);
+        if (kept)
+        {
+            [2, 3, 4, 6].forEach(function(id)
+            {
+                oThis._WriteUChar2(id, kept.Get("p" + id));
+            });
+        }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
 
@@ -1968,14 +2221,14 @@ function CBinaryFileWriter()
                     case Asc.linerule_Auto:
                         oThis.StartRecord(0);
                         oThis.WriteUChar(g_nodeAttributeStart);
-                        oThis._WriteInt1(0, (spacing.Line * 100000) >> 0);
+                        oThis._WriteInt1(0, Math.round(spacing.Line * 100000));
                         oThis.WriteUChar(g_nodeAttributeEnd);
                         oThis.EndRecord();
                         break;
                     case Asc.linerule_Exact:
                         oThis.StartRecord(0);
                         oThis.WriteUChar(g_nodeAttributeStart);
-                        _value = ((spacing.Line / 0.00352777778) >> 0);
+                        _value = Math.round(spacing.Line / 0.00352777778);
                         if(_value < 0){
                             _value = 0;
                         }
@@ -1994,7 +2247,7 @@ function CBinaryFileWriter()
                 {
                     oThis.StartRecord(1);
                     oThis.WriteUChar(g_nodeAttributeStart);
-                    _value = ((spacing.After / 0.00352777778) >> 0);
+                    _value = Math.round(spacing.After / 0.00352777778);
                     if(_value < 0){
                         _value = 0;
                     }
@@ -2005,12 +2258,20 @@ function CBinaryFileWriter()
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }
+                else if (spacing.AfterPct !== undefined && spacing.AfterPct !== null)
+                {
+                    oThis.StartRecord(1);
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis._WriteInt1(0, spacing.AfterPct);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
+                    oThis.EndRecord();
+                }
 
                 if (spacing.Before !== undefined && spacing.Before !== null)
                 {
                     oThis.StartRecord(2);
                     oThis.WriteUChar(g_nodeAttributeStart);
-                    _value = ((spacing.Before / 0.00352777778) >> 0);
+                    _value = Math.round(spacing.Before / 0.00352777778);
                     if(_value < 0){
                         _value = 0;
                     }
@@ -2018,6 +2279,14 @@ function CBinaryFileWriter()
                         _value = 158400;
                     }
                     oThis._WriteInt1(1, _value);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
+                    oThis.EndRecord();
+                }
+                else if (spacing.BeforePct !== undefined && spacing.BeforePct !== null)
+                {
+                    oThis.StartRecord(2);
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis._WriteInt1(0, spacing.BeforePct);
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }
@@ -2082,7 +2351,10 @@ function CBinaryFileWriter()
 
                 if (bullet.bulletTypeface.type == AscFormat.BULLET_TYPE_TYPEFACE_BUFONT)
                 {
-                    oThis.WriteRecord2(AscFormat.BULLET_TYPE_TYPEFACE_BUFONT, { Name: bullet.bulletTypeface.typeface, Index : -1}, oThis.WriteTextFontTypeface);
+                    oThis.WriteRecord2(AscFormat.BULLET_TYPE_TYPEFACE_BUFONT, { Name: bullet.bulletTypeface.typeface, Index : -1}, function(typeface)
+                    {
+                        oThis.WriteTextFontTypeface(typeface, kept && kept.Get("f0"));
+                    });
                 }
                 else
                 {
@@ -2172,7 +2444,7 @@ function CBinaryFileWriter()
             oThis._WriteUChar1(4, _cap);
         }
 
-        oThis._WriteString2(10, Asc.g_oLcidIdToNameMap[rPr.Lang.Val]);
+        oThis._WriteString2(10, Asc.getLanguageName(rPr.Lang.Val));
 
         var _strike = null;
         if (rPr.DStrikeout === true)
@@ -2184,7 +2456,7 @@ function CBinaryFileWriter()
 
         if (undefined !== rPr.Spacing && null != rPr.Spacing)
         {
-            oThis._WriteInt1(15, (rPr.Spacing * 7200 / 25.4) >> 0);
+            oThis._WriteInt1(15, Math.round(rPr.Spacing * 7200 / 25.4));
         }
 
         if (null != _strike)
@@ -2194,20 +2466,33 @@ function CBinaryFileWriter()
 
         if (undefined !== rPr.Underline && null != rPr.Underline)
         {
-            oThis._WriteUChar1(18, (rPr.Underline === true) ? 13 : 12);
+            oThis._WriteUChar1(18, (rPr.Underline === true) ? (rPr.Kept && rPr.Kept.Get("p18") || 13) : 12);
         }
 
         if (undefined !== rPr.FontSize && null != rPr.FontSize)
         {
-            var nFontSize = rPr.FontSize * 100;
+            var nFontSize = Math.round(rPr.FontSize * 100);
             nFontSize = Math.max(100, nFontSize);
             oThis._WriteInt1(17, nFontSize);
         }
 
+        const kept = rPr.Kept;
+        const baseline = kept && kept.Get("p2") || 0;
         if (AscCommon.vertalign_SubScript == rPr.VertAlign)
-            oThis._WriteInt1(2, -25000);
+            oThis._WriteInt1(2, baseline < 0 ? baseline : -25000);
         else if (AscCommon.vertalign_SuperScript == rPr.VertAlign)
-            oThis._WriteInt1(2, 30000);
+            oThis._WriteInt1(2, baseline > 0 ? baseline : 30000);
+
+        if (kept)
+        {
+            oThis._WriteString2(0, kept.Get("p0"));
+            oThis._WriteString2(3, kept.Get("p3"));
+            oThis._WriteInt2(8, kept.Get("p8"));
+            [9, 11, 12].forEach(function(id)
+            {
+                oThis._WriteUChar2(id, kept.Get("p" + id));
+            });
+        }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
 
@@ -2225,17 +2510,31 @@ function CBinaryFileWriter()
         if (rPr.RFonts)
         {
             if (rPr.RFonts.Ascii)
-                oThis.WriteRecord2(3, rPr.RFonts.Ascii, oThis.WriteTextFontTypeface);
+                oThis.WriteTextFont(3, rPr.RFonts.Ascii, kept);
             if (rPr.RFonts.EastAsia)
-                oThis.WriteRecord2(4, rPr.RFonts.EastAsia, oThis.WriteTextFontTypeface);
+                oThis.WriteTextFont(4, rPr.RFonts.EastAsia, kept);
             if (rPr.RFonts.CS)
-                oThis.WriteRecord2(5, rPr.RFonts.CS, oThis.WriteTextFontTypeface);
+                oThis.WriteTextFont(5, rPr.RFonts.CS, kept);
         }
 
+        if (kept)
+        {
+            [2, 6, 8, 9, 10, 11, 13, 14].forEach(function(id)
+            {
+                oThis.WriteKeptRecord(id, kept.Get("r" + id));
+            });
+        }
 
         if (hlinkObj != null && hlinkObj !== undefined)
         {
-            oThis.WriteRecord1(7, hlinkObj, oThis.WriteHyperlink);
+            oThis.WriteRecord1(7, hlinkObj, function(link)
+            {
+                oThis.WriteHyperlink(link, kept);
+            });
+        }
+        else
+        {
+            oThis.WriteKeptRecord(7, AscWord.KeptValues.GetFrom(kept, "r7"));
         }
 
         if (rPr.HighlightColor) {
@@ -2246,6 +2545,28 @@ function CBinaryFileWriter()
 
     };
 
+    /**
+     * Write a record that the editor doesn't use as it was read
+     */
+    this.WriteKeptRecord = function(id, value)
+    {
+        if (undefined === value)
+            return;
+
+        oThis.WriteUChar(id);
+        AscCommon.Base64.decode(value).forEach(function(byte)
+        {
+            oThis.WriteUChar(byte);
+        });
+    };
+    this.WriteTextFont = function(id, font, kept)
+    {
+        oThis.WriteRecord2(id, font, function(typeface)
+        {
+            oThis.WriteTextFontTypeface(typeface, kept && kept.Get("f" + id));
+        });
+    };
+
     this.WriteHighlightColor = function (HighlightColor) {
 
         oThis.WriteUChar(g_nodeAttributeStart);
@@ -2253,7 +2574,7 @@ function CBinaryFileWriter()
         oThis.WriteRecord1(0, HighlightColor, oThis.WriteUniColor);
     };
 
-    this.WriteHyperlink = function(hlink)
+    this.WriteHyperlink = function(hlink, kept)
     {
         oThis.WriteUChar(g_nodeAttributeStart);
 
@@ -2300,12 +2621,19 @@ function CBinaryFileWriter()
 
         oThis._WriteString1(0, url);
         oThis._WriteString2(2, action);
+        const getKept = AscWord.KeptValues.GetFrom.bind(null, kept);
+        oThis._WriteString2(3, getKept("link-tgtFrame"));
         oThis._WriteString2(4, hlink.tooltip);
+        oThis._WriteBool2(5, getKept("link-history"));
+        oThis._WriteBool2(6, getKept("link-highlightClick"));
+        oThis._WriteBool2(7, getKept("link-endSnd"));
 
         oThis.WriteUChar(g_nodeAttributeEnd);
+
+        oThis.WriteKeptRecord(0, getKept("link-snd"));
     };
 
-    this.WriteTextFontTypeface = function(typeface)
+    this.WriteTextFontTypeface = function(typeface, description)
     {
         oThis.WriteUChar(g_nodeAttributeStart);
 
@@ -2318,9 +2646,20 @@ function CBinaryFileWriter()
         }
 
         if ((0 != typeface.Name.indexOf("+mj")) && (0 != typeface.Name.indexOf("+mn")))
-            oThis.font_map[typeface.Name] = true;
+            oThis.font_map[typeface.Name || "Arial"] = true;
 
         oThis._WriteString1(3, typeface.Name);
+
+        // The description belongs to the font it was read with: name, charset, panose, pitchFamily
+        const values = description ? description.split("\n") : [];
+        if (values[0] === typeface.Name)
+        {
+            for (let i = 1; i < values.length; ++i)
+            {
+                if (values[i])
+                    oThis._WriteString1(i - 1, values[i]);
+            }
+        }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
     };
@@ -2332,6 +2671,8 @@ function CBinaryFileWriter()
         var _algn = 2;
         if (tab.Value == tab_Center)
             _algn = 0;
+        else if (tab.Value == tab_Decimal)
+            _algn = 1;
         else if (tab.Value == tab_Right)
             _algn = 3;
 
@@ -2339,7 +2680,7 @@ function CBinaryFileWriter()
 
         if (tab.Pos != undefined && tab.Pos != null)
         {
-            oThis._WriteInt1(1, tab.Pos * 36000);
+            oThis._WriteInt1(1, Math.round(tab.Pos * 36000));
         }
 
         oThis.WriteUChar(g_nodeAttributeEnd);
@@ -2383,6 +2724,8 @@ function CBinaryFileWriter()
         {
             oThis.WriteRecord1(1, bodyPr.textFit, oThis.WriteTextFit);
         }
+        oThis.WriteKeptRecord(2, AscWord.KeptValues.GetFrom(bodyPr.kept, "r2"));
+        oThis.WriteKeptRecord(3, AscWord.KeptValues.GetFrom(bodyPr.kept, "r3"));
     };
 
 
@@ -2557,19 +2900,18 @@ function CBinaryFileWriter()
         oThis.StartRecord(oEffect.Type);
 
         oThis.WriteUChar(g_nodeAttributeStart);
-        oThis.WriteString2(0, oEffect.name);
+        oThis._WriteString2(0, oEffect.name);
         oThis._WriteLimit2(1, oEffect.type);
         oThis.WriteUChar(g_nodeAttributeEnd);
 
-        oThis.StartRecord(0);
+        // core reads the count right after the id, not a nested record
         var len__ = oEffect.effectList.length;
-        oThis._WriteInt2(0, len__);
+        oThis._WriteInt1(0, len__);
 
         for (var i = 0; i < len__; ++i)
         {
             oThis.WriteRecord1(1, oEffect.effectList[i], oThis.WriteEffect); // id does not matter
         }
-        oThis.EndRecord();
 
         oThis.EndRecord();
     };
@@ -2851,7 +3193,10 @@ function CBinaryFileWriter()
                 {
                     oThis.StartRecord(type);
 
-                    oThis.WriteRecord1(0, oEffect.Fill, oThis.WriteUniFill);
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
+
+                    oThis.WriteRecord1(0, oEffect.fill, oThis.WriteUniFill);
 
                     oThis.EndRecord();
                     break;
@@ -2859,6 +3204,9 @@ function CBinaryFileWriter()
                 case 26:/*EFFECT_TYPE_CLRREPL		    =*/
                 {
                     oThis.StartRecord(type);
+
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
 
                     oThis.WriteRecord1(0, oEffect.color, oThis.WriteUniColor);
 
@@ -2883,6 +3231,9 @@ function CBinaryFileWriter()
                 {
                     oThis.StartRecord(type);
 
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
+
                     oThis.WriteRecord1(0, oEffect.color, oThis.WriteUniColor);
 
                     oThis.EndRecord();
@@ -2891,6 +3242,9 @@ function CBinaryFileWriter()
                 case 29:/*EFFECT_TYPE_ALPHAMOD		=*/
                 {
                     oThis.StartRecord(type);
+
+                    oThis.WriteUChar(g_nodeAttributeStart);
+                    oThis.WriteUChar(g_nodeAttributeEnd);
 
                     oThis.WriteRecord1(0, oEffect.cont, oThis.WriteEffectDag);
 
@@ -2984,6 +3338,17 @@ function CBinaryFileWriter()
 
     }
 
+    this.WriteKeptPicture = function(fill)
+    {
+        if (!fill.kept)
+            return;
+
+        const kept = AscCommon.Base64.decode(fill.kept);
+        oThis.StartRecord(200);
+        oThis.WriteBuffer(kept, 0, kept.length);
+        oThis.EndRecord();
+    };
+
     this.WriteUniFill = function(unifill)
     {
         if (undefined === unifill || null == unifill)
@@ -3014,9 +3379,10 @@ function CBinaryFileWriter()
 
                 oThis.WriteUChar(g_nodeAttributeStart);
 
-                if (fill.rotateWithShape === false)
+                oThis._WriteUChar2(0, AscWord.KeptValues.GetFrom(fill.kept, "flip"));
+                if (null != fill.rotateWithShape)
                 {
-                    oThis._WriteBool1(1, false);
+                    oThis._WriteBool1(1, fill.rotateWithShape);
                 }
 
                 oThis.WriteUChar(g_nodeAttributeEnd);
@@ -3047,8 +3413,8 @@ function CBinaryFileWriter()
                 {
                     oThis.StartRecord(1);
                     oThis.WriteUChar(g_nodeAttributeStart);
-                    oThis._WriteInt1(0, fill.lin.angle);
-                    oThis._WriteBool1(1, fill.lin.scale);
+                    oThis._WriteInt2(0, fill.lin.angle);
+                    oThis._WriteBool2(1, fill.lin.scale);
                     oThis.WriteUChar(g_nodeAttributeEnd);
                     oThis.EndRecord();
                 }
@@ -3058,8 +3424,10 @@ function CBinaryFileWriter()
                     oThis.WriteUChar(g_nodeAttributeStart);
                     oThis._WriteUChar1(0, fill.path.path);
                     oThis.WriteUChar(g_nodeAttributeEnd);
+                    oThis.WriteRecord2(0, fill.path.rect, oThis.WriteUniFillRect);
                     oThis.EndRecord();
                 }
+                oThis.WriteKeptRecord(3, AscWord.KeptValues.GetFrom(fill.kept, "tileRect"));
 
                 oThis.EndRecord();
                 break;
@@ -3125,6 +3493,8 @@ function CBinaryFileWriter()
                     oThis.EndRecord();
                 }
 
+                oThis.WriteKeptPicture(fill);
+
                 if (oThis.IsUseFullUrl) {
 					var additionalUrl = AscCommon.g_oDocumentUrls.getImageUrlsWithOtherExtention(imageLocal);
 					if (additionalUrl.length > 0) {
@@ -3162,22 +3532,22 @@ function CBinaryFileWriter()
         let val;
         if (rect.l != null)
         {
-            val = (rect.l * 1000) >> 0;
+            val = Math.round(rect.l * 1000);
             oThis._WriteString1(0, "" + val);
         }
         if (rect.t != null)
         {
-            val = (rect.t * 1000) >> 0;
+            val = Math.round(rect.t * 1000);
             oThis._WriteString1(1, "" + val);
         }
         if (rect.r != null)
         {
-            val = ((100 - rect.r) * 1000) >> 0;
+            val = Math.round((100 - rect.r) * 1000);
             oThis._WriteString1(2, "" + val);
         }
         if (rect.b != null)
         {
-            val = ((100 - rect.b) * 1000) >> 0;
+            val = Math.round((100 - rect.b) * 1000);
             oThis._WriteString1(3, "" + val);
         }
 
@@ -3201,6 +3571,11 @@ function CBinaryFileWriter()
         oThis.WriteRecord1(2, ln.Join, oThis.WriteLineJoin);
         oThis.WriteRecord2(3, ln.headEnd, oThis.WriteLineEnd);
         oThis.WriteRecord2(4, ln.tailEnd, oThis.WriteLineEnd);
+        oThis.WriteRecord2(200, ln.custDash, function(custDash)
+        {
+            oThis.WriteULong(custDash.length);
+            custDash.forEach(function(length) { oThis.WriteULong(length); });
+        });
     };
 
     this.WriteLineJoin = function(join)
@@ -3822,6 +4197,7 @@ function CBinaryFileWriter()
         oThis.WriteRecord2(3, image.style, oThis.WriteShapeStyle);
         image.writeMacro(oThis);
         image.spPr.WriteXfrm = null;
+        oThis.WriteKeptObject(image);
 
         if (Asc.editor.isPdfEditor()) {
             image.WriteRedactIds(oThis);
@@ -3831,12 +4207,11 @@ function CBinaryFileWriter()
     };
     this.WriteOleInfo = function(ole)
     {
-		var ratio = 20 * 3 / 4;//px to twips
         oThis.WriteUChar(g_nodeAttributeStart);
         oThis._WriteString2(0, ole.m_sApplicationId);
         oThis._WriteString2(1, ole.m_sData);
-        oThis._WriteInt2(2, ratio * ole.m_nPixWidth);
-        oThis._WriteInt2(3, ratio * ole.m_nPixHeight);
+        oThis._WriteInt2(2, PixToTwips(ole.m_nPixWidth));
+        oThis._WriteInt2(3, PixToTwips(ole.m_nPixHeight));
         oThis._WriteUChar2(4, ole.m_nDrawAspect);
         oThis._WriteUChar2(5, 0);
         oThis._WriteString2(7, ole.m_sObjectFile);
@@ -3976,7 +4351,7 @@ function CBinaryFileWriter()
         {
             oThis.StartRecord(0);
             oThis.WriteUChar(g_nodeAttributeStart);
-            oThis._WriteInt1(0, (grid[i] * 36000) >> 0);
+            oThis._WriteInt1(0, Math.round(grid[i] * 36000));
             oThis.WriteUChar(g_nodeAttributeEnd);
             oThis.EndRecord();
         }
@@ -4005,6 +4380,8 @@ function CBinaryFileWriter()
     this.WriteEmptyTableCell = function(_info)
     {
         oThis.WriteUChar(g_nodeAttributeStart);
+        if (_info.vMerge === false && _info.row_span > 1)
+            oThis._WriteInt1(1, _info.row_span);
         oThis._WriteBool1(3, true);
 
         if (true == _info.vMerge)
@@ -4088,6 +4465,32 @@ function CBinaryFileWriter()
         oThis.EndRecord();
     };
 
+    // The value of the file, as long as it still means the same
+    this.GetCellVert = function(direction, keptVert)
+    {
+        if (undefined !== keptVert && AscFormat.getCellTextDirection(keptVert) === direction)
+            return keptVert;
+
+        switch (direction)
+        {
+            case Asc.c_oAscCellTextDirection.TBRL: return 0; // eaVert
+            case Asc.c_oAscCellTextDirection.BTLR: return 4; // vert270
+        }
+        return 1; // horz
+    };
+    this.GetCellAnchor = function(vAlign, keptAnchor)
+    {
+        if (undefined !== keptAnchor && AscFormat.getCellVAlign(keptAnchor) === vAlign)
+            return keptAnchor;
+
+        switch (vAlign)
+        {
+            case vertalignjc_Bottom: return 0;
+            case vertalignjc_Center: return 1;
+            case vertalignjc_Top:    return 4;
+        }
+        return undefined;
+    };
     this.WriteTableCell = function(cell)
     {
         oThis.StartRecord(0);
@@ -4099,92 +4502,50 @@ function CBinaryFileWriter()
 
         if(_marg && _marg.Left && AscFormat.isRealNumber(_marg.Left.W))
         {
-            oThis._WriteInt1(0, (_marg.Left.W * 36000) >> 0);
+            oThis._WriteInt1(0, Math.round(_marg.Left.W * 36000));
         }
         else if(tableMar && tableMar.Left && AscFormat.isRealNumber(tableMar.Left.W))
         {
-            oThis._WriteInt1(0, (tableMar.Left.W * 36000) >> 0);
+            oThis._WriteInt1(0, Math.round(tableMar.Left.W * 36000));
         }
 
         if(_marg && _marg.Top && AscFormat.isRealNumber(_marg.Top.W))
         {
-            oThis._WriteInt1(1, (_marg.Top.W * 36000) >> 0);
+            oThis._WriteInt1(1, Math.round(_marg.Top.W * 36000));
         }
         else if(tableMar && tableMar.Top && AscFormat.isRealNumber(tableMar.Top.W))
         {
-            oThis._WriteInt1(1, (tableMar.Top.W * 36000) >> 0);
+            oThis._WriteInt1(1, Math.round(tableMar.Top.W * 36000));
         }
 
         if(_marg && _marg.Right && AscFormat.isRealNumber(_marg.Right.W))
         {
-            oThis._WriteInt1(2, (_marg.Right.W * 36000) >> 0);
+            oThis._WriteInt1(2, Math.round(_marg.Right.W * 36000));
         }
         else if(tableMar && tableMar.Right && AscFormat.isRealNumber(tableMar.Right.W))
         {
-            oThis._WriteInt1(2, (tableMar.Right.W * 36000) >> 0);
+            oThis._WriteInt1(2, Math.round(tableMar.Right.W * 36000));
         }
 
         if(_marg && _marg.Bottom && AscFormat.isRealNumber(_marg.Bottom.W))
         {
-            oThis._WriteInt1(3, (_marg.Bottom.W * 36000) >> 0);
+            oThis._WriteInt1(3, Math.round(_marg.Bottom.W * 36000));
         }
         else if(tableMar && tableMar.Bottom && AscFormat.isRealNumber(tableMar.Bottom.W))
         {
-            oThis._WriteInt1(3, (tableMar.Bottom.W * 36000) >> 0);
+            oThis._WriteInt1(3, Math.round(tableMar.Bottom.W * 36000));
         }
 
 
-        if(AscFormat.isRealNumber(cell.Pr.TextDirection))
-        {
-            switch (cell.Pr.TextDirection)
-            {
-                case Asc.c_oAscCellTextDirection.LRTB:
-                {
-
-                    oThis._WriteUChar1(5, 1);
-                    break;
-                }
-                case Asc.c_oAscCellTextDirection.TBRL:
-                {
-
-                    oThis._WriteUChar1(5, 0);
-                    break;
-                }
-                case Asc.c_oAscCellTextDirection.BTLR:
-                {
-
-                    oThis._WriteUChar1(5, 4);
-                    break;
-                }
-                default:
-                {
-                    oThis._WriteUChar1(5, 1);
-                    break;
-                }
-            }
-        }
-        if(AscFormat.isRealNumber(cell.Pr.VAlign))
-        {
-            switch(cell.Pr.VAlign)
-            {
-                case vertalignjc_Bottom:
-                {
-                    oThis._WriteUChar1(6, 0);
-                    break;
-                }
-                case vertalignjc_Center:
-                {
-                    oThis._WriteUChar1(6, 1);
-                    break;
-                }
-                case vertalignjc_Top:
-                {
-                    oThis._WriteUChar1(6, 4);
-                    break;
-                }
-            }
-        }
-
+        const kept = cell.Pr.Kept;
+        const getKept = function(key) { return AscWord.KeptValues.GetFrom(kept, key); };
+        oThis._WriteUChar2(4, getKept("a4"));
+        if (AscFormat.isRealNumber(cell.Pr.TextDirection))
+            oThis._WriteUChar1(5, oThis.GetCellVert(cell.Pr.TextDirection, getKept("vert")));
+        const anchor = oThis.GetCellAnchor(cell.Pr.VAlign, getKept("anchor"));
+        if (undefined !== anchor)
+            oThis._WriteUChar1(6, anchor);
+        oThis._WriteUChar2(7, getKept("a7"));
 
         oThis.WriteUChar(g_nodeAttributeEnd);
 
@@ -4192,12 +4553,15 @@ function CBinaryFileWriter()
         oThis.WriteRecord3(1, cell.Pr.TableCellBorders.Top, oThis.WriteTableCellBorder);
         oThis.WriteRecord3(2, cell.Pr.TableCellBorders.Right, oThis.WriteTableCellBorder);
         oThis.WriteRecord3(3, cell.Pr.TableCellBorders.Bottom, oThis.WriteTableCellBorder);
+        oThis.WriteRecord3(4, cell.Pr.TableCellBorders.TL2BR, oThis.WriteTableCellBorder);
+        oThis.WriteRecord3(5, cell.Pr.TableCellBorders.TR2BL, oThis.WriteTableCellBorder);
 
         var shd = cell.Pr.Shd;
         if (shd !== undefined && shd != null)
         {
             oThis.WriteRecord2(6, shd.Unifill, oThis.WriteUniFill);
         }
+        oThis.WriteKeptRecord(7, getKept("r7"));
 
         oThis.EndRecord();
 
@@ -4214,6 +4578,7 @@ function CBinaryFileWriter()
         {
             oThis._WriteString1(0, oThis.tableStylesGuides[obj.style]);
         }
+        oThis._WriteBool2(1, obj.props.BidiVisual);
         oThis._WriteBool1(2, obj.look.IsFirstRow());
         oThis._WriteBool1(3, obj.look.IsFirstCol());
         oThis._WriteBool1(4, obj.look.IsLastRow());
@@ -4234,6 +4599,7 @@ function CBinaryFileWriter()
                 }
             }
         }
+        oThis.WriteKeptRecord(1, AscWord.KeptValues.GetFrom(obj.props.Kept, "effects"));
     };
 
     this.WriteGroupShape = function(group, type)
@@ -4284,6 +4650,7 @@ function CBinaryFileWriter()
         if (grpSpPr.WriteXfrm && grpSpPr.WriteXfrm.isNotNull())
             oThis.WriteRecord2(0, grpSpPr.WriteXfrm, oThis.WriteXfrm);
         oThis.WriteRecord1(1, grpSpPr.Fill, oThis.WriteUniFill);
+        oThis.WriteKeptRecords(grpSpPr);
     };
 
     this.WriteSpPr = function(spPr)
@@ -4340,6 +4707,7 @@ function CBinaryFileWriter()
                 oThis.WriteRecord1(4, oEffectPr.EffectDag, oThis.WriteEffectDag)
             }
         }
+        oThis.WriteKeptRecords(spPr);
     };
 
     this.WriteEffectLst = function(oEffectLst)
@@ -4411,7 +4779,7 @@ function CBinaryFileWriter()
             if (true == xfrm.flipV)
                 nCheckInvert += 1;
 
-            var _rot = (xfrm.rot * 180 * 60000 / Math.PI) >> 0;
+            var _rot = Math.round(xfrm.rot * 180 * 60000 / Math.PI);
             var _n360 = 360 * 60000;
 
             if (_rot > _n360)
@@ -4428,7 +4796,7 @@ function CBinaryFileWriter()
 
             if (nCheckInvert == 1)
             {
-                _rot = _n360 - _rot;
+                _rot = (_n360 - _rot) % _n360;
             }
             oThis._WriteInt1(10, _rot);
         }
@@ -4467,6 +4835,8 @@ function CBinaryFileWriter()
 
     this.WritePicCNvPr = function (locks) {
         oThis.WriteUChar(g_nodeAttributeStart);
+        if(locks & AscFormat.LOCKS_MASKS.preferRelativeResize)
+            oThis._WriteBool2(0,  !!(locks & (AscFormat.LOCKS_MASKS.preferRelativeResize << 1)));
         if(locks & AscFormat.LOCKS_MASKS.noAdjustHandles)
             oThis._WriteBool2(1,  !!(locks & (AscFormat.LOCKS_MASKS.noAdjustHandles << 1)));
         if(locks & AscFormat.LOCKS_MASKS.noChangeArrowheads)
@@ -4624,6 +4994,10 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeEnd);
         oThis.WriteRecord2(0, cNvPr.hlinkClick, oThis.Write_Hyperlink2);
         oThis.WriteRecord2(1, cNvPr.hlinkHover, oThis.Write_Hyperlink2);
+        // A link made in the editor replaces the action of the file
+        oThis.WriteKeptRecords({keptRecords : (cNvPr.keptRecords || []).filter(function(record) {
+            return !(0 === record.type && cNvPr.hlinkClick || 1 === record.type && cNvPr.hlinkHover);
+        })});
     };
 
     this.Write_Hyperlink2 = function(hyper)
@@ -4684,6 +5058,7 @@ function CBinaryFileWriter()
         oThis._WriteBool2(6, hyper.highlightClick);
         oThis._WriteBool2(7, hyper.endSnd);
         oThis.WriteUChar(g_nodeAttributeEnd);
+        oThis.WriteKeptRecord(0, hyper.snd || undefined);
     };
 
     this.Write_nvPr = function(nvPr)
@@ -4694,6 +5069,7 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeEnd);
 
         oThis.WriteRecord2(0, nvPr.ph, oThis.Write_ph);
+        oThis.WriteKeptRecords(nvPr);
     };
 
     this.Write_ph = function(ph)
@@ -4852,7 +5228,7 @@ function CBinaryFileWriter()
 
             var _ah = ahLstPolar[i];
 
-            this.StartRecord(2);
+            this.StartRecord(1);
             this.WriteUChar(g_nodeAttributeStart);
 
             this._WriteString2(0, _ah.posX);
@@ -5051,30 +5427,25 @@ function CBinaryFileWriter()
         oThis.WriteUChar(g_nodeAttributeStart);
         oThis._WriteString1(0, oThis.tableStylesGuides[num]);
 
-        var __name = tableStyle.Name;
-        __name = __name.replace(/&/g, "_");
-        __name = __name.replace(/>/g, "_");
-        __name = __name.replace(/</g, "_");
-        __name = __name.replace(/"/g, "_");
-        __name = __name.replace(/'/g, "_");
-        oThis._WriteString2(1, __name);
+        oThis._WriteString2(1, tableStyle.Name);
         oThis.WriteUChar(g_nodeAttributeEnd);
 
-        if (undefined !== tableStyle.TablePr.Shd && null != tableStyle.TablePr.Shd)
+        const shd = tableStyle.TablePr.Shd;
+        const effect = AscWord.KeptValues.GetFrom(tableStyle.TablePr.Kept, "bg2");
+        const effectRef = AscWord.KeptValues.GetFrom(tableStyle.TablePr.Kept, "bg3");
+        if (shd || effect || effectRef)
         {
             oThis.StartRecord(0);
-
-            if (tableStyle.TablePr.Shd.Unifill != null && tableStyle.TablePr.Shd.Unifill !== undefined)
+            if (shd && shd.Unifill)
             {
                 oThis.StartRecord(0);
-                oThis.WriteRecord2(0, tableStyle.TablePr.Shd.Unifill, oThis.WriteUniFill);
+                oThis.WriteRecord2(0, shd.Unifill, oThis.WriteUniFill);
                 oThis.EndRecord();
             }
-            if (tableStyle.TablePr.Shd.FillRef != null && tableStyle.TablePr.Shd.FillRef !== undefined)
-            {
-                oThis.WriteRecord2(1, tableStyle.TablePr.Shd.FillRef, oThis.WriteStyleRef);
-            }
-
+            if (shd)
+                oThis.WriteRecord2(1, shd.FillRef, oThis.WriteStyleRef);
+            oThis.WriteKeptRecord(2, effect);
+            oThis.WriteKeptRecord(3, effectRef);
             oThis.EndRecord();
         }
 
@@ -5105,230 +5476,124 @@ function CBinaryFileWriter()
         oThis.EndRecord();
     };
 
-    this.WriteTableStylePart = function(_part)
+    this.WriteTableStyleText = function(textPr)
     {
-        var bIsFontRef = false;
-        if (_part.TextPr.FontRef !== undefined && _part.TextPr.FontRef != null)
-            bIsFontRef = true;
-
-        var bIsFill = false;
-        if (_part.TextPr.Unifill !== undefined && _part.TextPr.Unifill != null)
-            bIsFill = true;
-
-        if (bIsFontRef || bIsFill)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            if(AscFormat.isRealBool(_part.TextPr.Italic))
-            {
-                oThis._WriteLimit1(0, _part.TextPr.Italic === true ? 0 : 1);
-            }
-            if(AscFormat.isRealBool(_part.TextPr.Bold))
-            {
-                oThis._WriteLimit1(1, _part.TextPr.Bold === true ? 0 : 1);
-            }
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            oThis.WriteRecord2(0, _part.TextPr.FontRef, oThis.WriteFontRef);
-
-            if (bIsFill && _part.TextPr.Unifill.fill !== undefined && _part.TextPr.Unifill.fill != null && _part.TextPr.Unifill.fill.type == c_oAscFill.FILL_TYPE_SOLID)
-                oThis.WriteRecord2(1, _part.TextPr.Unifill.fill.color, oThis.WriteUniColor);
-
-            oThis.EndRecord();
-        }
-
-        oThis.StartRecord(1);
+        const font    = AscWord.KeptValues.GetFrom(textPr.Kept, "tableFont");
+        const fill    = textPr.Unifill && textPr.Unifill.fill;
+        const isColor = !!fill && fill.type == c_oAscFill.FILL_TYPE_SOLID;
+        const isItalic = AscFormat.isRealBool(textPr.Italic);
+        const isBold   = AscFormat.isRealBool(textPr.Bold);
+        if (!textPr.FontRef && !font && !isColor && !isItalic && !isBold)
+            return;
 
         oThis.StartRecord(0);
+        oThis.WriteUChar(g_nodeAttributeStart);
+        if (isItalic)
+            oThis._WriteLimit1(0, textPr.Italic ? 0 : 1);
+        if (isBold)
+            oThis._WriteLimit1(1, textPr.Bold ? 0 : 1);
+        oThis.WriteUChar(g_nodeAttributeEnd);
 
-        /*
-        oThis.WriteTableCellBorderLineStyle2(0, _part.TableCellPr.TableCellBorders.Left);
-        oThis.WriteTableCellBorderLineStyle2(1, _part.TableCellPr.TableCellBorders.Right);
-        oThis.WriteTableCellBorderLineStyle2(2, _part.TableCellPr.TableCellBorders.Top);
-        oThis.WriteTableCellBorderLineStyle2(3, _part.TableCellPr.TableCellBorders.Bottom);
-
-        oThis.WriteTableCellBorderLineStyle2(4, _part.TableCellPr.TableCellBorders.InsideH);
-        oThis.WriteTableCellBorderLineStyle2(5, _part.TableCellPr.TableCellBorders.InsideV);
-        */
-
-        oThis.WriteRecord3(0, _part.TableCellPr.TableCellBorders.Left, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(1, _part.TableCellPr.TableCellBorders.Right, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(2, _part.TableCellPr.TableCellBorders.Top, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(3, _part.TableCellPr.TableCellBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-
-        oThis.WriteRecord3(4, _part.TableCellPr.TableCellBorders.InsideH, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(5, _part.TableCellPr.TableCellBorders.InsideV, oThis.WriteTableCellBorderLineStyle);
-
-
+        oThis.WriteRecord2(0, textPr.FontRef, oThis.WriteFontRef);
+        if (isColor)
+            oThis.WriteRecord2(1, fill.color, oThis.WriteUniColor);
+        oThis.WriteKeptRecord(2, font);
         oThis.EndRecord();
-
-        var _Shd = _part.TableCellPr.Shd;
-        if (undefined !== _Shd && null != _Shd)
+    };
+    this.WriteTableStyleCell = function(cellPr)
+    {
+        const shd = cellPr.Shd;
+        if (shd)
         {
-            oThis.WriteRecord2(1, _Shd.FillRef, oThis.WriteStyleRef);
-            if (_Shd.Unifill !== undefined && _Shd.Unifill != null)
+            oThis.WriteRecord2(1, shd.FillRef, oThis.WriteStyleRef);
+            if (shd.Unifill)
             {
                 oThis.StartRecord(2);
-                oThis.WriteRecord2(0, _Shd.Unifill, oThis.WriteUniFill);
+                oThis.WriteRecord2(0, shd.Unifill, oThis.WriteUniFill);
                 oThis.EndRecord();
             }
         }
+        oThis.WriteKeptRecord(3, AscWord.KeptValues.GetFrom(cellPr.Kept, "r7"));
+    };
+    this.WriteTableStyleDiagonals = function(borders)
+    {
+        oThis.WriteRecord3(6, borders.TL2BR, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(7, borders.TR2BL, oThis.WriteTableCellBorderLineStyle);
+    };
 
+    this.WriteTableStylePart = function(_part)
+    {
+        oThis.WriteTableStyleText(_part.TextPr);
+
+        oThis.StartRecord(1);
+
+        const borders = _part.TableCellPr.TableCellBorders;
+        const inside  = _part.TablePr.TableBorders; // see ReadTcBdr
+        oThis.StartRecord(0);
+        oThis.WriteRecord3(0, borders.Left, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(1, borders.Right, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(2, borders.Top, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(3, borders.Bottom, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(4, borders.InsideH || inside.InsideH, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(5, borders.InsideV || inside.InsideV, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteTableStyleDiagonals(borders);
+        oThis.EndRecord();
+
+        oThis.WriteTableStyleCell(_part.TableCellPr);
         oThis.EndRecord();
     };
 
     this.WriteTableStylePartWH = function(_part, tablePr)
     {
-        var bIsFontRef = false;
-        if (_part.TextPr.FontRef !== undefined && _part.TextPr.FontRef != null)
-            bIsFontRef = true;
-
-        var bIsFill = false;
-        if (_part.TextPr.Unifill !== undefined && _part.TextPr.Unifill != null)
-            bIsFill = true;
-
-        if (bIsFontRef || bIsFill)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            oThis.WriteRecord2(0, _part.TextPr.FontRef, oThis.WriteFontRef);
-
-            if (bIsFill && _part.TextPr.Unifill.fill !== undefined && _part.TextPr.Unifill.fill != null && _part.TextPr.Unifill.fill.type == c_oAscFill.FILL_TYPE_SOLID)
-                oThis.WriteRecord2(1, _part.TextPr.Unifill.fill.color, oThis.WriteUniColor);
-
-            oThis.EndRecord();
-        }
+        oThis.WriteTableStyleText(_part.TextPr);
 
         oThis.StartRecord(1);
 
+        const borders = tablePr.TableBorders; // see CStyle.wholeToTablePr
         oThis.StartRecord(0);
-
-        var bIsRet = false;
-
-        /*
-        bIsRet = oThis.WriteRecord3(0, _part.TableCellPr.TableCellBorders.Left, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(0, tablePr.TableBorders.Left, oThis.WriteTableCellBorderLineStyle);
-
-        bIsRet = oThis.WriteRecord3(1, _part.TableCellPr.TableCellBorders.Right, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(1, tablePr.TableBorders.Right, oThis.WriteTableCellBorderLineStyle);
-
-        bIsRet = oThis.WriteRecord3(2, _part.TableCellPr.TableCellBorders.Top, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(2, tablePr.TableBorders.Top, oThis.WriteTableCellBorderLineStyle);
-
-        bIsRet = oThis.WriteRecord3(3, _part.TableCellPr.TableCellBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteRecord3(3, tablePr.TableBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-        */
-
-        bIsRet = oThis.WriteRecord3(0, tablePr.TableBorders.Left, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(0, tablePr.TableBorders.Left);
-
-        bIsRet = oThis.WriteRecord3(1, tablePr.TableBorders.Right, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(1, tablePr.TableBorders.Right);
-
-        bIsRet = oThis.WriteRecord3(2, tablePr.TableBorders.Top, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(2, tablePr.TableBorders.Top);
-
-        bIsRet = oThis.WriteRecord3(3, tablePr.TableBorders.Bottom, oThis.WriteTableCellBorderLineStyle);
-        if (!bIsRet)
-            oThis.WriteTableCellBorderLineStyle2(3, tablePr.TableBorders.Bottom);
-
-        /*
-        oThis.WriteRecord3(4, _part.TablePr.TableBorders.InsideH, oThis.WriteTableCellBorderLineStyle);
-        oThis.WriteRecord3(5, _part.TablePr.TableBorders.InsideV, oThis.WriteTableCellBorderLineStyle);
-        */
-        if(tablePr.TableBorders.InsideH)
+        const isFromFile = !!AscWord.KeptValues.GetFrom(tablePr.Kept, "file");
+        [borders.Left, borders.Right, borders.Top, borders.Bottom].forEach(function(border, index)
         {
-            oThis.WriteTableCellBorderLineStyle2(4, tablePr.TableBorders.InsideH);
-        }
-        if(tablePr.TableBorders.InsideV)
-        {
-            oThis.WriteTableCellBorderLineStyle2(5, tablePr.TableBorders.InsideV);
-        }
-
+            // A border that a file doesn't mention is something else than one without a line
+            if (border || !isFromFile)
+                oThis.WriteTableCellBorderLineStyle2(index, border);
+        });
+        oThis.WriteRecord3(4, borders.InsideH, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteRecord3(5, borders.InsideV, oThis.WriteTableCellBorderLineStyle);
+        oThis.WriteTableStyleDiagonals(_part.TableCellPr.TableCellBorders);
         oThis.EndRecord();
 
-        var _Shd = _part.TableCellPr.Shd;
-        if (undefined !== _Shd && null != _Shd)
-        {
-            oThis.WriteRecord2(1, _Shd.FillRef, oThis.WriteStyleRef);
-            if (_Shd.Unifill !== undefined && _Shd.Unifill != null)
-            {
-                oThis.StartRecord(2);
-                oThis.WriteRecord2(0, _Shd.Unifill, oThis.WriteUniFill);
-                oThis.EndRecord();
-            }
-        }
-
+        oThis.WriteTableStyleCell(_part.TableCellPr);
         oThis.EndRecord();
-
     };
 
-    this.WriteTableCellBorder = function(_border)
+    /**
+     * @param isPart {boolean} true: also a border that has only a fill or only a width
+     * @returns {?AscFormat.CLn}
+     */
+    this.GetTableBorderLn = function(_border, isPart)
     {
+        const line = _border.Line ? _border.Line.createDuplicate() : new AscFormat.CLn();
         if (_border.Value == border_None)
         {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            var _unifill = new AscFormat.CUniFill();
-            _unifill.fill = new AscFormat.CNoFill();
-            oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-            return;
+            line.Fill = new AscFormat.CUniFill();
+            line.Fill.fill = new AscFormat.CNoFill();
+            return line;
         }
 
-        var bIsFill = false;
-        var bIsSize = false;
-        if ((_border.Unifill !== undefined && _border.Unifill != null))
-        {
-            bIsFill = true;
-        }
-        if (_border.Size !== undefined && _border.Size != null)
-        {
-            bIsSize = true;
-        }
+        const isSize = undefined !== _border.Size && null != _border.Size;
+        const isFill = undefined !== _border.Unifill && null != _border.Unifill;
+        if (!_border.Line && !(isPart ? isFill || isSize : isFill && isSize))
+            return null;
 
-        if (bIsFill || bIsSize)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            if (bIsSize)
-            {
-                oThis._WriteInt2(3, (_border.Size * 36000) >> 0);
-            }
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            // TODO: later rework it properly
-            //if (!_border.Unifill && _border.Color instanceof CDocumentColor)
-            //{
-            //    var _unifill = new AscFormat.CUniFill();
-            //    _unifill.fill = new AscFormat.CSolidFill();
-            //    _unifill.fill.color.color = new CRGBColor();
-//
-            //    _unifill.fill.color.color.RGBA.R = _border.Color.r;
-            //    _unifill.fill.color.color.RGBA.G = _border.Color.g;
-            //    _unifill.fill.color.color.RGBA.B = _border.Color.b;
-//
-            //    oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-            //}
-
-            oThis.WriteRecord2(0, _border.Unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-        }
+        line.Fill = _border.Unifill;
+        line.w = isSize ? Math.round(_border.Size * 36000) : null;
+        return line;
     };
-
+    this.WriteTableCellBorder = function(_border)
+    {
+        oThis.WriteLn(oThis.GetTableBorderLn(_border, true));
+    };
     this.WriteTableCellBorderLineStyle2 = function(rec_type, _border)
     {
         if (!_border)
@@ -5356,62 +5621,9 @@ function CBinaryFileWriter()
 
     this.WriteTableCellBorderLineStyle = function(_border)
     {
-        if (_border.Value == border_None)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            var _unifill = new AscFormat.CUniFill();
-            _unifill.fill = new AscFormat.CNoFill();
-            oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-            return;
-        }
-
-        var bIsFill = false;
-        var bIsSize = false;
-        var bIsLnRef = false;
-        if ((_border.Unifill !== undefined && _border.Unifill != null))
-        {
-            bIsFill = true;
-        }
-        if (_border.Size !== undefined && _border.Size != null)
-        {
-            bIsSize = true;
-        }
-
-        if (bIsFill && bIsSize)
-        {
-            oThis.StartRecord(0);
-            oThis.WriteUChar(g_nodeAttributeStart);
-            if (bIsSize)
-            {
-                oThis._WriteInt2(3, (_border.Size * 36000) >> 0);
-            }
-            oThis.WriteUChar(g_nodeAttributeEnd);
-
-            // TODO: later rework it properly
-            //if (!_border.Unifill && _border.Color instanceof CDocumentColor)
-            //{
-            //    var _unifill = new AscFormat.CUniFill();
-            //    _unifill.fill = new AscFormat.CSolidFill();
-            //    _unifill.fill.color.color = new CRGBColor();
-//
-            //    _unifill.fill.color.color.RGBA.R = _border.Color.r;
-            //    _unifill.fill.color.color.RGBA.G = _border.Color.g;
-            //    _unifill.fill.color.color.RGBA.B = _border.Color.b;
-//
-            //    oThis.WriteRecord2(0, _unifill, oThis.WriteUniFill);
-            //}
-
-            oThis.WriteRecord2(0, _border.Unifill, oThis.WriteUniFill);
-
-            oThis.EndRecord();
-        }
-
-        oThis.WriteRecord2(1, _border.LineRef, oThis.WriteStyleRef);
+        oThis.WriteRecord2(0, oThis.GetTableBorderLn(_border, false), oThis.WriteLn);
+        if (_border.Value != border_None)
+            oThis.WriteRecord2(1, _border.LineRef, oThis.WriteStyleRef);
     };
     // --------------------------------------------------------------------------
 }
@@ -5670,6 +5882,34 @@ function CBinaryFileWriter()
             var _writer = this.BinaryFileWriter;
             _writer.WriteShape(shape);
         };
+        this.WriteTextBoxLink = function(shape, logicDocument, copyParams, saveParams)
+        {
+            // A pasted text box would take over the text boxes after the one it was copied from
+            if (!shape.textBoxLink || !saveParams || (copyParams && copyParams.isCopyPaste))
+                return;
+
+            saveParams.textBoxLinks = saveParams.textBoxLinks || AscWord.getTextBoxLinks(logicDocument);
+            const link = saveParams.textBoxLinks.get(shape);
+            if (!link)
+                return;
+
+            const writer = this.BinaryFileWriter;
+            if (0 === link.seq)
+            {
+                writer.StartRecord(10);
+                writer._WriteUInt1(0, link.id);
+                writer.EndRecord();
+            }
+            else
+            {
+                writer.StartRecord(11);
+                writer.WriteUChar(g_nodeAttributeStart);
+                writer._WriteUInt1(0, link.id);
+                writer._WriteUInt1(1, link.seq);
+                writer.WriteUChar(g_nodeAttributeEnd);
+                writer.EndRecord();
+            }
+        };
         this.WriteShape = function(shape, Document, oMapCommentId, oNumIdMap, copyParams, saveParams)
         {
             var _writer = this.BinaryFileWriter;
@@ -5736,6 +5976,7 @@ function CBinaryFileWriter()
             _writer.WriteRecord2(8, shape.modelId, function() {
                 _writer._WriteString1(0, shape.modelId);
             });
+            this.WriteTextBoxLink(shape, Document, copyParams, saveParams);
             shape.writeMacro(_writer);
             if (isUseTmpFill)
             {
@@ -5807,18 +6048,18 @@ function CBinaryFileWriter()
             _writer.WriteRecord2(3, image.style, _writer.WriteShapeStyle);
             image.writeMacro(_writer);
             delete image.spPr.WriteXfrm;
+            _writer.WriteKeptObject(image);
 
             _writer.EndRecord();
         };
         this.WriteOleInfo = function(ole)
         {
-			var ratio = 20 * 3 / 4;//px to twips
             var _writer = this.BinaryFileWriter;
             _writer.WriteUChar(g_nodeAttributeStart);
             _writer._WriteString2(0, ole.m_sApplicationId);
             _writer._WriteString2(1, ole.m_sData);
-			_writer._WriteInt2(2, ratio * ole.m_nPixWidth);
-			_writer._WriteInt2(3, ratio * ole.m_nPixHeight);
+			_writer._WriteInt2(2, PixToTwips(ole.m_nPixWidth));
+			_writer._WriteInt2(3, PixToTwips(ole.m_nPixHeight));
             _writer._WriteUChar2(4, ole.m_nDrawAspect);
             _writer._WriteUChar2(5, 0);
 			_writer._WriteString2(7, ole.m_sObjectFile);
@@ -5966,6 +6207,19 @@ function CBinaryFileWriter()
     window['AscCommon'].GenerateTableWriteGrid = GenerateTableWriteGrid;
     window['AscCommon'].GetTableRowHeight = GetTableRowHeight;
     window['AscCommon'].c_oMainTables = c_oMainTables;
+    window['AscCommon'].c_nKeptPartRecord = c_nKeptPartRecord;
+    window['AscCommon'].c_nOlePropertiesRecord = c_nOlePropertiesRecord;
+    window['AscCommon'].c_nMediaSettingsRecord = c_nMediaSettingsRecord;
+    window['AscCommon'].c_nCreationIdRecord = c_nCreationIdRecord;
+    window['AscCommon'].c_nSlideControlsRecord = c_nSlideControlsRecord;
+    window['AscCommon'].c_nCommentIdsRecord = c_nCommentIdsRecord;
+    window['AscCommon'].c_nKeptCommentRecord = c_nKeptCommentRecord;
+    window['AscCommon'].c_nModernAuthorsRecord = c_nModernAuthorsRecord;
+    window['AscCommon'].c_nKeptAuthorsRecord = c_nKeptAuthorsRecord;
+    window['AscCommon'].c_nCustomShowsRecord = c_nCustomShowsRecord;
+    window['AscCommon'].c_nSectionsRecord = c_nSectionsRecord;
+    window['AscCommon'].c_nFirstSlideId = c_nFirstSlideId;
+    window['AscCommon'].getSectionsForSlides = getSectionsForSlides;
     window['AscCommon'].CBinaryFileWriter = CBinaryFileWriter;
     window['AscCommon'].pptx_content_writer = new CPPTXContentWriter();
     window['AscCommon'].CPPTXContentWriter = CPPTXContentWriter;

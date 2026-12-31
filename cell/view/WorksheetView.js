@@ -469,6 +469,7 @@ function isAllowPasteLink(pastedWb) {
 		this.defaultColWidthChars = 0;
 		this.defaultColWidthPx = 0;
 		this.defaultRowHeightPx = 0;
+		this.defaultRowHeightPt = AscCommonExcel.oDefaultMetrics.RowHeight;
 		this.defaultRowDescender = 0;
 		this.defaultSpaceWidth = 0;
 		this.headersLeft = 0;
@@ -620,8 +621,9 @@ function isAllowPasteLink(pastedWb) {
 
 		this.maxRowHeightPx = AscCommonExcel.convertPtToPx(Asc.c_oAscMaxRowHeight);
 		this.defaultRowDescender = this.stringRender.lines[0].d;
-		AscCommonExcel.oDefaultMetrics.RowHeight = Math.min(Asc.c_oAscMaxRowHeight,
-			this.model.getDefaultHeight() || AscCommonExcel.convertPxToPt(this.headersHeightByFont));
+		this.defaultRowHeightPt = Math.min(Asc.c_oAscMaxRowHeight,
+			this.model.getDefaultHeight() || this.model.getDefaultHeightByFont(AscCommonExcel.convertPxToPt(this.headersHeightByFont)));
+		AscCommonExcel.oDefaultMetrics.RowHeight = this.defaultRowHeightPt;
 		this.defaultRowHeightPx = AscCommonExcel.convertPtToPx(AscCommonExcel.oDefaultMetrics.RowHeight);
 
 		var tmSpace = this._roundTextMetrics(this.stringRender.measureString(" "));
@@ -1068,7 +1070,7 @@ function isAllowPasteLink(pastedWb) {
 
 		var tm = this._roundTextMetrics(this.stringRender.measureString("A"));
 		var headersHeightByFont = tm.height;
-		this.defaultRowHeightForPrintPt = Math.min(Asc.c_oAscMaxRowHeight, this.model.getDefaultHeight() || AscCommonExcel.convertPxToPt(headersHeightByFont));
+		this.defaultRowHeightForPrintPt = Math.min(Asc.c_oAscMaxRowHeight, this.model.getDefaultHeight() || this.model.getDefaultHeightByFont(AscCommonExcel.convertPxToPt(headersHeightByFont)));
 
 		if (needReplacePpi) {
 			this.drawingCtx.ppiY = truePPIY;
@@ -1420,7 +1422,7 @@ function isAllowPasteLink(pastedWb) {
 				}
 			}
 		});
-		return (h < 0) ? AscCommonExcel.oDefaultMetrics.RowHeight : h;
+		return (h < 0) ? this.defaultRowHeightPt : h;
 	};
     WorksheetView.prototype._getRowDescender = function (i) {
         return (i < this.rows.length) ? this.rows[i].descender : this.defaultRowDescender;
@@ -2955,7 +2957,7 @@ function isAllowPasteLink(pastedWb) {
 
 		var isDefaultHeight;
 		if (hR < 0) {
-			hR = AscCommonExcel.oDefaultMetrics.RowHeight;
+			hR = this.defaultRowHeightPt;
 			isDefaultHeight = true;
 		}
 		r = this.rows[i] = new CacheRow();
@@ -3213,8 +3215,7 @@ function isAllowPasteLink(pastedWb) {
 			scale = printScale / 100;
 		} else {
 			// scale is always taken from the model for now
-			let pageSetupModel = this.model.PagePrintOptions ? this.model.PagePrintOptions.pageSetup : null;
-			scale = pageSetupModel ? pageSetupModel.asc_getScale() / 100 : 1;
+			scale = this._getPageOptionsScale(this.model.PagePrintOptions);
 		}
 
         let pageLeftField, pageRightField, pageTopField, pageBottomField;
@@ -3306,7 +3307,7 @@ function isAllowPasteLink(pastedWb) {
 		let printTitlesHeight = pageOptions.printTitlesHeight;
 		let printTitlesWidth = pageOptions.printTitlesWidth;
 		let _titleRange;
-		if (null !== printTitlesHeight) {
+		if (printTitlesHeight) {
 			AscCommonExcel.executeInR1C1Mode(AscCommonExcel.g_R1C1Mode, function () {
 				_titleRange = AscCommonExcel.g_oRangeCache.getAscRange(printTitlesHeight);
 			});
@@ -3318,7 +3319,7 @@ function isAllowPasteLink(pastedWb) {
 				tRow2 = undefined;
 			}
 		}
-		if (null !== printTitlesWidth) {
+		if (printTitlesWidth) {
 			AscCommonExcel.executeInR1C1Mode(AscCommonExcel.g_R1C1Mode, function () {
 				_titleRange = AscCommonExcel.g_oRangeCache.getAscRange(printTitlesWidth);
 			});
@@ -3696,6 +3697,13 @@ function isAllowPasteLink(pastedWb) {
 		return true;
 	};
 
+	// Hidden drawings are kept in the sheet, but are neither shown nor printed
+	function getShownDrawings(ws) {
+		return (ws.Drawings || []).filter(function (drawing) {
+			return !AscCommon.IsHiddenObj(drawing.graphicObject);
+		});
+	}
+
 	// A page is empty when its range has no cell with a value or formula (also one with an empty
 	// result), no comment, no sparkline, no border, no drawing object and no text running in from a cell
 	// on its left.
@@ -3776,7 +3784,7 @@ function isAllowPasteLink(pastedWb) {
 			}
 		}
 
-		let drawings = ws.Drawings;
+		let drawings = getShownDrawings(ws);
 		if (drawings) {
 			for (let i = 0; i < drawings.length; ++i) {
 				let drawing = drawings[i];
@@ -4020,6 +4028,44 @@ function isAllowPasteLink(pastedWb) {
 		return new AscCommon.CellBase(maxRow, maxCol);
 	};
 
+	WorksheetView.prototype._getPageOptionsScale = function (pageOptions) {
+		let pageSetup = pageOptions ? pageOptions.pageSetup : null;
+		return pageSetup ? pageSetup.asc_getScale() / 100 : 1;
+	};
+
+	// The blank page printed when no sheet has a page: the page size, orientation and scale of the page
+	// options the sheet was laid out with, as _calcPagesPrint takes them. opt_printScale is what calcPagesPrint
+	// returned for them: the scale in percent of a fit to page, which wins over the saved scale.
+	WorksheetView.prototype.getBlankPrintPage = function (pageOptions, indexWorksheet, opt_printScale) {
+		let pageSetup = pageOptions ? pageOptions.asc_getPageSetup() : null;
+		let pageWidth, pageHeight, pageOrientation;
+		if (pageSetup instanceof asc_CPageSetup) {
+			pageWidth = pageSetup.asc_getWidth();
+			pageHeight = pageSetup.asc_getHeight();
+			pageOrientation = pageSetup.asc_getOrientation();
+		}
+		if (null == pageWidth) {
+			pageWidth = c_oAscPrintDefaultSettings.PageWidth;
+		}
+		if (null == pageHeight) {
+			pageHeight = c_oAscPrintDefaultSettings.PageHeight;
+		}
+		if (Asc.c_oAscPageOrientation.PageLandscape === pageOrientation) {
+			let tmp = pageWidth;
+			pageWidth = pageHeight;
+			pageHeight = tmp;
+		}
+
+		let blankPage = new asc_CPagePrint();
+		blankPage.pageWidth = pageWidth;
+		blankPage.pageHeight = pageHeight;
+		blankPage.scale = opt_printScale ? opt_printScale / 100 : this._getPageOptionsScale(pageOptions);
+		blankPage.indexWorksheet = indexWorksheet;
+		return blankPage;
+	};
+
+	// Lays out the print pages of the sheet into arrPages. Returns the scale in percent they were laid out with when a fit
+	// to page gives one that differs from the scale of pageOptions, or a falsy value for that scale.
     WorksheetView.prototype.calcPagesPrint = function (pageOptions, printOnlySelection, indexWorksheet, arrPages, arrRanges, adjustPrint, doNotRecalc, skipEmptyPages) {
 		var range, maxCell, t = this;
 		// a different print area may arrive in the options. done for the case when the area in the model changes during co-editing
@@ -4198,6 +4244,8 @@ function isAllowPasteLink(pastedWb) {
 			this._calcHeaderColumnWidth();
 			this._calcHeaderRowHeight();
 		}
+
+		return tempPrintScale;
 	};
 
     WorksheetView.prototype.printForOleObject = function (oRange) {
@@ -4219,6 +4267,34 @@ function isAllowPasteLink(pastedWb) {
 		oRangeSizes.width += 3;
 		oRangeSizes.height += 3;
 		return oRangeSizes;
+	};
+	// Draws a blank print page. opt_blankPage (getBlankPrintPage) is the page of a print without pages: its page size,
+	// with the header and footer of its sheet on page 1 of 1. Without it, a plain page of the default size, as for
+	// a page range past the last page.
+	WorksheetView.prototype.drawBlankPageForPrint = function (drawingCtx, opt_blankPage) {
+		this.stringRender.fontNeedUpdate = true;
+		let blankPageWidth = opt_blankPage ? opt_blankPage.pageWidth : c_oAscPrintDefaultSettings.PageWidth;
+		let blankPageHeight = opt_blankPage ? opt_blankPage.pageHeight : c_oAscPrintDefaultSettings.PageHeight;
+		drawingCtx.BeginPage && drawingCtx.BeginPage(blankPageWidth, blankPageHeight);
+
+		if (opt_blankPage) {
+			this.drawHeaderFooter(drawingCtx, opt_blankPage, 0, 1);
+		}
+
+		if(window['Asc']['editor'].watermarkDraw)
+		{
+			window['Asc']['editor'].watermarkDraw.zoom = 1;//this.worksheet.objectRender.zoom.current;
+			window['Asc']['editor'].watermarkDraw.Generate();
+			window['Asc']['editor'].watermarkDraw.StartRenderer();
+			window['Asc']['editor'].watermarkDraw.DrawOnRenderer(drawingCtx.DocumentRenderer, blankPageWidth, blankPageHeight);
+			window['Asc']['editor'].watermarkDraw.EndRenderer();
+		}
+		drawingCtx.EndPage && drawingCtx.EndPage();
+	};
+	// Drawings outside the printed range are clipped away. Right-to-left sheets place drawings with the page
+	// offsets, so print all of them there
+	WorksheetView.prototype.getPrintDrawingsArea = function (range) {
+		return this.getRightToLeft() ? null : this.rangeToRectAbs(range, 3);
 	};
 	WorksheetView.prototype.drawForPrint = function (drawingCtx, printPagesData, indexPrintPage, pages) {
 		let t = this;
@@ -4248,21 +4324,7 @@ function isAllowPasteLink(pastedWb) {
 
 		this.stringRender.fontNeedUpdate = true;
 		if (null === printPagesData) {
-			// Print an empty page
-			drawingCtx.BeginPage && drawingCtx.BeginPage(c_oAscPrintDefaultSettings.PageWidth, c_oAscPrintDefaultSettings.PageHeight);
-
-			//draw header/footer
-			this.drawHeaderFooter(drawingCtx, printPagesData, indexPrintPage, countPrintPages);
-
-			if(window['Asc']['editor'].watermarkDraw)
-			{
-				window['Asc']['editor'].watermarkDraw.zoom = 1;//this.worksheet.objectRender.zoom.current;
-				window['Asc']['editor'].watermarkDraw.Generate();
-				window['Asc']['editor'].watermarkDraw.StartRenderer();
-				window['Asc']['editor'].watermarkDraw.DrawOnRenderer(drawingCtx.DocumentRenderer, c_oAscPrintDefaultSettings.PageWidth, c_oAscPrintDefaultSettings.PageHeight);
-				window['Asc']['editor'].watermarkDraw.EndRenderer();
-			}
-			drawingCtx.EndPage && drawingCtx.EndPage();
+			this.drawBlankPageForPrint(drawingCtx);
 		} else {
 			let printScale = (printPagesData && printPagesData.scale) ? printPagesData.scale : this.getPrintScale();
 			if (this.getRightToLeft()) {
@@ -4412,7 +4474,8 @@ function isAllowPasteLink(pastedWb) {
 				//t._drawGroupData(drawingCtx, null, offsetX, offsetY);
 
 				let drawingPrintOptions = {
-					ctx: drawingCtx, printPagesData: printPagesData, titleWidth: titleWidth, titleHeight: titleHeight
+					ctx: drawingCtx, printPagesData: printPagesData, titleWidth: titleWidth, titleHeight: titleHeight,
+					printArea: t.getPrintDrawingsArea(range)
 				};
 				let oDocRenderer = drawingCtx.DocumentRenderer;
 				let oOldBaseTransform = oDocRenderer.m_oBaseTransform;
@@ -6480,7 +6543,7 @@ function isAllowPasteLink(pastedWb) {
 		
 		// draw text
 		for (i in drawCells) {
-			this._drawCellText(drawingCtx, cfIterator, i >> 0, row, colStart, colEnd, offsetX, offsetY);
+			this._drawCellPictureOrText(drawingCtx, cfIterator, i >> 0, row, colStart, colEnd, offsetX, offsetY);
 		}
     };
 
@@ -6636,6 +6699,18 @@ function isAllowPasteLink(pastedWb) {
 			}
 		}
 	};
+	// Where the alignment of the cell puts a picture
+	function getPictureOffset(ct, restX, restY) {
+		const isLeft = AscCommon.align_Left === ct.cellHA;
+		const isRight = AscCommon.align_Right === ct.cellHA;
+		const isTop = Asc.c_oAscVAlign.Top === ct.cellVA;
+		const isCenter = Asc.c_oAscVAlign.Center === ct.cellVA;
+		return {
+			x: isLeft ? 0 : (isRight ? restX : restX / 2),
+			y: isTop ? 0 : (isCenter ? restY / 2 : restY)
+		};
+	}
+
 	WorksheetView.prototype._drawCellCFIconSet = function (ctx, graphics, oRule, cellValue, fontSize, align, row, x, top, width, height) {
 		var oRuleElement = oRule.asc_getColorScaleOrDataBarOrIconSetRule();
 		var values = this.model._getValuesForConditionalFormatting(oRule.ranges, true);
@@ -6662,27 +6737,28 @@ function isAllowPasteLink(pastedWb) {
 		rect._y *= dScale;
 		rect._width *= dScale;
 		rect._height *= dScale;
+		const size = iconSize * dScale * this.getZoom();
+		this._drawImageInCell(ctx, graphics, img, rect._x, rect._y, size, size);
+	};
+	/**
+	 * The position and the size are in millimeters
+	 */
+	WorksheetView.prototype._drawImageInCell = function (ctx, graphics, img, x, y, width, height) {
 		AscFormat.ExecuteNoHistory(
-			function (img, rect, imgSize) {
+			function () {
 				var geometry = new AscFormat.CreateGeometry("rect");
-				geometry.Recalculate(imgSize, imgSize, true);
+				geometry.Recalculate(width, height, true);
 
-                if (ctx instanceof AscCommonExcel.CPdfPrinter) {
-                    graphics.SaveGrState();
-                    var _baseTransform;
-                    if (!ctx.Transform) {
-                        _baseTransform = new AscCommon.CMatrix();
-                    } else {
-                        _baseTransform = ctx.Transform;
-                    }
-                    graphics.SetBaseTransform(_baseTransform);
-                }
+				if (ctx instanceof AscCommonExcel.CPdfPrinter) {
+					graphics.SaveGrState();
+					graphics.SetBaseTransform(ctx.Transform || new AscCommon.CMatrix());
+				}
 				var oUniFill = new AscFormat.builder_CreateBlipFill(img, "stretch");
 
 				graphics.SaveGrState();
 				var oMatrix = new AscCommon.CMatrix();
-				oMatrix.tx = rect._x;
-				oMatrix.ty = rect._y;
+				oMatrix.tx = x;
+				oMatrix.ty = y;
 
 				graphics.transform3(oMatrix);
 				var shapeDrawer = new AscCommon.CShapeDrawer();
@@ -6691,13 +6767,60 @@ function isAllowPasteLink(pastedWb) {
 				shapeDrawer.fromShape2(new AscFormat.CColorObj(null, oUniFill, geometry), graphics, geometry);
 				shapeDrawer.draw(geometry);
 				graphics.RestoreGrState();
-                if (ctx instanceof AscCommonExcel.CPdfPrinter) {
-                    graphics.SetBaseTransform(null);
-                    graphics.RestoreGrState();
-                }
-
-			}, this, [img, rect, iconSize * dScale * this.getZoom()]
+				if (ctx instanceof AscCommonExcel.CPdfPrinter) {
+					graphics.SetBaseTransform(null);
+					graphics.RestoreGrState();
+				}
+			}, this, []
 		);
+	};
+	WorksheetView.prototype._drawCellPictureOrText = function (drawingCtx, cfIterator, col, row, colStart, colEnd, offsetX, offsetY) {
+		if (!this._drawCellPicture(drawingCtx, col, row, offsetX, offsetY)) {
+			this._drawCellText(drawingCtx, cfIterator, col, row, colStart, colEnd, offsetX, offsetY);
+		}
+	};
+	/**
+	 * A picture that was placed in the cell. As large as the cell allows, with its own proportions
+	 * @returns {boolean} false if the cell has no picture, or it isn't loaded
+	 */
+	WorksheetView.prototype._drawCellPicture = function (drawingCtx, col, row, offsetX, offsetY) {
+		const workbook = this.model.workbook;
+		if (!workbook.cellPictures) {
+			return false;
+		}
+		let name = null;
+		this.model._getCellNoEmpty(row, col, function (cell) {
+			name = cell && workbook.getCellPicture(cell.getRichValue());
+		});
+		const ct = name && this._getCellTextCache(col, row);
+		const size = ct && AscCommon.getSourceImageSize(AscCommon.getFullImageSrc2(name));
+		if (!size || !size.width || !size.height) {
+			return false;
+		}
+
+		const range = ct.flags.isMerged() ? ct.flags.merged : new Asc.Range(col, row, col, row);
+		if (col !== range.c1 || row !== range.r1) {
+			return true;
+		}
+		const ctx = drawingCtx || this.drawingCtx;
+		const cellX = this._getColLeft(range.c1) - offsetX;
+		const cellY = this._getRowTop(range.r1) - offsetY;
+		const cellWidth = this._getColLeft(range.c2 + 1) - offsetX - cellX - gridlineSize;
+		const cellHeight = this._getRowTop(range.r2 + 1) - offsetY - cellY - gridlineSize;
+		const scale = Math.min(cellWidth / size.width, cellHeight / size.height);
+		if (0 >= scale) {
+			return true;
+		}
+		const width = size.width * scale;
+		const height = size.height * scale;
+		const rest = getPictureOffset(ct, cellWidth - width, cellHeight - height);
+		const left = this.getRightToLeft() ? this.getCtxWidth(ctx) - cellX - cellWidth : cellX;
+		const toMm = asc_getcvt(0, 3, this._getPPIX());
+		const graphics = ctx.DocumentRenderer || this.handlers.trigger('getMainGraphics');
+		this._AddClipRect(ctx, cellX, cellY, cellWidth, cellHeight);
+		this._drawImageInCell(ctx, graphics, name, (left + rest.x) * toMm, (cellY + rest.y) * toMm, width * toMm, height * toMm);
+		this._RemoveClipRect(ctx);
+		return true;
 	};
     WorksheetView.prototype._drawCellCF = function (ctx, cfIterator, c, row, col, top, width, height, offsetX, offsetY) {
 		var oDataBarRule = this._getCellCF(cfIterator, c, row, col, Asc.ECfType.dataBar);
@@ -8556,6 +8679,7 @@ function isAllowPasteLink(pastedWb) {
 
 	WorksheetView.prototype._getFreezePaneOffset = function (type, range, bInsert) {
 		if (this.topLeftFrozenCell) {
+			// The boundary is the first scrolling cell. Deleting it leaves the frozen cells intact.
 			var lastCol = this.topLeftFrozenCell.getCol0();
 			var lastRow = this.topLeftFrozenCell.getRow0();
 			var row, col;
@@ -8569,7 +8693,7 @@ function isAllowPasteLink(pastedWb) {
 						col = lastCol + diffCol;
 					}
 				} else {
-					if (range.c2 <= lastCol) {
+					if (range.c2 < lastCol) {
 						diffCol = range.c2 - range.c1 + 1;
 					} else if (lastCol >= range.c1) {
 						diffCol = lastCol - range.c1;
@@ -8593,7 +8717,7 @@ function isAllowPasteLink(pastedWb) {
 						row = lastRow + diffRow;
 					}
 				} else {
-					if (range.r2 <= lastRow) {
+					if (range.r2 < lastRow) {
 						diffRow = range.r2 - range.r1 + 1;
 					} else if (lastRow >= range.r1) {
 						diffRow = lastRow - range.r1;
@@ -12092,7 +12216,9 @@ function isAllowPasteLink(pastedWb) {
         return Math.abs(x2 - x1) <= wEps + 2 && Math.abs(y2 - y1) <= hEps + 2;
     };
     WorksheetView.prototype._hitInRange = function (range, rangeType, vr, x, y, offsetX, offsetY, opt_pageBreakPreviewRange) {
-        var wEps = 2 * AscCommon.global_mouseEvent.KoefPixToMM, hEps = 2 * AscCommon.global_mouseEvent.KoefPixToMM;
+        var wEps = AscCommon.AscBrowser.convertToRetinaValue(2 * AscCommon.global_mouseEvent.KoefPixToMM, true);
+        var hEps = AscCommon.AscBrowser.convertToRetinaValue(2 * AscCommon.global_mouseEvent.KoefPixToMM, true);
+
         var cursor, x1, x2, y1, y2, isResize;
         var col = -1, row = -1;
 
@@ -12489,12 +12615,15 @@ function isAllowPasteLink(pastedWb) {
 						oHyperlink.Hyperlink = hyperlinkValue;
 					}
 
+					const hyperlinkResult = new asc_CHyperlink(oHyperlink);
+					hyperlinkResult.asc_setIsFromShape(true);
+
 					cellCursor =
 						{cursor: drawingInfo.cursor, target: c_oTargetType.Cells, col: -1, row: -1, userId: userId};
 					return {
 						cursor: kCurHyperlink,
 						target: c_oTargetType.Hyperlink,
-						hyperlink: new asc_CHyperlink(oHyperlink),
+						hyperlink: hyperlinkResult,
 						cellCursor: cellCursor,
 						userId: userId
 					};
@@ -14333,6 +14462,7 @@ function isAllowPasteLink(pastedWb) {
 				}
 
                 objectInfo.hyperlink = new asc_CHyperlink(hyperlink);
+                objectInfo.hyperlink.asc_setIsFromShape(true);
                 objectInfo.hyperlink.asc_setText(shapeHyperlink.GetSelectedText(true, true));
             }
         }
@@ -14350,6 +14480,7 @@ function isAllowPasteLink(pastedWb) {
 						hyperlink.Tooltip = cNvProps.hlinkClick.tooltip;
 					}
 					objectInfo.hyperlink = new asc_CHyperlink(hyperlink);
+					objectInfo.hyperlink.asc_setIsFromShape(true);
 				}
 			}
 		}
@@ -15398,7 +15529,28 @@ function isAllowPasteLink(pastedWb) {
         return ret;
     };
 
-	/* Function for applying autofill */
+	/**
+	 * Checks whether the fill handle is dragged down or up over rows hidden by a filter.
+	 * Fill > Down and Up already copy a single row, a merged source can't be reduced to one.
+	 * @memberof WorksheetView
+	 * @param {Range} range - filled range
+	 * @returns {boolean}
+	 */
+	WorksheetView.prototype._isDragOverFilteredRows = function (range) {
+		return this.fillHandleArea !== 2 && this.fillHandleDirection === 1 && !this.model.getActiveFillType() && !range.hasMerged() &&
+			this.model.autoFilters.bIsExcludeHiddenRows(range.bbox.union(this.activeFillHandle), this.model.selectionRange.activeCell, true);
+	};
+
+	/**
+	 * Method applies autofill.
+	 * Initializes data and runs autofill logic.
+	 * @memberof WorksheetView
+	 * @param {number|null} [x]
+	 * @param {number|null} [y]
+	 * @param {boolean|null} [ctrlPress]
+	 * @param {boolean|null} [opt_doNotDraw]
+	 * @param {Function} [callback]
+	 */
 	WorksheetView.prototype.applyFillHandle = function (x, y, ctrlPress, opt_doNotDraw, callback) {
 		let t = this;
 
@@ -15423,7 +15575,27 @@ function isAllowPasteLink(pastedWb) {
 
 		// Current selection (autofill will be applied to it)
 		let arn = t.model.selectionRange.getLast();
+		let activeSelection = arn;
 		let range = t.model.getRange3(arn.r1, arn.c1, arn.r2, arn.c2);
+
+		// Copy the first cell when dragging over rows hidden by a filter
+		if (this._isDragOverFilteredRows(range)) {
+			// Change selection to first cell
+			arn = arn.clone();
+			if (this.fillHandleArea === 3) { // From top to bottom
+				arn.r2 = arn.r1;
+			} else { // From bottom to top
+				arn.r1 = arn.r2;
+			}
+			range = t.model.getRange3(arn.r1, arn.c1, arn.r2, arn.c2);
+			if (arn.c1 === arn.c2) {
+				const numFormat = range.getXfs() && range.getXfs().num && range.getXfs().num.getFormat();
+				const dateType = !!(numFormat && AscCommon.oNumFormatCache.get(numFormat).isDateTimeFormat());
+				ctrlPress = !(range.getType() === AscCommon.CellValueType.Number && !dateType);
+			} else {
+				ctrlPress = true;
+			}
+		}
 
 		// Whether there were changes
 		let bIsHaveChanges = false;
@@ -15535,6 +15707,9 @@ function isAllowPasteLink(pastedWb) {
 						// clear traces
 						if (t.traceDependentsManager) {
 							t.traceDependentsManager.clearAll();
+						}
+						if (activeSelection !== arn) {
+							activeSelection.assign2(arn);
 						}
 						// Update the selected cells
 						t._updateRange(arn);
@@ -17697,8 +17872,31 @@ function isAllowPasteLink(pastedWb) {
     WorksheetView.prototype._isLockedCells = function (range, subType, callback) {
         var sheetId = this.model.getId();
         var isIntersection = false;
-        var newCallback = callback;
-        var t = this;
+        const editing = this.collaborativeEditing;
+        const lockedRanges = [];
+        const isCounted = [c_oAscLockTypeElemSubType.InsertColumns, c_oAscLockTypeElemSubType.InsertRows,
+            c_oAscLockTypeElemSubType.DeleteColumns, c_oAscLockTypeElemSubType.DeleteRows].includes(subType);
+        // Rows and columns that are added or deleted move the locks of others
+        const countRange = function (range) {
+            const cols = range.c2 - range.c1 + 1, rows = range.r2 - range.r1 + 1;
+            if (c_oAscLockTypeElemSubType.InsertColumns === subType) {
+                editing.addColsRange(sheetId, range.clone(true));
+                editing.addCols(sheetId, range.c1, cols);
+            } else if (c_oAscLockTypeElemSubType.InsertRows === subType) {
+                editing.addRowsRange(sheetId, range.clone(true));
+                editing.addRows(sheetId, range.r1, rows);
+            } else if (c_oAscLockTypeElemSubType.DeleteColumns === subType) {
+                editing.removeColsRange(sheetId, range.clone(true));
+                editing.removeCols(sheetId, range.c1, cols);
+            } else if (c_oAscLockTypeElemSubType.DeleteRows === subType) {
+                editing.removeRowsRange(sheetId, range.clone(true));
+                editing.removeRows(sheetId, range.r1, rows);
+            }
+        };
+
+        // The rows and columns that a script adds or deletes are counted when it ends
+        if (this.collaborativeEditing.isScript)
+            return this.collaborativeEditing.lock([], callback);
 
         this.collaborativeEditing.onStartCheckLock();
         var isArrayRange = Array.isArray(range);
@@ -17720,57 +17918,17 @@ function isAllowPasteLink(pastedWb) {
 				arrLocks.push(this.collaborativeEditing.getLockInfo(c_oAscLockTypeElem.Range, subType, sheetId,
 					new AscCommonExcel.asc_CCollaborativeRange(ar.c1, ar.r1, ar.c2, ar.r2)));
 
-				if (c_oAscLockTypeElemSubType.InsertColumns === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.addColsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.addCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-						}
-						callback(isSuccess);
-					};
-				} else if (c_oAscLockTypeElemSubType.InsertRows === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.addRowsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.addRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-						}
-						callback(isSuccess);
-					};
-				} else if (c_oAscLockTypeElemSubType.DeleteColumns === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.removeColsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.removeCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-						}
-						callback(isSuccess);
-					};
-				} else if (c_oAscLockTypeElemSubType.DeleteRows === subType) {
-					newCallback = function (isSuccess) {
-						if (isSuccess) {
-							t.collaborativeEditing.removeRowsRange(sheetId, ar.clone(true));
-							t.collaborativeEditing.removeRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-						}
-						callback(isSuccess);
-					};
-				}
+				lockedRanges.push(ar);
             } else {
-                if (c_oAscLockTypeElemSubType.InsertColumns === subType) {
-                    t.collaborativeEditing.addColsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.addCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-                } else if (c_oAscLockTypeElemSubType.InsertRows === subType) {
-                    t.collaborativeEditing.addRowsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.addRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-                } else if (c_oAscLockTypeElemSubType.DeleteColumns === subType) {
-                    t.collaborativeEditing.removeColsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.removeCols(sheetId, ar.c1, ar.c2 - ar.c1 + 1);
-                } else if (c_oAscLockTypeElemSubType.DeleteRows === subType) {
-                    t.collaborativeEditing.removeRowsRange(sheetId, ar.clone(true));
-                    t.collaborativeEditing.removeRows(sheetId, ar.r1, ar.r2 - ar.r1 + 1);
-                }
+                countRange(ar);
             }
         }
 
-		return this.collaborativeEditing.lock(arrLocks, newCallback);
+		return this.collaborativeEditing.lock(arrLocks, isCounted && lockedRanges.length ? function (isSuccess) {
+			if (isSuccess)
+				lockedRanges.forEach(countRange);
+			callback(isSuccess);
+		} : callback);
     };
 
     WorksheetView.prototype._onChangeSheetViewSettings = function (type) {
@@ -17859,6 +18017,12 @@ function isAllowPasteLink(pastedWb) {
 		var isError;
 		let isUpdateDefaultWidth = false;
 
+		const moveDrawings = function (info) {
+			[info.updateRange].concat(info.nextRanges || []).forEach(function (updateRange) {
+				t.objectRender.updateDrawingObject(info.bInsert, info.operType, updateRange);
+			});
+		};
+
 		var onChangeWorksheetCallback = function (isSuccess) {
 			if (false === isSuccess) {
 				callback && callback(false);
@@ -17888,8 +18052,7 @@ function isAllowPasteLink(pastedWb) {
 					t.objectRender.updateSizeDrawingObjects(updateDrawingObjectsInfo);
 				}
 				if (null !== updateDrawingObjectsInfo2) {
-					t.objectRender.updateDrawingObject(updateDrawingObjectsInfo2.bInsert,
-						updateDrawingObjectsInfo2.operType, updateDrawingObjectsInfo2.updateRange);
+					moveDrawings(updateDrawingObjectsInfo2);
 				}
 				t.model.onUpdateRanges(arrChangedRanges);
 
@@ -17999,7 +18162,7 @@ function isAllowPasteLink(pastedWb) {
 		var changeFreezePane;
 		var _checkFreezePaneOffset = function (_type, _range, callback, bInsert) {
 			var isArrayRange = Array.isArray(_range);
-			var nLength = isArrayRange ? range.length : 1;
+			var nLength = isArrayRange ? _range.length : 1;
 			// if we are dealing with multi-ranges, they arrive here already unique and sorted in reverse order
 			// therefore the shifts are added up
 			for (var i = 0; i < nLength; i++) {
@@ -18007,9 +18170,9 @@ function isAllowPasteLink(pastedWb) {
 				var _changeFreezePane = t._getFreezePaneOffset(_type, curRange, bInsert);
 				if (!changeFreezePane) {
 					changeFreezePane = _changeFreezePane;
-				} else if (_changeFreezePane && (_changeFreezePane.row || _changeFreezePane.col)) {
-					changeFreezePane.col += _changeFreezePane.col;
-					changeFreezePane.row += _changeFreezePane.row;
+				} else if (_changeFreezePane) {
+					changeFreezePane.col += _changeFreezePane.col - t.topLeftFrozenCell.getCol0();
+					changeFreezePane.row += _changeFreezePane.row - t.topLeftFrozenCell.getRow0();
 				}
 			}
 
@@ -18236,7 +18399,6 @@ function isAllowPasteLink(pastedWb) {
 								reinitRanges = true;
 								t.cellCommentator.updateCommentsDependencies(true, val, arn);
 								t.shiftCellWatches(true, val, arn);
-								t.model.shiftDataValidation(true, val, arn, true);
 								updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							}
 							History.EndTransaction();
@@ -18271,7 +18433,6 @@ function isAllowPasteLink(pastedWb) {
 								reinitRanges = true;
 								t.cellCommentator.updateCommentsDependencies(true, val, arn);
 								t.shiftCellWatches(true, val, arn);
-								t.model.shiftDataValidation(true, val, arn, true);
 								updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							}
 							History.EndTransaction();
@@ -18313,9 +18474,6 @@ function isAllowPasteLink(pastedWb) {
 							return;
 						}
 
-						var oRangeFrom = new AscCommonExcel.Range(t.model, arn.r1, arn.c1, arn.r2, AscCommon.gc_nMaxCol0);
-                		var oRangeTo = new AscCommonExcel.Range(t.model, arn.r1, arn.c1 + count, arn.r2, arn.c2 + count);
-
 						functionModelAction = function () {
 							History.Create_NewPoint();
 							History.StartTransaction();
@@ -18326,13 +18484,9 @@ function isAllowPasteLink(pastedWb) {
 							updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							t.cellCommentator.updateCommentsDependencies(true, val, arn);
 							t.shiftCellWatches(true, val, arn);
-							t.model.shiftDataValidation(true, val, arn, true);
 							if (changeFreezePane) {
 								t._updateFreezePane(changeFreezePane.col, changeFreezePane.row, true);
 							}
-							oRangeTo.bbox.r2 = oRangeTo.bbox.r1;
-							oRangeTo.bbox.c2 = oRangeTo.bbox.c1 + count;
-							Asc.editor.wbModel.handleChartsOnMoveRange(oRangeFrom, oRangeTo, true);
 							History.EndTransaction();
 							t.workbook.Api.onWorksheetChange({r1: 0, c1: checkRange.c1, r2: AscCommon.gc_nMaxRow0, c2: checkRange.c2});
 						};
@@ -18359,9 +18513,6 @@ function isAllowPasteLink(pastedWb) {
 							return;
 						}
 
-						var oRangeFrom = new AscCommonExcel.Range(t.model, arn.r1, arn.c1, AscCommon.gc_nMaxRow0, arn.c2);
-                		var oRangeTo = new AscCommonExcel.Range(t.model, arn.r1 + count, arn.c1, arn.r2 + count, arn.c2);
-
 						functionModelAction = function () {
 							oRecalcType = AscCommonExcel.recalcType.full;
 							reinitRanges = true;
@@ -18370,13 +18521,9 @@ function isAllowPasteLink(pastedWb) {
 							updateDrawingObjectsInfo2 = {bInsert: true, operType: val, updateRange: arn};
 							t.cellCommentator.updateCommentsDependencies(true, val, arn);
 							t.shiftCellWatches(true, val, arn);
-							t.model.shiftDataValidation(true, val, arn, true);
 							if (changeFreezePane) {
 								t._updateFreezePane(changeFreezePane.col, changeFreezePane.row, true);
 							}
-							oRangeTo.bbox.r2 = oRangeTo.bbox.r1 + count;
-							oRangeTo.bbox.c2 = oRangeTo.bbox.c1;
-							Asc.editor.wbModel.handleChartsOnMoveRange(oRangeFrom, oRangeTo, false);
 							t.workbook.Api.onWorksheetChange({r1: checkRange.r1, c1 : 0, r2: checkRange.r2, c2: AscCommon.gc_nMaxCol0});
 						};
 
@@ -18421,7 +18568,6 @@ function isAllowPasteLink(pastedWb) {
 							if (range.deleteCellsShiftLeft(function () {
 								t.cellCommentator.updateCommentsDependencies(false, val, checkRange);
 								t.shiftCellWatches(false, val, arn);
-								t.model.shiftDataValidation(false, val, checkRange, true);
 								t._cleanCache(lockRange);
 							})) {
 								updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: arn};
@@ -18471,7 +18617,6 @@ function isAllowPasteLink(pastedWb) {
 							if (range.deleteCellsShiftUp(function () {
 								t.cellCommentator.updateCommentsDependencies(false, val, checkRange);
 								t.shiftCellWatches(false, val, arn);
-								t.model.shiftDataValidation(false, val, checkRange, true);
 								t._cleanCache(lockRange);
 							})) {
 								updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: arn};
@@ -18556,14 +18701,13 @@ function isAllowPasteLink(pastedWb) {
 
 							doMultiRanges( function (start, end, updateRange) {
 								t.cellCommentator.updateCommentsDependencies(false, val, updateRange);
-								t.shiftCellWatches(false, val, arn);
-								t.model.shiftDataValidation(false, val, updateRange, true);
+								t.shiftCellWatches(false, val, updateRange);
 								t.model.autoFilters.isEmptyAutoFilters(updateRange, c_oAscDeleteOptions.DeleteColumns);
 								t.model.removeCols(updateRange.c1, updateRange.c2);
-								if (updateDrawingObjectsInfo2 && updateDrawingObjectsInfo2.updateRange) {
-									updateDrawingObjectsInfo2.updateRange.union(updateRange);
+								if (updateDrawingObjectsInfo2) {
+									updateDrawingObjectsInfo2.nextRanges.push(updateRange);
 								} else {
-									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange};
+									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange, nextRanges: []};
 								}
 								t.workbook.Api.onWorksheetChange({r1: 0, c1: checkRange.c1, r2: AscCommon.gc_nMaxRow0, c2: checkRange.c2});
 							}, null, null, true);
@@ -18639,18 +18783,17 @@ function isAllowPasteLink(pastedWb) {
 							doMultiRanges( function (start, end, updateRange) {
 								checkRange = t.model.autoFilters.checkDeleteAllRowsFormatTable(updateRange, true);
 								t.cellCommentator.updateCommentsDependencies(false, val, checkRange);
-								t.shiftCellWatches(false, val, arn);
-								t.model.shiftDataValidation(false, val, checkRange, true);
+								t.shiftCellWatches(false, val, checkRange);
 								t.model.autoFilters.isEmptyAutoFilters(updateRange, c_oAscDeleteOptions.DeleteRows);
 
 								var bExcludeHiddenRows = t.model.autoFilters.bIsExcludeHiddenRows(checkRange, t.model.selectionRange.activeCell);
 								t.model.removeRows(checkRange.r1, checkRange.r2, bExcludeHiddenRows);
 
 								t._updateSlicers(updateRange);
-								if (updateDrawingObjectsInfo2 && updateDrawingObjectsInfo2.updateRange) {
-									updateDrawingObjectsInfo2.updateRange.union(updateRange);
+								if (updateDrawingObjectsInfo2) {
+									updateDrawingObjectsInfo2.nextRanges.push(updateRange);
 								} else {
-									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange};
+									updateDrawingObjectsInfo2 = {bInsert: false, operType: val, updateRange: updateRange, nextRanges: []};
 								}
 								t.workbook.Api.onWorksheetChange({r1: checkRange.r1, c1 : 0, r2: checkRange.r2, c2: AscCommon.gc_nMaxCol0});
 							});
@@ -18663,9 +18806,8 @@ function isAllowPasteLink(pastedWb) {
 							History.EndTransaction();
 						};
 
-						arrChangedRanges.push(lockRange);
-						_checkFreezePaneOffset(val, lockRange, function () {
-							t._isLockedCells(lockRange, c_oAscLockTypeElemSubType.DeleteRows,
+						_checkFreezePaneOffset(val, arrChangedRanges, function () {
+							t._isLockedCells(arrChangedRanges, c_oAscLockTypeElemSubType.DeleteRows,
 								onChangeWorksheetCallback);
 						});
 						break;
@@ -22606,7 +22748,6 @@ function isAllowPasteLink(pastedWb) {
 				if (shiftCells) {
 					t.cellCommentator.updateCommentsDependencies(true, type, arn);
 					t.shiftCellWatches(true, type, arn);
-					t.model.shiftDataValidation(true, type, arn, true);
 					t.objectRender.updateDrawingObject(true, type, arn);
 					t._onUpdateFormatTable(range);
 				}
@@ -22701,8 +22842,7 @@ function isAllowPasteLink(pastedWb) {
 
                 var preDeleteAction = function () {
                     t.cellCommentator.updateCommentsDependencies(false, type, arn);
-					t.shiftCellWatches(false, val, arn);
-					t.model.shiftDataValidation(false, type, arn, true);
+					t.shiftCellWatches(false, type, arn);
                 };
 
                 var res;
@@ -23124,7 +23264,7 @@ function isAllowPasteLink(pastedWb) {
 								var toRule = oRule.clone();
 								toRule.ranges = newRanges;
 								toRule.id = oRule.id;
-								t.model.setCFRule(toRule);
+								t.model.setCFRule(toRule, true);
 							}
 						}
 					}
@@ -23547,7 +23687,9 @@ function isAllowPasteLink(pastedWb) {
 		}
 
 		pageOptions.asc_setOptions(obj);
-		this._changePrintTitles(obj.printTitlesWidth, obj.printTitlesHeight);
+		if (undefined !== obj.printTitlesWidth || undefined !== obj.printTitlesHeight) {
+			this._changePrintTitles(obj.printTitlesWidth, obj.printTitlesHeight);
+		}
 
 		// can come only from the preview
 		if (pageSetupObj.headerFooter) {
@@ -26448,21 +26590,21 @@ function isAllowPasteLink(pastedWb) {
 		var  firstLockRow;
 		var deleteIndexes = [];
 		var deleteIndexesMap = [];
-		var repeatArr = [];
+		var oRepeatMap = Object.create(null);
 		var aSortElems = [];
 		for (i = selection.r1; i <= selection.r2; i++) {
 			var cell = t.model.getCell3(i, startSortCol);
 			var value = cell.getValueWithFormat();
 			aSortElems.push({index: i});
-			if (repeatArr.hasOwnProperty(value)) {
-				for (var n = 0; n < repeatArr[value].length; n++) {
+			if (oRepeatMap[value]) {
+				for (var n = 0; n < oRepeatMap[value].length; n++) {
 					var _notEqual = false;
 					for (var j = startSortCol + 1; j <= selection.c2; j++) {
 						if (!colMap[j]) {
 							continue;
 						}
 						var cell1 = t.model.getCell3(i, j);
-						var cell2 = t.model.getCell3(repeatArr[value][n], j);
+						var cell2 = t.model.getCell3(oRepeatMap[value][n], j);
 						var val1 = cell1.getValueWithFormat();
 						var val2 = cell2.getValueWithFormat();
 						if (val1 !== val2) {
@@ -26481,14 +26623,11 @@ function isAllowPasteLink(pastedWb) {
 					}
 				}
 				if (_notEqual) {
-					repeatArr[value].push(i);
+					oRepeatMap[value].push(i);
 				}
 
 			} else {
-				if(!repeatArr[value]) {
-					repeatArr[value] = [];
-				}
-				repeatArr[value].push(i);
+				oRepeatMap[value] = [i];
 			}
 		}
 
@@ -28932,17 +29071,10 @@ function isAllowPasteLink(pastedWb) {
 					var _offset = new AscCommon.CellBase(arnToRange.r1 - refInsertBinary.r1 + j*_pasteH, arnToRange.c1 - refInsertBinary.c1 + i*_pasteW);
 					for (var n = 0; n < val.dataValidations.elems.length; n++) {
 						var dataValidation = val.dataValidations.elems[n].clone();
+						var copiedRanges = dataValidation.ranges;
 						if (dataValidation.prepeareToPaste(refInsertBinary, _offset)) {
 							if (refInsertBinary) {
-								var formulaOffset = new AscCommon.CellBase(pasteToRange.r1 - refInsertBinary.r1, pasteToRange.c1 - refInsertBinary.c1);
-								dataValidation._init(ws.model, true);
-								//TODO
-								// MS shifts slightly differently - with negative shift values it subtracts from the maximum row/column
-								// we do the same as with formulas
-								// to do it as in ms, the range shift for formulas must be reworked
-								// and is it needed? who expects such a result in the case of such copying?
-								dataValidation.setOffset(formulaOffset);
-								//dataValidation._buildDependencies();
+								AscCommonExcel.DataValidationReferences.anchor(dataValidation, copiedRanges, ws.model);
 							}
 							ws.model.addDataValidation(dataValidation, true);
 						}

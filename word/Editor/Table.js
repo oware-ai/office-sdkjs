@@ -566,6 +566,8 @@ CTable.prototype.Get_Props = function()
 			InsideH : null === Border_insideH ? null : Border_insideH.Copy(),
 			InsideV : null === Border_insideV ? null : Border_insideV.Copy()
 		};
+		Pr.CellBorders.TL2BR = this.private_GetCellsDiagonalForProps(false);
+		Pr.CellBorders.TR2BL = this.private_GetCellsDiagonalForProps(true);
 
 		if (null === CellShd)
 			Pr.CellsBackground = null;
@@ -753,6 +755,8 @@ CTable.prototype.Get_Props = function()
 			InsideH : null === Border_insideH ? null : Border_insideH.Copy(),
 			InsideV : null === Border_insideV ? null : Border_insideV.Copy()
 		};
+		Pr.CellBorders.TL2BR = this.private_GetCellsDiagonalForProps(false);
+		Pr.CellBorders.TR2BL = this.private_GetCellsDiagonalForProps(true);
 
 		var oRowH = this.CurCell.Row.GetHeight();
 		if (oRowH.IsAuto())
@@ -1552,7 +1556,8 @@ CTable.prototype.Set_Props = function(Props)
 	}
 
 	// CellBorders (cell borders)
-	if ("undefined" != typeof(Props.CellBorders) && null != Props.CellBorders)
+	// (the diagonals are handled below; with only diagonals given there is nothing to do here)
+	if (this.private_HasSideBorders(Props.CellBorders))
 	{
 		var Cells_array = null;
 
@@ -1957,6 +1962,10 @@ CTable.prototype.Set_Props = function(Props)
 			}
 		}
 	}
+
+	// Diagonal borders of the cells (w:tl2br, w:tr2bl)
+	if (this.private_SetCellsDiagonals(Props.CellBorders))
+		bRedraw = true;
 
 	// TableBackground (table shading)
 	if (undefined !== Props.TableBackground)
@@ -2540,7 +2549,7 @@ CTable.prototype.GetCellPageContentFrame = function(CurPage, RowIndex, CellIndex
 	{
 		var Table_Border_Top = this.Get_Borders().Top;
 		if (border_Single === Table_Border_Top.Value)
-			Y += Table_Border_Top.Size;
+			Y += Table_Border_Top.GetLineWidth();
 
 		if (true === bHeader || 0 === CurPage || ( 1 === CurPage && true != this.RowsInfo[0].FirstPage ))
 			Y += CellSpacing;
@@ -2599,8 +2608,8 @@ CTable.prototype.Get_MaxTopBorder = function(RowIndex)
 
 			var ResultBorder = this.private_ResolveBordersConflict(CurBorder, TableBorders.Top, false, true);
 
-			if (border_Single === ResultBorder.Value && MaxTopBorder < ResultBorder.Size)
-				MaxTopBorder = ResultBorder.Size;
+			if (border_Single === ResultBorder.Value && MaxTopBorder < ResultBorder.GetLineWidth())
+				MaxTopBorder = ResultBorder.GetLineWidth();
 		}
 	}
 
@@ -2610,6 +2619,14 @@ CTable.prototype.Get_MaxTopBorder = function(RowIndex)
  * Calculate a small X offset needed for compatibility with different Word versions
  */
 CTable.prototype.GetTableOffsetCorrection = function()
+{
+	return this.IsBidiVisual() ? -this.private_GetTrailingTableOffsetCorrection() : this.private_GetLeadingTableOffsetCorrection();
+};
+CTable.prototype.GetRightTableOffsetCorrection = function()
+{
+	return this.IsBidiVisual() ? -this.private_GetLeadingTableOffsetCorrection() : this.private_GetTrailingTableOffsetCorrection();
+};
+CTable.prototype.private_GetLeadingTableOffsetCorrection = function()
 {
 	var X = 0;
 
@@ -2630,13 +2647,13 @@ CTable.prototype.GetTableOffsetCorrection = function()
 	{
 		var TableBorder_Left = this.Get_Borders().Left;
 		if (border_None != TableBorder_Left.Value)
-			X += TableBorder_Left.Size / 2;
+			X += TableBorder_Left.GetLineWidth() / 2;
 
 		X += CellSpacing;
 
 		var CellBorder_Left = Cell.Get_Borders().Left;
 		if (border_None != CellBorder_Left.Value)
-			X += CellBorder_Left.Size;
+			X += CellBorder_Left.GetLineWidth();
 
 		X += Margins.Left.W;
 	}
@@ -2647,14 +2664,14 @@ CTable.prototype.GetTableOffsetCorrection = function()
 		var Result_Border    = this.private_ResolveBordersConflict(TableBorder_Left, CellBorder_Left, true, false);
 
 		if (border_None != Result_Border.Value)
-			X += Math.max(Result_Border.Size / 2, Margins.Left.W);
+			X += Math.max(Result_Border.GetLineWidth() / 2, Margins.Left.W);
 		else
 			X += Margins.Left.W;
 	}
 
 	return -X;
 };
-CTable.prototype.GetRightTableOffsetCorrection = function()
+CTable.prototype.private_GetTrailingTableOffsetCorrection = function()
 {
 	var X = 0;
 
@@ -2674,13 +2691,13 @@ CTable.prototype.GetRightTableOffsetCorrection = function()
 	{
 		var TableBorder_Right = this.Get_Borders().Right;
 		if (border_None != TableBorder_Right.Value)
-			X += TableBorder_Right.Size / 2;
+			X += TableBorder_Right.GetLineWidth() / 2;
 
 		X += CellSpacing;
 
 		var CellBorder_Right = Cell.Get_Borders().Right;
 		if (border_None != CellBorder_Right.Value)
-			X += CellBorder_Right.Size;
+			X += CellBorder_Right.GetLineWidth();
 
 		X += Margins.Right.W;
 	}
@@ -2691,7 +2708,7 @@ CTable.prototype.GetRightTableOffsetCorrection = function()
 		var Result_Border     = this.private_ResolveBordersConflict(TableBorder_Right, CellBorder_Right, true, false);
 
 		if (border_None != Result_Border.Value)
-			X += Math.max(Result_Border.Size / 2, Margins.Right.W);
+			X += Math.max(Result_Border.GetLineWidth() / 2, Margins.Right.W);
 		else
 			X += Margins.Right.W;
 	}
@@ -5163,6 +5180,12 @@ CTable.prototype.Selection_SetStart = function(X, Y, CurPage, MouseEvent)
 			var CellSpacing = ( null === Row.Get_CellSpacing() ? 0 : Row.Get_CellSpacing() );
 			var X_min       = null;
 			var X_max       = null;
+			const bidiVisual = this.IsBidiVisual();
+			const gridStart = index => Page.X + this.TableSumGrid[Row.Get_CellInfo(index).StartGridCol - 1];
+			const gridEnd = index => {
+				const end = Row.Get_CellInfo(index).StartGridCol + Row.Get_Cell(index).GetGridSpan();
+				return Page.X + this.TableSumGrid[end - 1];
+			};
 
 			this.Selection.Data2.bCol = true;
 			if (3 === oHitInfo.Border)
@@ -5174,26 +5197,31 @@ CTable.prototype.Selection_SetStart = function(X, Y, CurPage, MouseEvent)
 			{
 				var Margins = Row.Get_Cell(this.Selection.Data2.Index - 1).GetMargins();
 				if (0 != this.Selection.Data2.Index - 1 && this.Selection.Data2.Index != CellsCount)
-					X_min = Page.X + Row.Get_CellInfo(this.Selection.Data2.Index - 1).X_grid_start + Margins.Left.W + Margins.Right.W + CellSpacing;
+					X_min = gridStart(this.Selection.Data2.Index - 1) + Margins.Left.W + Margins.Right.W + CellSpacing;
 				else
-					X_min = Page.X + Row.Get_CellInfo(this.Selection.Data2.Index - 1).X_grid_start + Margins.Left.W + Margins.Right.W + 1.5 * CellSpacing;
+					X_min = gridStart(this.Selection.Data2.Index - 1) + Margins.Left.W + Margins.Right.W + 1.5 * CellSpacing;
 			}
 
 			if (CellsCount != this.Selection.Data2.Index)
 			{
 				var Margins = Row.Get_Cell(this.Selection.Data2.Index).GetMargins();
 				if (CellsCount - 1 != this.Selection.Data2.Index)
-					X_max = Page.X + Row.Get_CellInfo(this.Selection.Data2.Index).X_grid_end - (Margins.Left.W + Margins.Right.W + CellSpacing);
+					X_max = gridEnd(this.Selection.Data2.Index) - (Margins.Left.W + Margins.Right.W + CellSpacing);
 				else
-					X_max = Page.X + Row.Get_CellInfo(this.Selection.Data2.Index).X_grid_end - (Margins.Left.W + Margins.Right.W + 1.5 * CellSpacing);
+					X_max = gridEnd(this.Selection.Data2.Index) - (Margins.Left.W + Margins.Right.W + 1.5 * CellSpacing);
 			}
 
 			// Adjust the X value so that the line initially passes exactly along the border
 			if (CellsCount != this.Selection.Data2.Index)
-				_X = Page.X + Row.Get_CellInfo(this.Selection.Data2.Index).X_grid_start;
+				_X = gridStart(this.Selection.Data2.Index);
 			else
-				_X = Page.X + Row.Get_CellInfo(this.Selection.Data2.Index - 1).X_grid_end;
+				_X = gridEnd(this.Selection.Data2.Index - 1);
 
+			if (bidiVisual)
+			{
+				[X_min, X_max] = [X_max, X_min].map(x => x === null ? null : this.MapTableX(x, Page.X));
+				_X = this.MapTableX(_X, Page.X);
+			}
 			this.Selection.Data2.Min = X_min;
 			this.Selection.Data2.Max = X_max;
 
@@ -5293,7 +5321,8 @@ CTable.prototype.Selection_SetEnd = function(X, Y, CurPage, MouseEvent)
 					else
 						Col = Row.Get_CellInfo(Index).StartGridCol;
 
-					var Dx = _X - (Page.X + this.TableSumGrid[Col - 1]);
+					const logicalX = this.MapTableX(_X, Page.X);
+					var Dx = logicalX - (Page.X + this.TableSumGrid[Col - 1]);
 
 					// Build a new selection for the table
 					var Rows_info = [];
@@ -5363,7 +5392,7 @@ CTable.prototype.Selection_SetEnd = function(X, Y, CurPage, MouseEvent)
 						var BeforeSpace2 = null;
 						if (0 === Col)
 						{
-							BeforeSpace2 = _X - Page.X;
+							BeforeSpace2 = logicalX - Page.X;
 
 							if (BeforeSpace2 < 0)
 							{
@@ -5377,9 +5406,9 @@ CTable.prototype.Selection_SetEnd = function(X, Y, CurPage, MouseEvent)
 						}
 
 						var BeforeSpace = null;
-						if (0 === Index && 0 != Col && _X < Page.X)
+						if (0 === Index && 0 != Col && logicalX < Page.X)
 						{
-							BeforeSpace = Page.X - _X;
+							BeforeSpace = Page.X - logicalX;
 							Page.X -= BeforeSpace;
 
 							if (true === this.Is_Inline())
@@ -5525,7 +5554,7 @@ CTable.prototype.Selection_SetEnd = function(X, Y, CurPage, MouseEvent)
 						var BeforeSpace2 = null;
 						if (0 === Col)
 						{
-							BeforeSpace2 = Page.X - _X;
+							BeforeSpace2 = Page.X - logicalX;
 
 							if (-BeforeSpace2 > this.TableSumGrid[0])
 							{
@@ -5547,9 +5576,9 @@ CTable.prototype.Selection_SetEnd = function(X, Y, CurPage, MouseEvent)
 						}
 
 						var BeforeSpace = null;
-						if (0 === Index && 0 != Col && _X < Page.X)
+						if (0 === Index && 0 != Col && logicalX < Page.X)
 						{
-							BeforeSpace = Page.X - _X;
+							BeforeSpace = Page.X - logicalX;
 							Page.X -= BeforeSpace;
 							if (true === this.Is_Inline())
 								NewTableInd = NewTableInd - BeforeSpace;
@@ -8623,6 +8652,28 @@ CTable.prototype.Get_CompiledPr = function(bCopy)
 		return Pr; // Return a copy of the object so that nobody changes the style settings from outside
 	}
 };
+CTable.prototype.IsBidiVisual = function()
+{
+	return true === this.Get_CompiledPr(false).TablePr.BidiVisual;
+};
+// The grid and cell indices stay in document order. This mapping works in both directions.
+CTable.prototype.MapTableX = function(x, pageX = 0)
+{
+	if (!this.IsBidiVisual())
+		return x;
+
+	return pageX + this.TableSumGrid[this.TableSumGrid.length - 1] + (pageX - x);
+};
+CTable.prototype.GetVisualTableAlign = function()
+{
+	const align = this.Get_TableAlign();
+	if (!this.IsBidiVisual())
+		return align;
+
+	if (align_Left === align)
+		return align_Right;
+	return align_Right === align ? align_Left : align;
+};
 CTable.prototype.Get_Style = function()
 {
 	if ("undefined" != typeof(this.TableStyle))
@@ -10351,6 +10402,26 @@ CTable.prototype.Row_Remove2 = function()
 	return true;
 };
 /**
+ * The width that a cell has after the columns are deleted
+ * @param cellStart {number}
+ * @param cellEnd {number} the last grid column of the cell
+ * @param start {number}
+ * @param end {number} the last grid column to delete
+ * @returns {number} -1 if the cell is deleted
+ */
+CTable.prototype.private_GetWidthWithoutColumns = function(cellStart, cellEnd, start, end)
+{
+	let width = this.TableSumGrid[cellEnd] - this.TableSumGrid[cellStart - 1];
+	if (cellStart > end || cellEnd < start)
+		return width;
+
+	// On a slide a merged cell that reaches outside of the columns only gets narrower
+	if (!this.bPresentation || (cellStart >= start && cellEnd <= end))
+		return -1;
+
+	return width - (this.TableSumGrid[Math.min(cellEnd, end)] - this.TableSumGrid[Math.max(cellStart, start) - 1]);
+};
+/**
  * Deleting a column either by the Selection, or by the current cell
  *
  * IMPORTANT:
@@ -10421,15 +10492,11 @@ CTable.prototype.RemoveTableColumn = function()
 			var Cur_Grid_start = Row.Get_CellInfo(CurCell).StartGridCol;
 			var Cur_Grid_end   = Cur_Grid_start + Cell.Get_GridSpan() - 1;
 
-			if (Cur_Grid_start <= Grid_end && Cur_Grid_end >= Grid_start)
-			{
+			var W = this.private_GetWidthWithoutColumns(Cur_Grid_start, Cur_Grid_end, Grid_start, Grid_end);
+			if (W < 0)
 				Delete_info[CurRow].push(CurCell);
-			}
 			else
-			{
-				var W = this.TableSumGrid[Cur_Grid_end] - this.TableSumGrid[Cur_Grid_start - 1];
 				Rows_info[CurRow].push({W : W, Type : 0, GridSpan : 1});
-			}
 		}
 	}
 
@@ -14148,39 +14215,27 @@ CTable.prototype.Update_TableMarkupFromRuler = function(NewMarkup, bCol, Index)
 	{
 		var RowIndex = NewMarkup.Internal.RowIndex;
 		var Row      = this.Content[RowIndex];
-		var Col      = 0;
-
-		var Dx = 0;
-
-		// there is 1 more border than there are cells in the row
-		if (Index === NewMarkup.Cols.length)
-		{
-			Col = Row.Get_CellInfo(Index - 1).StartGridCol + Row.Get_Cell(Index - 1).Get_GridSpan();
-
-			Dx = NewMarkup.Cols[Index - 1] - this.Markup.Cols[Index - 1];
-		}
-		else
-		{
-			Col = Row.Get_CellInfo(Index).StartGridCol;
-
-			if (0 != Index)
-				Dx = NewMarkup.Cols[Index - 1] - this.Markup.Cols[Index - 1];
-			else
-				Dx = NewMarkup.X - this.Markup.X;
-		}
+		const count = NewMarkup.Cols.length;
+		const bidiVisual = this.IsBidiVisual();
+		const visualDelta = Index === 0 ? NewMarkup.X - this.Markup.X : NewMarkup.Cols[Index - 1] - this.Markup.Cols[Index - 1];
+		const Dx = bidiVisual ? -visualDelta : visualDelta;
+		Index = bidiVisual ? count - Index : Index;
+		const Col = Index === count
+			? Row.Get_CellInfo(Index - 1).StartGridCol + Row.Get_Cell(Index - 1).Get_GridSpan()
+			: Row.Get_CellInfo(Index).StartGridCol;
 
 		if (0 === Dx)
 			return;
 
 		if (0 === Col)
 		{
-			Dx = this.Markup.X - NewMarkup.X;
-			this.X_origin -= Dx;
+			const edgeDelta = bidiVisual ? visualDelta : NewMarkup.X - this.Markup.X;
+			this.X_origin += edgeDelta;
 
 			if (true === this.Is_Inline())
 			{
 				this.Set_TableAlign(align_Left);
-				this.Set_TableInd(TablePr.TableInd - Dx);
+				this.Set_TableInd(TablePr.TableInd + (bidiVisual ? -edgeDelta : edgeDelta));
 				this.private_SetTableLayoutFixedAndUpdateCellsWidth(-1);
 				this.SetTableGrid(this.private_CopyTableGridCalc());
 			}
@@ -14360,7 +14415,7 @@ CTable.prototype.Update_TableMarkupFromRuler = function(NewMarkup, bCol, Index)
 CTable.prototype.DistributeTableCells = function(isHorizontally)
 {
 	if (isHorizontally)
-		return this.DistributeColumns();
+		return this.bPresentation ? this.private_DistributeGridColumns() : this.DistributeColumns();
 	else
 		return this.DistributeRows();
 };
@@ -14553,7 +14608,8 @@ CTable.prototype.private_GetCellByXY = function(X, Y, PageIndex)
 	var Page      = this.Pages[CurPage];
 	var ColsCount = this.TableGridCalc.length;
 
-	var twX     = AscCommon.MMToTwips(X);
+	var isBidi = this.IsBidiVisual();
+	var twX     = AscCommon.MMToTwips(this.MapTableX(X, Page.X));
 	var twPageX = AscCommon.MMToTwips(Page.X);
 	if (twX >= twPageX)
 	{
@@ -14561,7 +14617,7 @@ CTable.prototype.private_GetCellByXY = function(X, Y, PageIndex)
 		{
 			var twColStart = AscCommon.MMToTwips(Page.X + this.TableSumGrid[CurGrid - 1]);
 			var twColEnd   = AscCommon.MMToTwips(Page.X + this.TableSumGrid[CurGrid]);
-			if (twColStart <= twX && twX < twColEnd)
+			if (isBidi ? twColStart < twX && twX <= twColEnd : twColStart <= twX && twX < twColEnd)
 				break;
 		}
 	}
@@ -15337,12 +15393,8 @@ CTable.prototype.private_ResolveBordersConflict = function(oBorder1, oBorder2, i
 		}
 	}
 
-	// TODO: As soon as we implement drawing of more than just simple borders,
-	//       add handling here. W_b = Border.Size * Border_Num,
-	//       where Border_Num depends on Border.Value
-
-	var W_b_1 = oBorder1.Size;
-	var W_b_2 = oBorder2.Size;
+	var W_b_1 = oBorder1.GetLineWidth();
+	var W_b_2 = oBorder2.GetLineWidth();
 	if (W_b_1 > W_b_2)
 		return oBorder1;
 	else if (W_b_2 > W_b_1)
@@ -15666,7 +15718,10 @@ CTable.prototype.private_UpdateTableMarkup = function(nRowIndex, nCellIndex, nCu
 	var nCellsCount  = oRow.GetCellsCount();
 	var nGridBefore  = oRow.GetBefore().Grid;
 
-	this.Markup.X += this.TableSumGrid[nGridBefore - 1];
+	const bidiVisual = this.IsBidiVisual();
+	this.Markup.X += bidiVisual && nCellsCount
+		? oRow.GetCellInfo(nCellsCount - 1).X_grid_start
+		: this.TableSumGrid[nGridBefore - 1];
 	this.Markup.Cols    = [];
 	this.Markup.Margins = [];
 
@@ -15695,6 +15750,14 @@ CTable.prototype.private_UpdateTableMarkup = function(nRowIndex, nCellIndex, nCu
 			nMarginRight += nCellSpacing / 2;
 
 		this.Markup.Margins.push({Left : nMarginLeft, Right : nMarginRight});
+	}
+
+	if (bidiVisual)
+	{
+		this.Markup.Cols.reverse();
+		this.Markup.Margins.reverse();
+		for (const margins of this.Markup.Margins)
+			[margins.Left, margins.Right] = [margins.Right, margins.Left];
 	}
 
 	// Determine which rows fall onto this page
@@ -15770,8 +15833,9 @@ CTable.prototype.private_CheckHitInBorder = function(X, Y, nCurPage)
 
 	var oPage = this.Pages[nCurPage];
 
-	var X_cell_start = oPage.X + oCellInfo.X_grid_start;
-	var X_cell_end   = oPage.X + oCellInfo.X_grid_end;
+	X = this.MapTableX(X, oPage.X);
+	var X_cell_start = oPage.X + this.TableSumGrid[oCellInfo.StartGridCol - 1];
+	var X_cell_end   = oPage.X + this.TableSumGrid[oCellInfo.StartGridCol + oCell.GetGridSpan() - 1];
 
 	var Y_cell_start = this.RowsInfo[nCurRow].Y[nCurPage];
 	var Y_cell_end   = this.RowsInfo[nCurRow + nVMergeCountOnPage - 1].Y[nCurPage] + this.RowsInfo[nCurRow + nVMergeCountOnPage - 1].H[nCurPage];
@@ -16136,6 +16200,9 @@ CTable.prototype.Internal_CompareBorders2 = function(Border1, Border2)
 	else
 		ResultBorder.Value = Border1.Value;
 
+	if (Border1.IsEqualType(Border2))
+		ResultBorder.CopyType(Border1);
+
 	if (Border1.Size != Border2.Size)
 		ResultBorder.Size = undefined;
 	else
@@ -16150,7 +16217,7 @@ CTable.prototype.Internal_CompareBorders2 = function(Border1, Border2)
 };
 CTable.prototype.Internal_CompareBorders3 = function(Border1, Border2)
 {
-	if (Border1.Value != Border2.Value)
+	if (Border1.Value != Border2.Value || !Border2.IsEqualType(Border1))
 		return false;
 
 	if (Border1.Size != Border2.Size)
@@ -16160,6 +16227,96 @@ CTable.prototype.Internal_CompareBorders3 = function(Border1, Border2)
 		return false;
 
 	return true;
+};
+/**
+ * @param {?CBorders} oBorders - from the table properties
+ * @returns {boolean} false if no borders or only diagonals are given
+ */
+CTable.prototype.private_HasSideBorders = function(oBorders)
+{
+	return !!(oBorders && (oBorders.Left || oBorders.Top || oBorders.Right || oBorders.Bottom || oBorders.InsideH || oBorders.InsideV));
+};
+/**
+ * Sets the diagonal borders of the selected cells
+ * @param {?CBorders} oBorders - from the table properties
+ * @returns {boolean} false if no diagonals are given
+ */
+CTable.prototype.private_SetCellsDiagonals = function(oBorders)
+{
+	if (!oBorders || (!oBorders.TL2BR && !oBorders.TR2BL))
+		return false;
+
+	var arrCells = this.private_GetCellsForDiagonals();
+	for (var nIndex = 0, nCount = arrCells.length; nIndex < nCount; ++nIndex)
+	{
+		if (oBorders.TL2BR)
+			arrCells[nIndex].SetDiagonalBorder(oBorders.TL2BR, false);
+		if (oBorders.TR2BL)
+			arrCells[nIndex].SetDiagonalBorder(oBorders.TR2BL, true);
+	}
+	return true;
+};
+/**
+ * The cells that diagonal borders apply to: the selected cells, or the current cell.
+ * A vertically merged cell is returned once, as its first cell.
+ * @returns {CTableCell[]}
+ */
+CTable.prototype.private_GetCellsForDiagonals = function()
+{
+	var arrPos = [];
+	if (true === this.Selection.Use && table_Selection_Cell === this.Selection.Type && this.Selection.Data)
+		arrPos = this.Selection.Data;
+
+	// e.g. only the hidden part of a vertically merged cell is selected: then it is the current cell
+	if (!arrPos.length && this.CurCell)
+		arrPos = [{Row : this.CurCell.Row.Index, Cell : this.CurCell.Index}];
+
+	var arrCells = [];
+	for (var nIndex = 0, nCount = arrPos.length; nIndex < nCount; ++nIndex)
+	{
+		var oRow  = this.GetRow(arrPos[nIndex].Row);
+		var oCell = oRow ? oRow.GetCell(arrPos[nIndex].Cell) : null;
+		if (!oCell)
+			continue;
+
+		if (vmerge_Continue === oCell.GetVMerge())
+			oCell = this.Internal_Get_StartMergedCell(arrPos[nIndex].Row, oRow.GetCellInfo(arrPos[nIndex].Cell).StartGridCol, oCell.GetGridSpan());
+
+		if (oCell && -1 === arrCells.indexOf(oCell))
+			arrCells.push(oCell);
+	}
+	return arrCells;
+};
+/**
+ * The diagonal border of the selected cells for the table properties
+ * @param {boolean} isUp
+ * @returns {?CDocumentBorder} a border with Value none if no cell has it, null if the cells differ
+ */
+CTable.prototype.private_GetCellsDiagonalForProps = function(isUp)
+{
+	var arrCells = this.private_GetCellsForDiagonals();
+	var oResult  = undefined;
+	for (var nIndex = 0, nCount = arrCells.length; nIndex < nCount; ++nIndex)
+	{
+		var oBorder = arrCells[nIndex].GetDiagonalBorder(isUp);
+		if (!oBorder)
+		{
+			oBorder = new CDocumentBorder();
+			oBorder.Value = border_None;
+		}
+
+		if (undefined === oResult)
+			oResult = oBorder;
+		else if (!oResult.IsEqual(oBorder))
+			return null;
+	}
+
+	if (undefined === oResult)
+	{
+		oResult = new CDocumentBorder();
+		oResult.Value = border_None;
+	}
+	return oResult.Copy();
 };
 CTable.prototype.Internal_CheckNullBorder = function(Border)
 {
@@ -16416,7 +16573,9 @@ CTable.prototype.private_UpdateTableRulerOnBorderMove = function(Pos)
 	// on another page of this table, and there the Markup may be completely different. At the end of the border movement
 	// the selection will be updated, and the Markup will be updated by the current cursor position.
 	this.private_UpdateTableMarkup(this.Selection.Data2.Pos.Row, this.Selection.Data2.Pos.Cell, this.Selection.Data2.PageNum);
-	this.DrawingDocument.UpdateTableRuler(this.Selection.Data2.bCol, this.Selection.Data2.Index, Pos);
+	const column = this.Selection.Data2.bCol;
+	const index = column && this.IsBidiVisual() ? this.Markup.Cols.length - this.Selection.Data2.Index : this.Selection.Data2.Index;
+	this.DrawingDocument.UpdateTableRuler(column, index, Pos);
 
 	return Pos;
 };
@@ -18551,20 +18710,20 @@ CTable.prototype.GetMinWidth = function(isReturnByColumns)
 				nCellMarginsRightW = oCellMargins.Right.W;
 
 				if (border_None !== oCellRBorder.Value)
-					nCellMarginsRightW += oCellRBorder.Size;
+					nCellMarginsRightW += oCellRBorder.GetLineWidth();
 
 				if (border_None !== oCellLBorder.Value)
-					nCellMarginsLeftW += oCellLBorder.Size;
+					nCellMarginsLeftW += oCellLBorder.GetLineWidth();
 			}
 			else
 			{
 				if (border_None !== oCellRBorder.Value)
-					nCellMarginsRightW += Math.max(oCellRBorder.Size / 2, oCellMargins.Right.W);
+					nCellMarginsRightW += Math.max(oCellRBorder.GetLineWidth() / 2, oCellMargins.Right.W);
 				else
 					nCellMarginsRightW += oCellMargins.Right.W;
 
 				if (border_None !== oCellLBorder.Value)
-					nCellMarginsLeftW += Math.max(oCellLBorder.Size / 2, oCellMargins.Left.W);
+					nCellMarginsLeftW += Math.max(oCellLBorder.GetLineWidth() / 2, oCellMargins.Left.W);
 				else
 					nCellMarginsLeftW += oCellMargins.Left.W;
 			}
@@ -18624,11 +18783,11 @@ CTable.prototype.GetMinHeight = function()
 			var oCellBBorder  = oCell.GetBorder(2);
 
 
-			if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.Size)
-				nMaxTopBorder = oCellTBorder.Size;
+			if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.GetLineWidth())
+				nMaxTopBorder = oCellTBorder.GetLineWidth();
 
-			if (border_None !== oCellBBorder.Value && nMaxBottomBorder < oCellBBorder.Size)
-				nMaxBottomBorder = oCellBBorder.Size;
+			if (border_None !== oCellBBorder.Value && nMaxBottomBorder < oCellBBorder.GetLineWidth())
+				nMaxBottomBorder = oCellBBorder.GetLineWidth();
 
 			if (nMaxTopMargin < oCellMargins.Top.W)
 				nMaxTopMargin = oCellMargins.Top.W;
@@ -18687,8 +18846,8 @@ CTable.prototype.GetMinRowHeight = function(nCurRow)
 		var oCellTBorder = oCell.GetBorder(0);
 		var oCellBBorder = oCell.GetBorder(2);
 
-		if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.Size)
-			nMaxTopBorder = oCellTBorder.Size;
+		if (border_None !== oCellTBorder.Value && nMaxTopBorder < oCellTBorder.GetLineWidth())
+			nMaxTopBorder = oCellTBorder.GetLineWidth();
 
 		if (nMaxTopMargin < oCellMargins.Top.W)
 			nMaxTopMargin = oCellMargins.Top.W;
@@ -19046,30 +19205,102 @@ CTable.prototype.SetColumnWidth = function(nWidth)
 	if (nWidth > 558.8)
 		nWidth = 558.8;
 
-	var arrSelectedCells = this.GetSelectionArray();
+	this.private_SetGridColumnsWidth(this.GetSelectionArray(), nWidth);
+};
+/**
+ * @param cell {{Row : number, Cell : number}}
+ * @returns {{start : number, end : number}} the grid columns of the cell, without the end
+ */
+CTable.prototype.private_GetGridRange = function(cell)
+{
+	let row   = this.GetRow(cell.Row);
+	let start = row.GetBefore().Grid;
+	for (let curCell = 0; curCell < cell.Cell; ++curCell)
+		start += row.GetCell(curCell).GetGridSpan();
+	return {start : start, end : start + row.GetCell(cell.Cell).GetGridSpan()};
+};
+CTable.prototype.private_GetGridCopy = function()
+{
+	return (this.TableGridCalc.length ? this.TableGridCalc : this.TableGrid).slice();
+};
+/**
+ * Set the width of the grid columns of the cells. A cell that covers more columns gets the sum of their widths
+ * @param cells {{Row : number, Cell : number}[]}
+ * @param width {number}
+ */
+CTable.prototype.private_SetGridColumnsWidth = function(cells, width)
+{
+	let grid    = this.private_GetGridCopy();
+	let changed = {};
+	let ranges  = cells.map(cell => this.private_GetGridRange(cell));
 
-	var oCells = {};
-	for (var nIndex = 0, nCount = arrSelectedCells.length; nIndex < nCount; ++nIndex)
-	{
-		var nCurCell = arrSelectedCells[nIndex].Cell;
-		if (!oCells[nCurCell])
-			oCells[nCurCell] = 1;
-	}
+	ranges.filter(range => range.end - range.start === 1).forEach(range => {
+		grid[range.start]    = width;
+		changed[range.start] = true;
+	});
 
-	var arrRowsInfo = this.private_GetRowsInfo();
-	for (var nCurRow = 0, nCount = arrRowsInfo.length; nCurRow < nCount; ++nCurRow)
-	{
-		var nAdd = -1 === arrRowsInfo[nCurRow][0].Type ? 1 : 0;
-
-		for (var nCurCell in oCells)
+	// A merged cell shares its new width among its columns, unless some of them got their own
+	ranges.filter(range => range.end - range.start > 1).forEach(({start, end}) => {
+		let sum = 0, own = false;
+		for (let col = start; col < end; ++col)
 		{
-			var _nCurCell = nCurCell | 0;
-			if (arrRowsInfo[nCurRow][_nCurCell + nAdd])
-				arrRowsInfo[nCurRow][_nCurCell + nAdd].W = nWidth;
+			sum += grid[col];
+			own = own || changed[col];
+		}
+		for (let col = start; col < end && !own && sum > 0; ++col)
+		{
+			grid[col] *= width / sum;
+			changed[col] = true;
+		}
+	});
+
+	this.private_ApplyGridWidths(grid);
+};
+/**
+ * Give all the grid columns of the selected cells the same width, or all columns if no cells are selected
+ * @returns {boolean}
+ */
+CTable.prototype.private_DistributeGridColumns = function()
+{
+	let isApplyToAll = this.ApplyToAll;
+	if (!this.Selection.Use || table_Selection_Text === this.Selection.Type)
+		this.ApplyToAll = true;
+	let cells = this.GetSelectionArray();
+	this.ApplyToAll = isApplyToAll;
+
+	let grid   = this.private_GetGridCopy();
+	let ranges = cells.map(cell => this.private_GetGridRange(cell));
+	let start  = Math.min(...ranges.map(range => range.start));
+	let end    = Math.max(...ranges.map(range => range.end));
+	if (end - start <= 1)
+		return false;
+
+	let width = grid.slice(start, end).reduce((sum, value) => sum + value, 0) / (end - start);
+	this.private_ApplyGridWidths(grid.fill(width, start, end));
+	return true;
+};
+/**
+ * Give every cell the width of the grid columns that it covers
+ * @param grid {number[]}
+ */
+CTable.prototype.private_ApplyGridWidths = function(grid)
+{
+	let width    = (start, end) => grid.slice(start, end).reduce((sum, value) => sum + value, 0);
+	let rowsInfo = this.private_GetRowsInfo();
+	for (let curRow = 0; curRow < rowsInfo.length; ++curRow)
+	{
+		let row = this.GetRow(curRow);
+		let add = -1 === rowsInfo[curRow][0].Type ? 1 : 0;
+		if (add)
+			rowsInfo[curRow][0].W = width(0, row.GetBefore().Grid);
+
+		for (let curCell = 0; curCell < row.GetCellsCount(); ++curCell)
+		{
+			let range = this.private_GetGridRange({Row : curRow, Cell : curCell});
+			rowsInfo[curRow][curCell + add].W = width(range.start, range.end);
 		}
 	}
-
-	this.private_CreateNewGrid(arrRowsInfo);
+	this.private_CreateNewGrid(rowsInfo);
 };
 /**
  * Set the height of the current row

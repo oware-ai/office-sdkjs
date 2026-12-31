@@ -95,6 +95,7 @@ AscDFH.changesFactory[AscDFH.historyitem_ParaRun_Ligatures]             = CChang
 AscDFH.changesFactory[AscDFH.historyitem_ParaRun_CS]                    = CChangesRunCS;
 AscDFH.changesFactory[AscDFH.historyitem_ParaRun_RTL]                   = CChangesRunRTL;
 AscDFH.changesFactory[AscDFH.historyitem_ParaRun_MathMetaData]          = CChangesRunMathMetaData;
+AscDFH.changesFactory[AscDFH.historyitem_ParaRun_KeptValues]            = CChangesRunKeptValues;
 
 //----------------------------------------------------------------------------------------------------------------------
 // Dependency map of changes
@@ -189,7 +190,8 @@ AscDFH.changesRelationMap[AscDFH.historyitem_ParaRun_TextPr]            = [
 	AscDFH.historyitem_ParaRun_RFonts_EastAsia_Theme,
 	AscDFH.historyitem_ParaRun_Ligatures,
 	AscDFH.historyitem_ParaRun_CS,
-	AscDFH.historyitem_ParaRun_RTL
+	AscDFH.historyitem_ParaRun_RTL,
+	AscDFH.historyitem_ParaRun_KeptValues
 ];
 AscDFH.changesRelationMap[AscDFH.historyitem_ParaRun_Unifill]           = [AscDFH.historyitem_ParaRun_TextPr, AscDFH.historyitem_ParaRun_Unifill];
 AscDFH.changesRelationMap[AscDFH.historyitem_ParaRun_Shd]               = [AscDFH.historyitem_ParaRun_TextPr, AscDFH.historyitem_ParaRun_Shd];
@@ -253,6 +255,10 @@ AscDFH.changesRelationMap[AscDFH.historyitem_ParaRun_RTL] = [
 	AscDFH.historyitem_ParaRun_RTL
 ];
 AscDFH.changesRelationMap[AscDFH.historyitem_ParaRun_MathMetaData] = [AscDFH.historyitem_ParaRun_MathMetaData];
+AscDFH.changesRelationMap[AscDFH.historyitem_ParaRun_KeptValues] = [
+	AscDFH.historyitem_ParaRun_TextPr,
+	AscDFH.historyitem_ParaRun_KeptValues
+];
 
 /**
  * Common function for loading a change of text settings
@@ -1842,6 +1848,11 @@ CChangesRunTextPr.prototype.Merge = function(oChange)
 			this.New.Ligatures = oChange.New;
 			break
 		}
+		case AscDFH.historyitem_ParaRun_KeptValues:
+		{
+			this.New.Kept = oChange.New;
+			break;
+		}
 	}
 
 	return true;
@@ -2718,6 +2729,32 @@ CChangesRunFontSizeCS.prototype.private_SetValue = function(Value)
 CChangesRunFontSizeCS.prototype.Load = private_ParaRunChangesLoadTextPr;
 CChangesRunFontSizeCS.prototype.Merge = private_ParaRunChangesOnMergeTextPr;
 CChangesRunFontSizeCS.prototype.CheckLock = private_ParagraphContentChangesCheckLock;
+/**
+ * @constructor
+ * @extends {AscDFH.CChangesBaseObjectProperty}
+ */
+function CChangesRunKeptValues(Class, Old, New, Color)
+{
+	AscDFH.CChangesBaseObjectProperty.call(this, Class, Old, New, Color);
+}
+CChangesRunKeptValues.prototype = Object.create(AscDFH.CChangesBaseObjectProperty.prototype);
+CChangesRunKeptValues.prototype.constructor = CChangesRunKeptValues;
+CChangesRunKeptValues.prototype.Type = AscDFH.historyitem_ParaRun_KeptValues;
+CChangesRunKeptValues.prototype.private_CreateObject = function()
+{
+	return new AscWord.KeptValues();
+};
+CChangesRunKeptValues.prototype.private_SetValue = function(Value)
+{
+	const run = this.Class;
+	run.Pr.Kept = Value;
+
+	run.Recalc_CompiledPr(true);
+	run.private_UpdateTrackRevisionOnChangeTextPr(false);
+};
+CChangesRunKeptValues.prototype.Load = private_ParaRunChangesLoadTextPr;
+CChangesRunKeptValues.prototype.Merge = private_ParaRunChangesOnMergeTextPr;
+CChangesRunKeptValues.prototype.CheckLock = private_ParagraphContentChangesCheckLock;
 /**
  * @constructor
  * @extends {AscDFH.CChangesBaseLongProperty}

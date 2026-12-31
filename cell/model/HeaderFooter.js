@@ -2352,6 +2352,19 @@ function (window, undefined) {
 
 	};
 
+	// The pictures themselves are never changed, only replaced, so both sheets can have the same ones
+	CLegacyDrawingHF.prototype.clone = function (ws) {
+		const res = new CLegacyDrawingHF(ws);
+		Object.assign(res, this, {ws: ws});
+		res.drawings = this.drawings.map(function (drawing) {
+			const copy = new CLegacyDrawingHFDrawing();
+			copy.id = drawing.id;
+			copy.graphicObject = drawing.graphicObject;
+			return copy;
+		});
+		return res;
+	};
+
 	CLegacyDrawingHF.prototype.addPictures = function (picturesMap, notDeletePictures) {
 		let t = this;
 		let api = window["Asc"]["editor"];
@@ -2413,7 +2426,7 @@ function (window, undefined) {
 		for (let i = 0; i < this.drawings.length; i++) {
 			if (this.drawings[i].id === picture.id) {
 
-				this.drawings.splice(i);
+				this.drawings.splice(i, 1);
 				break;
 			}
 		}

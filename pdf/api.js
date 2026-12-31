@@ -367,6 +367,10 @@
 	PDFEditorApi.prototype.sync_CanUndoCallback = function(canUndo) {
 		this.sendEvent("asc_onCanUndo", canUndo);
 	};
+	// Steps of a person who isn't alone in the file can only be undone here
+	PDFEditorApi.prototype.canRedoOwnStep = function() {
+		return false;
+	};
 	PDFEditorApi.prototype.sync_CanRedoCallback = function(canRedo) {
 		if (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser()) {
 			canRedo = false;
@@ -3851,7 +3855,7 @@
 	PDFEditorApi.prototype.put_TextPrFontName = function(name) {
 		var loader   = AscCommon.g_font_loader;
 		var fontinfo = AscFonts.g_fontApplication.GetFontInfo(name);
-		var isasync  = loader.LoadFont(fontinfo);
+		var isasync  = loader.LoadFont(fontinfo, this.asyncFontEndLoaded, {Name : name});
 
 		if (false === isasync) {
 			let oDoc = this.getPDFDoc();

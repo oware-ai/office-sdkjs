@@ -171,6 +171,27 @@ function CCommentData()
         }
     };
 
+    /**
+     * What the interface doesn't know of a comment that it changes
+     * @param {CCommentData} oldData
+     */
+    this.KeepFileData = function(oldData)
+    {
+        if (this.m_sUserId === oldData.m_sUserId && !this.m_sProviderId)
+            this.m_sProviderId = oldData.m_sProviderId;
+        if (this.m_sUserName === oldData.m_sUserName && !this.m_sInitials)
+            this.m_sInitials = oldData.m_sInitials;
+
+        const read = data => ({name : data.m_sUserName, text : data.m_sText, times : [data.m_sTime, data.m_sOOTime]});
+        AscCommon.matchReplies(oldData.m_aReplies, this.m_aReplies, read).forEach((oldReply, index) =>
+        {
+            if (!oldReply)
+                return;
+            this.m_aReplies[index].m_nDurableId = oldReply.m_nDurableId;
+            this.m_aReplies[index].KeepFileData(oldReply);
+        });
+    };
+
     this.Write_ToBinary2 = function(Writer)
     {
         // String            : m_sText
@@ -804,6 +825,7 @@ function CCommentDrawingRect(X, Y, W, H, CommentId, InvertTransform)
     this.m_arrCommentsById = {};    // associative array
     this.m_sCurrent        = null;  // current comment
 	this.m_arrComments     = [];    // Array
+	this.m_oFileContents   = {};    // Content of comments from the file, by durable id
 
     this.Pages = [];
 
@@ -888,6 +910,47 @@ function CCommentDrawingRect(X, Y, W, H, CommentId, InvertTransform)
     // Add this class to the Id table (must be at the end of the constructor)
 	AscCommon.g_oTableId.Add( this, this.Id );
 }
+	/**
+	 * Remember the content a comment has in the file, because the editor has only its text
+	 * @param {CCommentData} data
+	 * @param {string} content - base64
+	 * @param {number[]} [numPositions] - where the content has the number of a list
+	 * @param {object} [numbers] - the lists of the file by their numbers
+	 */
+	CComments.prototype.SetFileContent = function(data, content, numPositions, numbers)
+	{
+		if (null === data.m_nDurableId)
+			return;
+
+		const bytes = AscCommon.Base64.decode(content);
+		const lists = (numPositions || []).map(pos =>
+		{
+			const num = numbers[bytes[pos] | bytes[pos + 1] << 8 | bytes[pos + 2] << 16 | bytes[pos + 3] << 24];
+			return {pos : pos, id : num ? num.GetId() : null};
+		});
+		if (lists.every(list => null !== list.id))
+			this.m_oFileContents[data.m_nDurableId] = {text : data.m_sText, bytes : bytes, lists : lists};
+	};
+	/**
+	 * @param {CCommentData} data
+	 * @param {object} [numIdMap] - the numbers that the lists get in the new file, by their ids
+	 * @returns {?{text : string, bytes : Uint8Array}} the content and the text it had, null if a list is gone or there is no text anymore
+	 */
+	CComments.prototype.GetFileContent = function(data, numIdMap)
+	{
+		const item = null !== data.m_nDurableId ? this.m_oFileContents[data.m_nDurableId] : null;
+		if (!item || item.text !== data.m_sText && !data.m_sText
+			|| !item.lists.every(list => numIdMap && numIdMap[list.id]))
+			return null;
+
+		const bytes = item.bytes.slice();
+		item.lists.forEach(list =>
+		{
+			for (let i = 0; i < 4; ++i)
+				bytes[list.pos + i] = numIdMap[list.id] >> 8 * i & 0xFF;
+		});
+		return {text : item.text, bytes : bytes};
+	};
 	CComments.prototype.isUse = function()
 	{
 		return this.Is_Use();

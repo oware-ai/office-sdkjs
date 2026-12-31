@@ -1104,25 +1104,12 @@
 		return this.isDocumentModify;
 	};
 	
-	asc_docs_api.prototype.asc_getCanUndo = function()
-	{
-		if (!this.canUndoRedoByRestrictions())
-			return false;
-		
-		if (AscCommon.History.Can_Undo())
-			return true;
-		
-		if (AscCommon.CollaborativeEditing && AscCommon.CollaborativeEditing.Is_Fast() && !AscCommon.CollaborativeEditing.Is_SingleUser())
-			return AscCommon.CollaborativeEditing.CanUndo();
-		
-		return false;
-	};
 	asc_docs_api.prototype.asc_getCanRedo = function()
 	{
 		if (!this.canUndoRedoByRestrictions())
 			return false;
 		
-		return AscCommon.History.Can_Redo();
+		return AscCommon.History.Can_Redo() || this.canRedoOwnStep();
 	};
 
 	asc_docs_api.prototype.sync_BeginCatchSelectedElements = function()
@@ -2762,9 +2749,7 @@ background-repeat: no-repeat;\
 
 		if (this.forceSaveUndoRequest)
 		{
-			AscCommon.CollaborativeEditing.Set_GlobalLock(false);
-			AscCommon.CollaborativeEditing.Undo();
-			this.forceSaveUndoRequest = false;
+			this.undoOrRedoOwnStep();
 		}
 		else if (this.forceSaveSendFormRequest)
 		{
@@ -3177,7 +3162,7 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype.sync_CanRedoCallback         = function(canRedo)
 	{
 		if (!this.canUndoRedoByRestrictions()
-			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser()))
+			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser() && !this.canRedoOwnStep()))
 			canRedo = false;
 
 		this.sendEvent("asc_onCanRedo", canRedo);
@@ -3560,7 +3545,7 @@ background-repeat: no-repeat;\
 	{
 		var loader   = AscCommon.g_font_loader;
 		var fontinfo = g_fontApplication.GetFontInfo(name);
-		var isasync  = loader.LoadFont(fontinfo);
+		var isasync  = loader.LoadFont(fontinfo, this.asyncFontEndLoaded, {Name : name});
 		if (false === isasync)
 		{
 			if (false === this.WordControl.m_oLogicDocument.Document_Is_SelectionLocked(AscCommon.changestype_Paragraph_TextProperties))
@@ -6056,6 +6041,14 @@ background-repeat: no-repeat;\
 
 		}
 	};
+	function SetDiagonalBordersUnifill(oBorders)
+	{
+		[oBorders.TL2BR, oBorders.TR2BL].forEach(function(oBorder)
+		{
+			if (oBorder && oBorder.Color)
+				oBorder.Unifill = AscFormat.CreateUnifillFromAscColor(oBorder.Color, 1);
+		});
+	}
 	asc_docs_api.prototype.tblApply = function(obj)
 	{
 		if (false === this.WordControl.m_oLogicDocument.Document_Is_SelectionLocked(changestype_Table_Properties))
@@ -6086,6 +6079,7 @@ background-repeat: no-repeat;\
 				{
 					obj.CellBorders.InsideV.Unifill = AscFormat.CreateUnifillFromAscColor(obj.CellBorders.InsideV.Color, 1);
 				}
+				SetDiagonalBordersUnifill(obj.CellBorders);
 			}
 			if (obj.CellsBackground && obj.CellsBackground.Color)
 			{
@@ -7610,6 +7604,9 @@ background-repeat: no-repeat;\
 		{
 			var CommentData = new AscCommon.CCommentData();
 			CommentData.Read_FromAscCommentData(AscCommentData);
+			const oldComment = oLogicDocument.Comments.Get_ById(Id);
+			if (oldComment)
+				CommentData.KeepFileData(oldComment.GetData());
 
 			oLogicDocument.StartAction(AscDFH.historydescription_Document_ChangeComment);
 			oLogicDocument.EditComment(Id, CommentData);
@@ -8082,9 +8079,10 @@ background-repeat: no-repeat;\
 					++_count;
 				}
 			}
-
-			_progress.ImagesCount  = _count;
-			_progress.CurrentImage = 0;
+			if (!this.ImageLoader.bIsAsyncLoadDocumentImages) {
+				_progress.ImagesCount  = _count;
+				_progress.CurrentImage = 0;
+			}
 		}
 	};
 	asc_docs_api.prototype.GenerateStyles                = function()
@@ -10005,7 +10003,7 @@ background-repeat: no-repeat;\
 		// If the name is empty, then we set its name to "F<column number>"
 		// If the name coincides, then we add a number to it so that the name becomes unique.
 
-		var UsedNames = {};
+		var UsedNames = Object.create(null); // without a prototype, so a column can be named constructor
 		for (var Pos = 0, Count = aFields.length; Pos < Count; Pos++)
 		{
 			if ("" === aFields[Pos])
@@ -10031,7 +10029,7 @@ background-repeat: no-repeat;\
 		for (var Index = 1, Count = aList.length; Index < Count; Index++)
 		{
 			var oSrcElement = aList[Index];
-			var oDstElement = {};
+			var oDstElement = Object.create(null); // without a prototype, so a column can be named __proto__
 			for (var FieldIndex = 0; FieldIndex < FieldsCount; FieldIndex++)
 			{
 				var sFieldName = aFields[FieldIndex];
@@ -10484,12 +10482,11 @@ background-repeat: no-repeat;\
 			return false;
 		
 		this.executeGroupActionsStart();
+		if (AscWord.startScript(logicDocument))
+			return true;
 
-		// We always allow executing the builder script, even if this is a viewer and the script changes the content
-		// At the end of the action, for the changes made, we check whether these changes may be kept
-		logicDocument.StartAction(AscDFH.historydescription_BuilderScript);
-		logicDocument.CheckActionLock();
-		return true;
+		this.executeGroupActionsEnd();
+		return false;
 	};
 	asc_docs_api.prototype._onEndBuilderScript = function(callback)
 	{
@@ -10498,12 +10495,15 @@ background-repeat: no-repeat;\
 		logicDocument.Recalculate();
 		logicDocument.UpdateSelection();
 		logicDocument.UpdateInterface();
-		let result = logicDocument.FinalizeAction();
-		if (callback)
-			callback(result);
 		
-		this.executeGroupActionsEnd();
-		return result;
+		let _t = this;
+		AscWord.endScript(logicDocument, function(result, refusal)
+		{
+			if (callback)
+				callback(result, refusal);
+			
+			_t.executeGroupActionsEnd();
+		});
 	};
 	//----------------------------------------------------------------------------------------------------------------------
 	// Working with fields

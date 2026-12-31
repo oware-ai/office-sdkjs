@@ -195,6 +195,7 @@
 				let nCurFontId = AscCommon.g_oTextMeasurer.GetCurrentFont();
 				if (nCurFontId)
 					nFontId = nCurFontId;
+				nUnicode = AscCommon.g_oTextMeasurer.GetCodePointInCurrentFont(nUnicode);
 			}
 		}
 
@@ -228,7 +229,7 @@
 	{
 		for (let nPos = 0, nCount = this.Buffer.length; nPos < nCount; ++nPos)
 		{
-			if (!nFontId.GetGIDByUnicode(this.GetCodePoint(this.Buffer[nPos])))
+			if (!nFontId.GetGIDByUnicode(AscCommon.g_oTextMeasurer.GetCodePointInCurrentFont(this.GetCodePoint(this.Buffer[nPos]))))
 				return false;
 		}
 

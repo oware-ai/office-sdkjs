@@ -11,4 +11,5 @@ Vendored copies in `vendor/`, built into the editors. Not tracked by Renovate, u
 
 Derived code outside `vendor/`, shipped with the editors:
 
+- symbol-fonts.js ([BSD-2-Clause](LICENSES/LicenseRef-dingbat-to-unicode.txt), [9eb2d1d](https://github.com/mwilliamson/dingbat-to-unicode/blob/9eb2d1d8b846/js/LICENSE), dingbat-to-unicode 1.0.1, the table of Unicode characters in `common/libfont/symbol-fonts.js`)
 - path-boolean.js ([MIT](LICENSES/LicenseRef-paperjs.txt), [v0.12.17](https://github.com/paperjs/paper.js/blob/v0.12.17/LICENSE.txt), paper.js 0.12.17, boolean path operations adapted in `common/Drawings/Format/path-boolean.js`)

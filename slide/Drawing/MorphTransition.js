@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 
 
@@ -1847,6 +1852,9 @@
         }
         return !oPlayer.isDrawingVisible(GetDrawingFormatId(oDrawing));
     };
+    function isVisibleDrawing(drawing) {
+        return !AscCommon.IsHiddenObj(drawing);
+    }
     CSlideMorphEffect.prototype.addBackgroundMorph = function() {
         this.pushMorphObject(new CStretchTextureTransform(this.texturesCache, -1, -1, new CBackgroundWrapper(this, this.slide1), new CBackgroundWrapper(this, this.slide2)));
     };
@@ -1854,8 +1862,8 @@
 
         //match objects
         this.addBackgroundMorph();
-        const aDrawings1 = this.slide1.getDrawingObjects();
-        const aDrawings2 = this.slide2.getDrawingObjects();
+        const aDrawings1 = this.slide1.getDrawingObjects().filter(isVisibleDrawing);
+        const aDrawings2 = this.slide2.getDrawingObjects().filter(isVisibleDrawing);
         const nDrawingsCount1 = aDrawings1.length;
         const nDrawingsCount2 = aDrawings2.length;
         const oMapPaired = {};
@@ -1936,8 +1944,8 @@
     };
     CSlideMorphEffect.prototype.generateTextBasedMorph = function(bLetter) {
         this.addBackgroundMorph();
-        const aDrawings1 = this.slide1.getDrawingObjects();
-        const aDrawings2 = this.slide2.getDrawingObjects();
+        const aDrawings1 = this.slide1.getDrawingObjects().filter(isVisibleDrawing);
+        const aDrawings2 = this.slide2.getDrawingObjects().filter(isVisibleDrawing);
         const aMorphedDrawings1 = this.createMatchArray(aDrawings1, bLetter);
         const aMorphedDrawings2 = this.createMatchArray(aDrawings2, bLetter);
         this.addComparisonMorph(aMorphedDrawings1, aMorphedDrawings2);
@@ -2057,5 +2065,6 @@
     window['AscCommonSlide'] = window['AscCommonSlide'] || {};
     window['AscCommonSlide'].CSlideMorphEffect = CSlideMorphEffect;
     window['AscCommonSlide'].CObjectForDrawArrayWrapper = CObjectForDrawArrayWrapper;
+    window['AscCommonSlide'].CWrapperBase = CWrapperBase;
     window['AscCommonSlide'].CWrapperDrawer = CWrapperDrawer;
 }) (window);

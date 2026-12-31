@@ -6033,7 +6033,7 @@ function (window, undefined) {
 				return new cError(cErrorType.not_numeric);
 			}
 
-			if (!(dateArray[0].type === cElementType.number) || !(valueArray[0].type === cElementType.number)) {
+			if (!dateArray.length || !(dateArray[0].type === cElementType.number) || !(valueArray[0].type === cElementType.number)) {
 				return new cError(cErrorType.wrong_value_type);
 			}
 

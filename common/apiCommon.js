@@ -1538,9 +1538,6 @@ function (window, undefined) {
 	asc_ChartSettings.prototype.getDataLabelsPos = function () {
 		return this.dataLabelsPos;
 	};
-	asc_ChartSettings.prototype.getErrorBarsValueType = function () {
-		return this.errorBarsValueType;
-	};
 	asc_ChartSettings.prototype.getTrendlineType = function () {
 		return this.trendlineType;
 	};
@@ -1865,6 +1862,76 @@ function (window, undefined) {
 		if (oLogicDocument) {
 			oLogicDocument.Recalculate();
 		}
+	};
+	asc_ChartSettings.prototype.setErrorBarsCustom = function (sPlus, sMinus) {
+		if (!this.chartSpace) {
+			return;
+		}
+
+		const selectedSeriesOnly = true;
+		const selectedSeries = selectedSeriesOnly && this.chartSpace.getSelectedSeries();
+		const seriesToProcess = selectedSeries ? [selectedSeries] : this.chartSpace.getAllSeries();
+		if (!seriesToProcess.length) {
+			return;
+		}
+
+		AscCommon.History.Create_NewPoint(AscDFH.historyitem_type_ChartSpace);
+		seriesToProcess.forEach(function (ser) {
+			if (!ser.errBars || !ser.errBars.length) {
+				ser.createAllErrBars(AscFormat.st_errvaltypeCUST);
+			}
+			for (let i = 0; i < ser.errBars.length; ++i) {
+				ser.errBars[i].setCustomValues(sPlus, sMinus);
+			}
+		});
+
+		this.updateChart();
+		const oLogicDocument = Asc.editor.getLogicDocument();
+		if (oLogicDocument) {
+			oLogicDocument.Recalculate();
+		}
+	};
+	asc_ChartSettings.prototype.getErrorBarsCustom = function () {
+		if (!this.chartSpace) {
+			return { plus: "={1}", minus: "={1}", plusValues: "1", minusValues: "1" };
+		}
+
+		const selectedSeries = this.chartSpace.getSelectedSeries();
+		const allSeries = this.chartSpace.getAllSeries();
+		const ser = selectedSeries || (allSeries && allSeries[0]);
+		if (ser && ser.errBars && ser.errBars.length && ser.errBars[0].errValType === AscFormat.st_errvaltypeCUST) {
+			const errBar = ser.errBars[0];
+			const aPlusVals = errBar.getCustomPlusValues();
+			const aMinusVals = errBar.getCustomMinusValues();
+			return {
+				plus: errBar.getCustomPlusFormula(),
+				minus: errBar.getCustomMinusFormula(),
+				plusValues: Array.isArray(aPlusVals) && aPlusVals.length ? aPlusVals.join("; ") : "",
+				minusValues: Array.isArray(aMinusVals) && aMinusVals.length ? aMinusVals.join("; ") : ""
+			};
+		}
+		return { plus: "={1}", minus: "={1}", plusValues: "1", minusValues: "1" };
+	};
+	asc_ChartSettings.prototype.getCustomErrorBarsValues = function (sVal) {
+		return AscFormat.CErrBars.prototype.getCustomValuePreview(sVal);
+	};
+	asc_ChartSettings.prototype.getErrorBarsValueType = function () {
+		if (!this.chartSpace) {
+			return null;
+		}
+
+		// undefined if the series have different ones
+		const selectedSeries = this.chartSpace.getSelectedSeries();
+		const types = (selectedSeries ? [selectedSeries] : this.chartSpace.getAllSeries() || []).map(function (ser) {
+			return ser.errBars && ser.errBars.length ? ser.errBars[0].errValType : null;
+		});
+		if (!types.length) {
+			return null;
+		}
+		return types.every(function (type) {return type === types[0];}) ? types[0] : undefined;
+	};
+	asc_ChartSettings.prototype.isValidErrorBarsCustom = function (sVal) {
+		return AscFormat.CErrBars.prototype.isValidCustomValue(sVal);
 	};
 	asc_ChartSettings.prototype.setDisplayGridlines = function (bShowHorMajor, bShowVerMajor, bShowHorMinor, bShowVerMinor) {
 		if (!this.chartSpace) {
@@ -4965,7 +5032,7 @@ function (window, undefined) {
 	asc_CFieldRegularFormatProperty.prototype.asc_putRegExp = function (v) {
 		this.regExp = v;
 	};
-	asc_CFieldSpecialFormatProperty.prototype.compare = function (pr) {
+	asc_CFieldRegularFormatProperty.prototype.compare = function (pr) {
 		if (this.regExp !== pr.regExp) {
 			this.regExp = null;
 		}
@@ -5010,7 +5077,7 @@ function (window, undefined) {
 	asc_CFieldValidateProperty.prototype.asc_putLessThen = function (v) {
 		this.lessThen = v;
 	};
-	asc_CFieldSpecialFormatProperty.prototype.compare = function (pr) {
+	asc_CFieldValidateProperty.prototype.compare = function (pr) {
 		if (this.greaterThen !== pr.greaterThen) {
 			this.greaterThen = null;
 		}
@@ -8525,6 +8592,11 @@ function (window, undefined) {
 	prot["setDisplayDataLabels"] = prot.setDisplayDataLabels;
 	prot["setDisplayDataTable"] = prot.setDisplayDataTable;
 	prot["setDisplayErrorBars"] = prot.setDisplayErrorBars;
+	prot["setErrorBarsCustom"] = prot.setErrorBarsCustom;
+	prot["getErrorBarsCustom"] = prot.getErrorBarsCustom;
+	prot["getErrorBarsValueType"] = prot.getErrorBarsValueType;
+	prot["isValidErrorBarsCustom"] = prot.isValidErrorBarsCustom;
+	prot["getCustomErrorBarsValues"] = prot.getCustomErrorBarsValues;
 	prot["setDisplayGridlines"] = prot.setDisplayGridlines;
 	prot["setDisplayLegend"] = prot.setDisplayLegend;
 	prot["setDisplayTrendlines"] = prot.setDisplayTrendlines;

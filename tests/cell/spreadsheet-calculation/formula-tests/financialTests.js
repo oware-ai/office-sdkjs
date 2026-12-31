@@ -18002,6 +18002,10 @@ $(function () {
 		oParser = new parserFormula('XNPV(0.1,{100,-200},{2958465,2958466})', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: XNPV(0.1,{100,-200},{2958465,2958466}) is parsed.');
 		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Bounded case: Number,Array. Maximum valid Excel dates (12/31/9999). 3 of 3 arguments used.');
+		// Case #7: Number,Area. Empty ranges. 3 of 3 arguments used.
+		oParser = new parserFormula('XNPV(0.1,Y900:Y905,Z900:Z905)', 'A2', ws);
+		assert.ok(oParser.parse(), 'Test: XNPV(0.1,Y900:Y905,Z900:Z905) is parsed.');
+		assert.strictEqual(oParser.calculate().getValue(), '#VALUE!', 'Test: Bounded case: Number,Area. Empty ranges. 3 of 3 arguments used.');
 
 
 	});

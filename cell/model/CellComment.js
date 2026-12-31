@@ -177,6 +177,89 @@ function (window, undefined) {
 		return this.nCol !== nColOld || this.nRow !== nRowOld;
 	};
 
+	/**
+	 * What a note (the comment of Excel before threads) had in the file, for writing it back. It is not changed after reading.
+	 * @constructor
+	 */
+	function CCommentNote() {
+		this.text = "";			// xml of the text
+		this.shape = "";		// xml of the shape
+		this.image = "";		// picture in the shape, base64
+		this.imageExt = "";
+		this.author = "";
+		this.plainText = "";	// text that the editor shows for it
+	}
+	CCommentNote.prototype.fields = ["text", "shape", "image", "imageExt", "author", "plainText"];
+	CCommentNote.prototype.Write_ToBinary2 = function (w) {
+		this.fields.forEach(function (name) {
+			w.WriteString2(this[name]);
+		}, this);
+	};
+	CCommentNote.prototype.Read_FromBinary2 = function (r) {
+		this.fields.forEach(function (name) {
+			this[name] = r.GetString2();
+		}, this);
+	};
+
+	/**
+	 * What a comment of a thread has in its text: the people, and the links as the xml of the file.
+	 * It is not changed after reading, a new text gets a new one.
+	 * @constructor
+	 */
+	function CCommentTextItems() {
+		this.mentions = [];	// {personId, id, start, length}
+		this.extLst = "";
+	}
+	CCommentTextItems.prototype.isEmpty = function () {
+		return 0 === this.mentions.length && !this.extLst;
+	};
+	/**
+	 * For a text that was changed. The people that are still in it stay
+	 * @param {string} oldText
+	 * @param {string} newText
+	 * @returns {?CCommentTextItems}
+	 */
+	CCommentTextItems.prototype.getForText = function (oldText, newText) {
+		if (oldText === newText) {
+			return this;
+		}
+		const res = new CCommentTextItems();
+		let last = 0;
+		this.mentions.forEach(function (mention) {
+			const name = oldText.substr(mention.start, mention.length);
+			const start = name ? newText.indexOf(name, last) : -1;
+			if (-1 !== start) {
+				res.mentions.push({personId: mention.personId, id: mention.id, start: start, length: mention.length});
+				last = start + mention.length;
+			}
+		});
+		return res.isEmpty() ? null : res;
+	};
+	CCommentTextItems.prototype.getWithNewIds = function () {
+		const res = new CCommentTextItems();
+		res.extLst = this.extLst;
+		res.mentions = this.mentions.map(function (mention) {
+			return {personId: mention.personId, id: AscCommon.CreateGUID(), start: mention.start, length: mention.length};
+		});
+		return res;
+	};
+	CCommentTextItems.prototype.Write_ToBinary2 = function (w) {
+		w.WriteLong(this.mentions.length);
+		this.mentions.forEach(function (mention) {
+			w.WriteString2(mention.personId);
+			w.WriteString2(mention.id);
+			w.WriteLong(mention.start);
+			w.WriteLong(mention.length);
+		});
+		w.WriteString2(this.extLst);
+	};
+	CCommentTextItems.prototype.Read_FromBinary2 = function (r) {
+		for (let count = r.GetLong(); count > 0; --count) {
+			this.mentions.push({personId: r.GetString2(), id: r.GetString2(), start: r.GetLong(), length: r.GetLong()});
+		}
+		this.extLst = r.GetString2();
+	};
+
 	/** @constructor */
 	function asc_CCommentData() {
 		this.bHidden = false;
@@ -200,6 +283,8 @@ function (window, undefined) {
 		this.m_sUserData = ""; 	// For compatibility with 'Word Comment Control'
 		this.aReplies = [];
 
+		this.note = null;	// CCommentNote, for a note of the file
+		this.textItems = null;	// CCommentTextItems
 		this.coords = null;
 	}
 
@@ -231,6 +316,8 @@ function (window, undefined) {
 		this.bDocument = comment.bDocument;
 		this.bSolved = comment.bSolved;
 		this.m_sUserData = comment.m_sUserData;
+		this.note = comment.note;
+		this.textItems = uniqueGuid && comment.textItems ? comment.textItems.getWithNewIds() : comment.textItems;
 		this.aReplies = [];
 
 		for (var i = 0; i < comment.aReplies.length; i++) {
@@ -327,7 +414,24 @@ function (window, undefined) {
 	asc_CCommentData.prototype.asc_putParent = function(obj) { this.oParent = obj; };
 	asc_CCommentData.prototype.asc_getParent = function() { return this.oParent; };
 
-	asc_CCommentData.prototype.asc_putText = function(val) { this.sText = val ? val.slice(0, Asc.c_oAscMaxCellOrCommentLength) : val; };
+	asc_CCommentData.prototype.asc_putText = function(val) {
+		const oldText = this.sText;
+		this.sText = val ? val.slice(0, Asc.c_oAscMaxCellOrCommentLength) : val;
+		if (this.textItems) {
+			this.textItems = this.textItems.getForText(oldText || "", this.sText || "");
+		}
+	};
+	/**
+	 * What the interface doesn't know of a reply that it makes anew
+	 * @param {asc_CCommentData} oldReply
+	 */
+	asc_CCommentData.prototype.keepFileData = function (oldReply) {
+		this.sGuid = oldReply.sGuid;
+		if (this.sUserId === oldReply.sUserId) {
+			this.sProviderId = oldReply.sProviderId;
+		}
+		this.textItems = oldReply.textItems && oldReply.textItems.getForText(oldReply.sText || "", this.sText || "");
+	};
 	asc_CCommentData.prototype.asc_getText = function() { return this.sText; };
 
 	asc_CCommentData.prototype.asc_putTime = function(val) { this.sTime = undefined !== val && null !== val ? val : ""; };
@@ -406,6 +510,14 @@ function (window, undefined) {
 			reply.Read_FromBinary2(r);
 			this.aReplies.push(reply);
 		}
+		if (r.GetBool()) {
+			this.note = new CCommentNote();
+			this.note.Read_FromBinary2(r);
+		}
+		if (r.GetBool()) {
+			this.textItems = new CCommentTextItems();
+			this.textItems.Read_FromBinary2(r);
+		}
 	};
 
 	asc_CCommentData.prototype.Write_ToBinary2 = function(w) {
@@ -428,6 +540,14 @@ function (window, undefined) {
 		w.WriteLong(this.aReplies.length);
 		for (var i = 0; i < this.aReplies.length; ++i) {
 			this.aReplies[i].Write_ToBinary2(w);
+		}
+		w.WriteBool(!!this.note);
+		if (this.note) {
+			this.note.Write_ToBinary2(w);
+		}
+		w.WriteBool(!!this.textItems);
+		if (this.textItems) {
+			this.textItems.Write_ToBinary2(w);
 		}
 	};
 
@@ -452,6 +572,12 @@ function (window, undefined) {
 		if (this.sText && this.sText.startsWith(prefix)) {
 			this.sText = this.sText.slice(prefix.length);
 		}
+	};
+	/**
+	 * Notes stay notes. A note can't have replies or be resolved, with these it becomes a threaded comment.
+	 */
+	asc_CCommentData.prototype.isNote = function () {
+		return !!this.note && 0 === this.aReplies.length && !this.bSolved;
 	};
 	asc_CCommentData.prototype.isValidThreadComment = function () {
 		//CT_ThreadedComment.personId, CT_ThreadedComment.id, CT_Person.id also required but they generated
@@ -741,8 +867,10 @@ CCellCommentator.prototype.updateCommentsDependencies = function(bInsert, operTy
 
 			if (changeArray.length)
 				t.model.workbook.handlers.trigger("asc_onChangeComments", changeArray);
-			if (removeArray.length)
+			if (removeArray.length) {
 				t.model.workbook.handlers.trigger("asc_onRemoveComments", removeArray);
+				removeArray.forEach(sendRemoveCommentToPlugins);
+			}
 		}
 	}
 
@@ -1166,20 +1294,27 @@ CCellCommentator.prototype.changeComment = function(id, oComment, bChangeCoords,
 			}
 			comment.asc_putText(oComment.asc_getText());
 			comment.asc_putQuoteText(oComment.asc_getQuoteText());
-			comment.asc_putUserId(oComment.asc_getUserId());
+			if (from.asc_getUserId() !== oComment.asc_getUserId()) {
+				comment.asc_putUserId(oComment.asc_getUserId());
+			}
 			comment.asc_putUserName(oComment.asc_getUserName());
 			comment.asc_putTime(oComment.asc_getTime());
 			updateSolved = comment.bSolved !== oComment.bSolved;
 			comment.asc_putSolved(oComment.asc_getSolved());
 			comment.asc_putHiddenFlag(oComment.asc_getHiddenFlag());
+			const newReplies = oComment.aReplies.slice();
+			const oldReplies = AscCommon.matchReplies(from.aReplies, newReplies, function (reply) {
+				return {name: reply.sUserName, text: reply.sText, times: [reply.sTime, reply.sOOTime]};
+			});
 			comment.aReplies = [];
-
-			var count = oComment.asc_getRepliesCount();
-			for (var i = 0; i < count; i++) {
-				comment.asc_addReply(oComment.asc_getReply(i));
-			}
+			newReplies.forEach(function (reply, index) {
+				if (oldReplies[index]) {
+					reply.keepFileData(oldReplies[index]);
+				}
+				comment.asc_addReply(reply);
+			});
 			if ( !bNoEvent )
-				t.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+				t._onChangeCommentData(comment);
 		}
 
 		if ( t.bSaveHistory ) {
@@ -1322,8 +1457,21 @@ CCellCommentator.prototype._addComment = function (oComment, bChange, bIsNotUpda
 		if (!bIsNotUpdate)
 			this.drawCommentCells();
 	}
-	this.model.workbook.handlers.trigger('addComment', oComment.asc_getId(), oComment);
+	this._onAddComment(oComment);
 };
+
+	CCellCommentator.prototype._onAddComment = function (comment) {
+		this.model.workbook.handlers.trigger('addComment', comment.asc_getId(), comment);
+		sendCommentToPlugins("onAddComment", comment);
+	};
+	CCellCommentator.prototype._onChangeCommentData = function (comment) {
+		this.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+		sendCommentToPlugins("onChangeCommentData", comment);
+	};
+	CCellCommentator.prototype._onRemoveComment = function (id) {
+		this.model.workbook.handlers.trigger('removeComment', id);
+		sendRemoveCommentToPlugins(id);
+	};
 
 	CCellCommentator.prototype._removeComment = function (comment, bNoEvent, isDraw) {
 		if (!comment) {
@@ -1378,7 +1526,7 @@ CCellCommentator.prototype._addComment = function (oComment, bChange, bIsNotUpda
 			this.drawCommentCells();
 		}
 		if (!bNoEvent) {
-			this.model.workbook.handlers.trigger('removeComment', id);
+			this._onRemoveComment(id);
 		}
 	};
 
@@ -1457,7 +1605,7 @@ CCellCommentator.prototype.Undo = function(type, data) {
 				for (i = 0; i < aComments.length; i++) {
 					if (aComments[i].asc_getId() == data.asc_getId()) {
 						aComments.splice(i, 1);
-						this.model.workbook.handlers.trigger('removeComment', data.asc_getId());
+						this._onRemoveComment(data.asc_getId());
 						break;
 					}
 				}
@@ -1472,7 +1620,7 @@ CCellCommentator.prototype.Undo = function(type, data) {
 				}
 			} else {
 				aComments.push(data);
-				this.model.workbook.handlers.trigger('addComment', data.asc_getId(), data);
+				this._onAddComment(data);
 			}
 			break;
 
@@ -1492,7 +1640,7 @@ CCellCommentator.prototype.Undo = function(type, data) {
 				comment = this.findComment(data.to.asc_getId());
 				if (comment) {
 					comment.updateData(data.from);
-					this.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+					this._onChangeCommentData(comment);
 				}
 			}
 			break;
@@ -1521,7 +1669,7 @@ CCellCommentator.prototype.Redo = function(type, data) {
 				}
 			} else {
 				aComments.push(data);
-				this.model.workbook.handlers.trigger('addComment', data.asc_getId(), data);
+				this._onAddComment(data);
 			}
 			break;
 
@@ -1540,7 +1688,7 @@ CCellCommentator.prototype.Redo = function(type, data) {
 				for (i = 0; i < aComments.length; i++) {
 					if (aComments[i].asc_getId() == data.asc_getId()) {
 						aComments.splice(i, 1);
-						this.model.workbook.handlers.trigger('removeComment', data.asc_getId());
+						this._onRemoveComment(data.asc_getId());
 						break;
 					}
 				}
@@ -1563,7 +1711,7 @@ CCellCommentator.prototype.Redo = function(type, data) {
 				comment = this.findComment(data.from.asc_getId());
 				if (comment) {
 					comment.updateData(data.to);
-					this.model.workbook.handlers.trigger("asc_onChangeCommentData", comment.asc_getId(), comment);
+					this._onChangeCommentData(comment);
 				}
 			}
 			break;
@@ -1596,11 +1744,33 @@ CCellCommentator.prototype.Redo = function(type, data) {
 		return false;
 	};
 
+	// The same events and data as in the other editors, the ids are those of the plugin method GetAllComments
+	function sendCommentToPlugins(name, comment) {
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent(name, {"Id": comment.asc_getId(), "Data": comment.ConvertToSimpleObject()});
+	}
+	function sendRemoveCommentToPlugins(id) {
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent("onRemoveComment", {"Id": id});
+	}
+	// The comments of a sheet come and go with it
+	function sendCommentsOfSheetToPlugins(sheet, isAdd) {
+		sheet.aComments.forEach(function (comment) {
+			if (isAdd)
+				sendCommentToPlugins("onAddComment", comment);
+			else
+				sendRemoveCommentToPlugins(comment.asc_getId());
+		});
+	}
+
 	//----------------------------------------------------------export----------------------------------------------------
 	var prot;
 	window['AscCommonExcel'] = window['AscCommonExcel'] || {};
 	window["AscCommonExcel"].asc_CCommentCoords = asc_CCommentCoords;
+	window["AscCommonExcel"].CCommentNote = CCommentNote;
+	window["AscCommonExcel"].CCommentTextItems = CCommentTextItems;
 	window["AscCommonExcel"].CCellCommentator = CCellCommentator;
+	window["AscCommonExcel"].sendCommentsOfSheetToPlugins = sendCommentsOfSheetToPlugins;
 
 	window['Asc'] = window['Asc'] || {};
 	window["Asc"]["asc_CCommentData"] = window["Asc"].asc_CCommentData = asc_CCommentData;

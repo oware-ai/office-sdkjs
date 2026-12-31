@@ -2710,17 +2710,32 @@ parserHelp.setDigitSeparator(AscCommon.g_oDefaultCultureInfo.NumberDecimalSepara
 		return false;
 	};
 	cStrucTable.prototype.changeTableRef = function () {
-		// inserted or moved columns shift positions; renameTableColumn maps names by these indexes
-		const t = this;
-		[this.oneColumnIndex, this.colStartIndex, this.colEndIndex, this.hdtcstartIndex, this.hdtcendIndex].forEach(function (oIndex) {
-			const actual = oIndex && t.wb.getTableIndexColumnByName(t.tableName, oIndex.name);
-			if (actual) {
-				oIndex.index = actual.index;
-			}
-		});
+		this._syncColumnIndexes();
 		if (!this.isDynamic) {
 			this._updateArea(null, false);
 		}
+	};
+	// Columns inserted into the table move the ones to their right, but the positions stored at
+	// parse time stay. renameTableColumn reads the new name by position, so look them up again
+	// by name here, or a renamed header rewrites every reference to its left neighbour.
+	cStrucTable.prototype._syncColumnIndexes = function () {
+		let table = this.wb.getTableByName(this.tableName);
+		if (!table) {
+			return;
+		}
+		let sync = function (oIndex) {
+			if (oIndex && oIndex.name != null) {
+				let index = table.getTableIndexColumnByName(oIndex.name);
+				if (index !== null) {
+					oIndex.index = index;
+				}
+			}
+		};
+		sync(this.oneColumnIndex);
+		sync(this.colStartIndex);
+		sync(this.colEndIndex);
+		sync(this.hdtcstartIndex);
+		sync(this.hdtcendIndex);
 	};
 	cStrucTable.prototype.renameTableColumn = function () {
 		var bRes = true;
@@ -6556,6 +6571,7 @@ function parserFormula( formula, parent, _ws ) {
 
 	this.listenerId = lastListenerId++;
 	this.ca = false;
+	this.isArrayAlwaysCalculated = false; // aca in the file. Not this.aca: that is an array without space for its result
 	this.isTable = false;
 	this.isInDependencies = false;
 	this.parent = parent;
@@ -6569,6 +6585,9 @@ function parserFormula( formula, parent, _ws ) {
 	//mark function, when need reparse and recalculate on custom function change
 	this.unknownOrCustomFunction = null;
 
+	// a formula of the file that can't be parsed: the text around its references, which are in outStack
+	this.unreadText = null;
+
 	if (AscFonts.IsCheckSymbols) {
 		AscFonts.FontPickerByCharacter.getFontsByString(this.Formula);
 	}
@@ -6579,6 +6598,10 @@ function parserFormula( formula, parent, _ws ) {
   parserFormula.prototype.getListenerId = function() {
     return this.listenerId;
   };
+	// aca in the file
+	parserFormula.prototype.isAlwaysCalculated = function(type) {
+		return type === Asc.ECellFormulaType.cellformulatypeArray && this.isArrayAlwaysCalculated;
+	};
 	parserFormula.prototype.setIsTable = function(isTable){
 		this.isTable = isTable;
 	};
@@ -6782,8 +6805,10 @@ function parserFormula( formula, parent, _ws ) {
 			}
 		}
 		oRes.isParsed = this.isParsed;
+		oRes.unreadText = this.unreadText;
 		oRes.ref = this.ref;
 		oRes.ca = this.ca;
+		oRes.isArrayAlwaysCalculated = this.isArrayAlwaysCalculated;
 		// Don't copy cm/vm/aca when copying between workbooks (opt_ws != null)
 		// They will be regenerated for the target workbook
 		if (!opt_ws) {
@@ -6815,9 +6840,93 @@ function parserFormula( formula, parent, _ws ) {
 		this.value = null;
 		this.outStack = [];
 		this.isParsed = false;
+		this.unreadText = null;
 		this.ca = false;
 		//this.isTable = false;
 		this.isInDependencies = false;
+	};
+
+	/**
+	 * Keeps a formula that can't be parsed. It has no value of its own, the cell keeps the one of the file, but its
+	 * references follow the sheet: they become the outStack, the text between them stays as it is.
+	 */
+	parserFormula.prototype.setUnread = function () {
+		const t = this;
+		this.is3D = false;
+		this.outStack = [];
+		this.unreadText = [];
+		let start = 0;
+		const addElement = function (elem, index, end) {
+			t.outStack.push(elem);
+			t.unreadText.push(t.Formula.substring(start, index));
+			start = end;
+		};
+		AscCommonExcel.executeInR1C1Mode(false, function () {
+			forEachReferenceInText(t.Formula, function (sheet, ref, index, end) {
+				const ws = null === sheet ? t.ws : t.wb.getWorksheetByName(sheet);
+				const bbox = ws && AscCommonExcel.g_oRangeCache.getAscRange(ref);
+				if (!bbox) {
+					return;
+				}
+				const isCell = -1 === ref.indexOf(":");
+				let elem;
+				if (null === sheet) {
+					elem = isCell ? new cRef(ref, ws) : new cArea(ref, ws);
+				} else {
+					elem = isCell ? new cRef3D(ref, ws) : new cArea3D(ref, ws, ws);
+					t.is3D = true;
+				}
+				addElement(elem, index, end);
+			}, function (sheet, name, index, end) {
+				const table = null === sheet && "[" === t.Formula[end] && t._getUnreadTable(index);
+				const ws = null === sheet ? t.ws : t.wb.getWorksheetByName(sheet);
+				if (table) {
+					addElement(table, index, index + table.value.length);
+				} else if (null === sheet) {
+					addElement(new cName(name, ws), index, end);
+				} else if (ws) {
+					addElement(new cName3D(name, ws), index, end);
+					t.is3D = true;
+				}
+			});
+		});
+		this.unreadText.push(this.Formula.substring(start));
+	};
+	// The part of a table at this place of the text, if there is such a table
+	parserFormula.prototype._getUnreadTable = function (index) {
+		const match = parserHelp.isTable(this.Formula, index);
+		const table = match && cStrucTable.prototype.createFromVal(match, this.wb, this.ws);
+		return table && cElementType.table === table.type ? table : null;
+	};
+	// Names stay as they are written until somebody renames them
+	function unreadElementToString(elem) {
+		if (cElementType.name === elem.type) {
+			return elem.value;
+		}
+		return cElementType.name3D === elem.type ? parserHelp.getEscapeSheetName(elem.ws.getName()) + "!" + elem.value : elem.toString();
+	}
+	parserFormula.prototype._assembleUnread = function () {
+		const t = this;
+		let res = this.unreadText[0];
+		AscCommonExcel.executeInR1C1Mode(false, function () {
+			t.outStack.forEach(function (elem, index) {
+				res += unreadElementToString(elem) + t.unreadText[index + 1];
+			});
+		});
+		return res;
+	};
+	/**
+	 * The cell of a formula that can't be parsed has a value from the file
+	 */
+	parserFormula.prototype._isUnreadWithValue = function () {
+		let res = false;
+		const parent = this.parent;
+		if (this.unreadText && parent && null != parent.nRow && null != parent.nCol) {
+			this.ws._getCellNoEmpty(parent.nRow, parent.nCol, function (cell) {
+				res = !!cell && (null !== cell.number || null !== cell.text || null !== cell.multiText);
+			});
+		}
+		return res;
 	};
 
 	/**
@@ -7491,6 +7600,10 @@ function parserFormula( formula, parent, _ws ) {
 
 		if (this.isParsed) {
 			return this.isParsed;
+		}
+		if (this.unreadText) {
+			this.setUnread();
+			return false;
 		}
 
 		if(!parseResult){
@@ -9483,7 +9596,10 @@ function parserFormula( formula, parent, _ws ) {
 		if (AscCommonExcel.g_LockCustomFunctionRecalculate && this.unknownOrCustomFunction) {
 			return;
 		}
-		if (this.outStack.length < 1) {
+		if (this._isUnreadWithValue()) {
+			return;
+		}
+		if (this.outStack.length < 1 || this.unreadText) {
 			this.value = new cError(cErrorType.wrong_name);
 			this._endCalculate();
 			return this.value;
@@ -10111,6 +10227,8 @@ function parserFormula( formula, parent, _ws ) {
 				if(bConvertTableFormulaToRef)
 				{
 					this.outStack[i] = this.outStack[i].toRef(bbox, bConvertTableFormulaToRef);
+					// the reference has the name of the sheet, so it follows a new name
+					this.is3D = true;
 				}
 				else
 				{
@@ -10521,6 +10639,13 @@ function parserFormula( formula, parent, _ws ) {
 	};
 
 	parserFormula.prototype._assembleExec = function (locale, digitDelim, bLocale) {
+		if (this.unreadText) {
+			return this._assembleUnread();
+		}
+		// a formula that could not be parsed has only its text
+		if (0 === this.outStack.length) {
+			return this.Formula;
+		}
 		// _numberPrevArg - number of function arguments in the stack
 		var currentElement = null, _count = this.outStack.length, elemArr = new Array(_count), res = undefined,
 			_count_arg, _numberPrevArg, _argDiff, onlyRangesElements = true, rangesStr;
@@ -12818,6 +12943,113 @@ function parserFormula( formula, parent, _ws ) {
 		return minValue;
 	}
 
+	/**
+	 * Finds the references to cells of this workbook and the names in the text of a formula that the parser can't read.
+	 * Text in quotes and brackets, functions, errors and references to other workbooks are left out.
+	 * @param {string} text
+	 * @param {function(?string, string, number, number)} callback - sheet name or null, reference, its start and end
+	 * @param {function(?string, string, number, number)} onName - the same for a name. What follows can be a part of a table
+	 */
+	function forEachReferenceInText(text, callback, onName) {
+		const cell = "\\$?[A-Z]{1,3}\\$?\\d{1,7}";
+		const ref = "(" + cell + "(?::" + cell + ")?|\\$?[A-Z]{1,3}:\\$?[A-Z]{1,3}|\\$?\\d{1,7}:\\$?\\d{1,7})(?![\\w.(!\\\\\\u0080-\\uFFFF])";
+		const tokens = new RegExp([
+			"\"(?:[^\"]|\"\")*\"",
+			"#(?:N/A|[A-Z0-9/_]+[!?])",
+			"\\[[^\\[\\]]*\\][\\w.:\\u0080-\\uFFFF]*![$\\w.:\\\\\\u0080-\\uFFFF]*",
+			"\\[(?:'.|[^\\[\\]']|\\[(?:'.|[^\\[\\]'])*\\])*\\]",
+			"(?:'((?:[^']|'')+)'!|([A-Z_\\u0080-\\uFFFF][\\w.:\\u0080-\\uFFFF]*)!)?" + ref,
+			"(?:'((?:[^'\\[]|'')+)'!|([A-Z_\\u0080-\\uFFFF][\\w.\\u0080-\\uFFFF]*)!)?([A-Z_\\\\\\u0080-\\uFFFF][\\w.\\\\?\\u0080-\\uFFFF]*)(?![\\w.!\\\\?\\u0080-\\uFFFF]|\\s*\\()",
+			"'(?:[^']|'')*'![$\\w.:\\\\\\u0080-\\uFFFF]*",
+			"[\\w.\\\\?\\u0080-\\uFFFF]+(?:![$\\w:]*)?"
+		].join("|"), "gi");
+		let match;
+		while ((match = tokens.exec(text))) {
+			if (match[3]) {
+				const sheet = match[1] ? match[1].replace(/''/g, "'") : match[2] || null;
+				callback(sheet, match[3], match.index, match.index + match[0].length);
+			} else if (match[6] && !/^(?:true|false)$/i.test(match[6])) {
+				const sheet = match[4] ? match[4].replace(/''/g, "'") : match[5] || null;
+				onName(sheet, match[6], match.index, match.index + match[0].length);
+			}
+		}
+	}
+
+	/**
+	 * Moves the relative references in the text of a formula that the parser can't read.
+	 * Text in quotes and brackets is left alone. References wrap at the edge of the sheet, like in a shared formula.
+	 * @param {string} text
+	 * @param {number} offsetRow
+	 * @param {number} offsetCol
+	 * @returns {string}
+	 */
+	function shiftFormulaText(text, offsetRow, offsetCol) {
+		if (0 === offsetRow && 0 === offsetCol) {
+			return text;
+		}
+		const maxRow = AscCommon.gc_nMaxRow;
+		const maxCol = AscCommon.gc_nMaxCol;
+		const wrap = function (value, max) {
+			return ((value - 1) % max + max) % max + 1;
+		};
+		const row = function (abs, value) {
+			value = parseInt(value, 10);
+			return value < 1 || value > maxRow ? null : (abs ? "$" + value : "" + wrap(value + offsetRow, maxRow));
+		};
+		const col = function (abs, value) {
+			const index = AscCommon.g_oCellAddressUtils.colstrToColnum(value.toUpperCase());
+			if (index > maxCol) {
+				return null;
+			}
+			return abs ? "$" + value : AscCommon.g_oCellAddressUtils.colnumToColstr(wrap(index + offsetCol, maxCol));
+		};
+		const refs = /(^|[^\w.$\\\u0080-\uFFFF])(?:(\$?)([A-Z]{1,3})(\$?)(\d{1,7})|(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})|(\$?)(\d{1,7}):(\$?)(\d{1,7}))(?![\w.(!\u0080-\uFFFF])/gi;
+		const shiftPart = function (part) {
+			return part.replace(refs, function (all, before, c, colName, r, rowName, c1, col1, c2, col2, r1, row1, r2, row2) {
+				let first, last, delim = "";
+				if (colName) {
+					first = col(c, colName);
+					last = row(r, rowName);
+				} else {
+					delim = ":";
+					first = col1 ? col(c1, col1) : row(r1, row1);
+					last = col1 ? col(c2, col2) : row(r2, row2);
+				}
+				return null === first || null === last ? all : before + first + delim + last;
+			});
+		};
+
+		let res = "";
+		let start = 0;
+		let i = 0;
+		while (i < text.length) {
+			const symbol = text[i];
+			if ("\"" !== symbol && "'" !== symbol && "[" !== symbol) {
+				++i;
+				continue;
+			}
+			res += shiftPart(text.substring(start, i));
+			start = i;
+			if ("[" === symbol) {
+				for (let depth = 0; i < text.length; ++i) {
+					if ("'" === text[i]) {
+						++i;// escapes the next symbol
+					} else if ("[" === text[i]) {
+						++depth;
+					} else if ("]" === text[i] && 0 === --depth) {
+						break;
+					}
+				}
+			} else {
+				i = text.indexOf(symbol, i + 1);
+			}
+			i = -1 === i || i >= text.length ? text.length : i + 1;
+			res += text.substring(start, i);
+			start = i;
+		}
+		return res + shiftPart(text.substring(start));
+	}
+
 	function compareFormula(formula1, refPos1, formula2, offsetRow) {
 		if (formula1.length === formula2.length) {
 			var index = 0;
@@ -13195,6 +13427,7 @@ function parserFormula( formula, parent, _ws ) {
 	window['AscCommonExcel'].getArrayMax = getArrayMax;
 	window['AscCommonExcel'].getArrayMin = getArrayMin;
 	window['AscCommonExcel'].compareFormula = compareFormula;
+	window['AscCommonExcel'].shiftFormulaText = shiftFormulaText;
 	window['AscCommonExcel'].convertRefToRowCol = convertRefToRowCol;
 	window['AscCommonExcel'].convertAreaToArray = convertAreaToArray;
 	window['AscCommonExcel'].convertAreaToArrayRefs = convertAreaToArrayRefs;

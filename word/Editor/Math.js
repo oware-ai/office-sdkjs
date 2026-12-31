@@ -623,6 +623,7 @@ ParaMath.prototype.Copy = function(Selected, oPr)
     }
 
     NewMath.Root.Correct_Content(true);
+    NewMath.Set_Align(this.Jc);
 
     return NewMath;
 };

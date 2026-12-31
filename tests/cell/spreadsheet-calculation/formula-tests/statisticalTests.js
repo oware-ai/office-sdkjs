@@ -740,6 +740,50 @@ $(function () {
 		testArrayFormula2(assert, "AVEDEV", 1, 8, null, true);
 	});
 
+	QUnit.test("Statistical functions with insufficient data", function (assert) {
+		ws.getRange2("H1:H3").cleanAll();
+		var formulas = [
+			"AVERAGE(H1:H3)", "AVERAGEA(H1:H3)", "STDEVPA(H1:H3)",
+			"STDEVA(H1:H3)", "KURT(H1:H3)", "VARA(5)", "STDEVA(5)", "KURT(1,2,3)", "CONFIDENCE.T(0.05,1,1)"
+		];
+
+		formulas.forEach(function (formula) {
+			var oParser = new parserFormula(formula, "A2", ws);
+			assert.ok(oParser.parse(), formula);
+			assert.strictEqual(oParser.calculate().getValue(), "#DIV/0!", formula);
+		});
+
+		var controls = [
+			["STDEVA(SQRT(-1),10)", "#NUM!"],
+			["AVERAGE(10,20,30)", 20],
+			["CONFIDENCE.T(0.05,1,0)", "#NUM!"]
+		];
+		controls.forEach(function (test) {
+			var oParser = new parserFormula(test[0], "A2", ws);
+			assert.ok(oParser.parse(), test[0]);
+			assert.strictEqual(oParser.calculate().getValue(), test[1], test[0]);
+		});
+	});
+
+	QUnit.test("STDEVA with text and errors in references and ranges", function (assert) {
+		ws.getRange2("H1").setValue("5");
+		ws.getRange2("H2").setValue("x");
+		ws.getRange2("H3").setValue("#DIV/0!");
+
+		var cases = [
+			["STDEVA(H1,H2)", Math.sqrt(12.5)],
+			["STDEVA(H1:H2)", Math.sqrt(12.5)],
+			["STDEVA(H3,5,6)", "#DIV/0!"],
+			["STDEVA(H1:H3,6)", "#DIV/0!"]
+		];
+		cases.forEach(function (test) {
+			var oParser = new parserFormula(test[0], "A2", ws);
+			assert.ok(oParser.parse(), test[0]);
+			assert.strictEqual(oParser.calculate().getValue(), test[1], test[0]);
+		});
+		ws.getRange2("H1:H3").cleanAll();
+	});
+
 	QUnit.test("Test: \"AVERAGE\"", function (assert) {
 
 		ws.getRange2("A1:J210").cleanAll();
@@ -9371,6 +9415,18 @@ $(function () {
 		var emptyString = new parserFormula('COUNTIF(CC21:CC24,"")', "C2", ws);
 		assert.ok(emptyString.parse());
 		assert.strictEqual(emptyString.calculate().getValue(), 2, "explicit empty strings still match blank cells");
+
+		var blankRange = new parserFormula("COUNTIF(CC21:CC24,CD21:CD21)", "C2", ws);
+		assert.ok(blankRange.parse());
+		assert.strictEqual(blankRange.calculate().getElementRowCol(0, 0).getValue(), 1, "a one-cell blank range matches zero");
+
+		var criteria = new parserFormula("SUMPRODUCT(COUNTIF(CC21:CC24,CC21:CC24))", "C2", ws);
+		assert.ok(criteria.parse());
+		assert.strictEqual(criteria.calculate().getValue(), 4, "each blank in the criteria range matches zero");
+
+		var noZero = new parserFormula("SUMPRODUCT(1/COUNTIF(CC22:CC24,CC22:CC24))", "C2", ws);
+		assert.ok(noZero.parse());
+		assert.strictEqual(noZero.calculate().getValue(), "#DIV/0!", "blank criteria have no matches without a zero");
 	});
 
 	QUnit.test("Test: \"COUNTIF\"", function (assert) {
@@ -9996,7 +10052,59 @@ $(function () {
 		assert.strictEqual(result.getElementRowCol(3, 0).getValue(), 3, 'Row 4: COUNTIF with criteria "5" returns 3');
 		assert.strictEqual(result.getElementRowCol(4, 0).getValue(), 0, 'Row 5: COUNTIF with criteria "Banana" returns 0');
 		assert.strictEqual(result.getElementRowCol(5, 0).getValue(), 0, 'Row 6: COUNTIF with criteria "FALSE" returns 0');
-	
+
+		// Locale-aware tests (Spanish, es-ES): words in es-ES ascending order (nota < nube < ñoño < oca).
+		// In es-ES, ñ is a distinct letter after all n-words; in en-US, ñ has primary weight 'n'.
+		ws.getRange2("A2040").setValue("nota");
+		ws.getRange2("A2041").setValue("nube");
+		ws.getRange2("A2042").setValue("ñoño");
+		ws.getRange2("A2043").setValue("oca");
+
+		// Locale-aware tests (Swedish characters, en-US): words in ICU/localeCompare en-US order.
+		// Key difference from Excel: ICU/localeCompare sorts å before ä in en-US, Excel sorts ä before å.
+		// Data sorted in ICU/localeCompare en-US order: a < å < ä < b.
+		ws.getRange2("A2044").setValue("a");
+		ws.getRange2("A2045").setValue("å");
+		ws.getRange2("A2046").setValue("ä");
+		ws.getRange2("A2047").setValue("b");
+		AscCommonExcel.g_oCountIfCache.clean();
+
+		const defaultLCID_cf = AscCommon.g_oDefaultCultureInfo ? AscCommon.g_oDefaultCultureInfo.LCID : 1033;
+
+		// Case #69: Area, String. Locale es-ES. Criteria ">ñ": in es-ES ñ is a separate letter after n,
+		// so nota and nube are both less than ñ. Only ñoño and oca are greater → 2.
+		AscCommon.setCurrentCultureInfo(3082); // es-ES
+		AscCommonExcel.g_oCountIfCache.clean();
+		oParser = new parserFormula('COUNTIF(A2040:A2043,">ñ")', "C2", ws);
+		assert.ok(oParser.parse(), 'Parse COUNTIF(A2040:A2043,">ñ") es-ES');
+		assert.strictEqual(oParser.calculate().getValue(), 2, 'Result of COUNTIF(A2040:A2043,">ñ") es-ES');
+
+		// Case #70: Area, String. Locale en-US (ICU/localeCompare). Criteria ">ñ": in en-US ñ has primary weight n,
+		// so all four words (nota, nube, ñoño, oca) are greater than "ñ" → 4.
+		// Excel en-US: same result as ICU en-US here → 4.
+		AscCommon.setCurrentCultureInfo(1033); // en-US
+		AscCommonExcel.g_oCountIfCache.clean();
+		oParser = new parserFormula('COUNTIF(A2040:A2043,">ñ")', "C2", ws);
+		assert.ok(oParser.parse(), 'Parse COUNTIF(A2040:A2043,">ñ") en-US');
+		assert.strictEqual(oParser.calculate().getValue(), 4, 'Result of COUNTIF(A2040:A2043,">ñ") en-US');
+
+		// Case #71: Area, String. Locale en-US (ICU/localeCompare). Criteria ">å":
+		// ICU/localeCompare en-US order: a < å < ä < b, so ä and b are greater than å → 2.
+		AscCommon.setCurrentCultureInfo(1033); // en-US
+		AscCommonExcel.g_oCountIfCache.clean();
+		oParser = new parserFormula('COUNTIF(A2044:A2047,">å")', "C2", ws);
+		assert.ok(oParser.parse(), 'Parse COUNTIF(A2044:A2047,">å") en-US');
+		assert.strictEqual(oParser.calculate().getValue(), 2, 'Result of COUNTIF(A2044:A2047,">å") en-US');
+
+		// Excel equivalent (ä < å in Excel en-US — only b is greater than å):
+		// AscCommon.setCurrentCultureInfo(1033); // en-US
+		// AscCommonExcel.g_oCountIfCache.clean();
+		// oParser = new parserFormula('COUNTIF(A2044:A2047,">å")', "C2", ws);
+		// assert.ok(oParser.parse(), 'Parse COUNTIF(A2044:A2047,">å") en-US Excel');
+		// assert.strictEqual(oParser.calculate().getValue(), 1, 'Result of COUNTIF(A2044:A2047,">å") en-US Excel');
+
+		AscCommon.setCurrentCultureInfo(defaultLCID_cf);
+		AscCommonExcel.g_oCountIfCache.clean();
 
 		// Negative Cases:
 		// Case #1: Error, Number. Handle reference error in range
@@ -10451,6 +10559,48 @@ $(function () {
 		// Need to fix: entire column tests
 	});
 
+	QUnit.test("Paired statistics with ranges on another sheet", function (assert) {
+		const sheet = getSecondSheet();
+		const units = [10, 25, 5, 0, 40, 15, 30, 12];
+		const values = [1, 2, 3, 5, 8, 13, 21, 34];
+		for (let i = 0; i < units.length; i++) {
+			sheet.getRange2("C" + (i + 2)).setValue(String(units[i]));
+			sheet.getRange2("G" + (i + 2)).setValue(String(values[i]));
+		}
+
+		const expected = {PEARSON: 0.127440648253, RSQ: 0.016241118827, STEYX: 14.446464884029, COVAR: 17.265625};
+		for (const name of Object.keys(expected)) {
+			const formula = name + "(Sheet2!C2:C9,Sheet2!G2:G9)";
+			const parser = new parserFormula(formula, "A1", ws);
+			assert.ok(parser.parse(), formula);
+			const actual = parser.calculate().getValue();
+			assert.ok(Math.abs(actual - expected[name]) < dif, formula + " returned " + actual);
+		}
+	});
+
+	QUnit.test("COVAR pairs cells by position, including gaps", function (assert) {
+		const sheet = new AscCommonExcel.Worksheet(wb, -1);
+		for (let row = 1; row <= 4; row++) {
+			sheet.getRange2("K" + row).setValue(String(row));
+		}
+		sheet.getRange2("M1").setValue("2");
+		sheet.getRange2("M2").setValue("4");
+		sheet.getRange2("M3").setValue("6");
+
+		function covariance(formula) {
+			const parser = new parserFormula(formula, "A2", sheet);
+			assert.ok(parser.parse(), formula);
+			return parser.calculate().getValue();
+		}
+
+		assert.strictEqual(covariance("COVAR(K1:K4,M1:M4)"), 4 / 3, "Ignore the unpaired final value");
+		assert.strictEqual(covariance("COVAR(K1:K4,M1:M3)"), "#N/A", "Check sizes before dropping blanks");
+		assert.strictEqual(covariance("COVAR(M1:M4,K1:K4)"), 4 / 3, "A blank in the first range also skips a pair");
+		assert.strictEqual(covariance("COVAR({1,2,3},M1:M3)"), 4 / 3, "Equal-length row and column vectors");
+		sheet.getRange2("M2").cleanAll();
+		assert.strictEqual(covariance("COVAR(K1:K4,M1:M4)"), 2, "Pair K3 with M3 after a blank");
+	});
+
 	QUnit.test("Test: \"COVAR\"", function (assert) {
 
 		ws.getRange2("A1:J210").cleanAll();
@@ -10640,7 +10790,7 @@ $(function () {
 		// Case #1: Array, Array. Different array sizes returns #N/A
 		oParser = new parserFormula('COVAR({1,2,3},{4,5})', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: Formula COVAR({1,2,3},{4,5}) is parsed.');
-		//? assert.strictEqual(oParser.calculate().getValue(), '#N/A', 'Test: Negative case: Array, Array. Different array sizes returns #N/A');
+		assert.strictEqual(oParser.calculate().getValue(), '#N/A', 'Test: Negative case: Array, Array. Different array sizes returns #N/A');
 		// Case #2: Array, Array. Empty first array
 		oParser = new parserFormula('COVAR({},{5,10,15})', 'A2', ws);
 		assert.strictEqual(oParser.parse(), false, 'Test: Formula COVAR({},{5,10,15}) isn\'t parsed.');
@@ -21352,7 +21502,7 @@ $(function () {
 
 		oParser = new parserFormula("KURT(10.5,12.4,19.4)", "A1", ws);
 		assert.ok(oParser.parse());
-		assert.strictEqual(oParser.calculate().getValue(), "#NUM!");
+		assert.strictEqual(oParser.calculate().getValue(), "#DIV/0!");
 
 
 		// Data for reference link. Use A100-A111
@@ -21400,19 +21550,19 @@ $(function () {
 		// Case #5: Array(3). Array input. 1 of 254 args used.
 		oParser = new parserFormula('KURT({1,2,3})', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT({1,2,3}) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Positive case: Array(3). Array input. 1 of 254 args used.');	//'#DIV/0!'
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Positive case: Array(3). Array input. 1 of 254 args used.');
 		// Case #6: Formula(3). Formula arguments. 3 of 254 args used.
 		oParser = new parserFormula('KURT(SQRT(1),SQRT(4),SQRT(9))', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(SQRT(1),SQRT(4),SQRT(9)) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Positive case: Formula(3). Formula arguments. 3 of 254 args used.');	// '#DIV/0!'
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Positive case: Formula(3). Formula arguments. 3 of 254 args used.');
 		// Case #7: Number(3). Decimal numbers. 3 of 254 args used.
 		oParser = new parserFormula('KURT(1.1,2.2,3.3)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(1.1,2.2,3.3) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Positive case: Number(3). Decimal numbers. 3 of 254 args used.');	//'#DIV/0!'
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Positive case: Number(3). Decimal numbers. 3 of 254 args used.');
 		// Case #8: Number(3). Negative numbers. 3 of 254 args used.
 		oParser = new parserFormula('KURT(-1,-2,-3)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(-1,-2,-3) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Positive case: Number(3). Negative numbers. 3 of 254 args used.');	// '#DIV/0!'
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Positive case: Number(3). Negative numbers. 3 of 254 args used.');
 		// Case #11: Array(1). Single value kurtosis calculation. Note: Excel requires minimum 4 values for proper kurtosis calculation, but accepts single value input.
 		oParser = new parserFormula('KURT({1;2;3;4;5;6})', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT({1;2;3;4;5;6}) is parsed.');
@@ -21420,7 +21570,7 @@ $(function () {
 		// Case #12: Defname. Defname link kurtosis calculation.
 		oParser = new parserFormula('KURT(TestName1)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(TestName1) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Positive case: Defname(1). Defname link kurtosis calculation.');// '#DIV/0!'
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Positive case: Defname(1). Defname link kurtosis calculation.');
 
 		// Negative cases:
 		// Case #1: String(3). #VALUE! for non-coercible text. 3 of 254 args used.
@@ -21431,18 +21581,18 @@ $(function () {
 		oParser = new parserFormula('KURT(1/0,2,3)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(1/0,2,3) is parsed.');
 		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Negative case: Error(3). #DIV/0! error propagation. 3 of 254 args used.');
-		// Case #3: Boolean(3). #VALUE! for booleans. 3 of 254 args used.
+		// Case #3: Boolean(3). Too few values. 3 of 254 args used.
 		oParser = new parserFormula('KURT(TRUE,FALSE,TRUE)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(TRUE,FALSE,TRUE) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Negative case: Boolean(3). #VALUE! for booleans. 3 of 254 args used.');	// '#DIV/0!'
-		// Case #4: Empty. #NUM! for insufficient data (needs ?4). 0 of 254 args used.
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Negative case: Boolean(3). Too few values. 3 of 254 args used.');
+		// Case #4: Empty. Too few values. 0 of 254 args used.
 		oParser = new parserFormula('KURT(,)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(,) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Negative case: Empty. #NUM! for insufficient data (needs ?4). 0 of 254 args used.'); //#DIV/0!
-		// Case #5: Number(3). #DIV/0! for zero standard deviation. 3 of 254 args used.
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Negative case: Empty. Too few values. 0 of 254 args used.');
+		// Case #5: Number(3). Too few values. 3 of 254 args used.
 		oParser = new parserFormula('KURT(1,1,1)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(1,1,1) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Negative case: Number(3). #DIV/0! for zero standard deviation. 3 of 254 args used.');//#DIV/0!
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Negative case: Number(3). Too few values. 3 of 254 args used.');
 
 		// Bounded cases:
 		// Case #1: Number(4). Max double-precision values. 4 of 254 args used.
@@ -21456,7 +21606,7 @@ $(function () {
 		// Case #3: Number(3). Smallest positive numbers. 3 of 254 args used.
 		oParser = new parserFormula('KURT(2.22507E-308,2.22507E-308,2.22507E-308)', 'A2', ws);
 		assert.ok(oParser.parse(), 'Test: KURT(2.22507E-308,2.22507E-308,2.22507E-308) is parsed.');
-		assert.strictEqual(oParser.calculate().getValue(), '#NUM!', 'Test: Bounded case: Number(3). Smallest positive numbers. 3 of 254 args used.');//#DIV/0!
+		assert.strictEqual(oParser.calculate().getValue(), '#DIV/0!', 'Test: Bounded case: Number(3). Smallest positive numbers. 3 of 254 args used.');
 
 		// Need to fix:
 		// Different result with MS

@@ -163,14 +163,22 @@
 
 			if (!this.FontsByRange[_range.Name])
 			{
-				this.FontsByRange[_range.Name] = _range.Name;
-				this.FontsByRangeCount++;
+				this.addFont(_range.Name);
 
 				if (window["onLogPickFont"])
 					window["onLogPickFont"]("FontBySymbol: " + _char + " => " + _range.Name);
 			}
 
 			return _range.Name;
+		},
+
+		addFont : function(name)
+		{
+			if (!this.FontsByRange[name])
+			{
+				this.FontsByRange[name] = name;
+				this.FontsByRangeCount++;
+			}
 		},
 
 		getFontsByString : function(_text)

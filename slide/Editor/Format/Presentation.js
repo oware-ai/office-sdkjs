@@ -256,6 +256,7 @@ CPrSection.prototype.Read_FromBinary2 = function (r) {
 function CShowPr() {
 	AscFormat.CBaseNoIdObject.call(this);
 	this.browse = undefined;
+	this.showScrollbar = undefined; // of browse
 	this.kiosk = undefined; //{restart: uInt}
 	this.penClr = undefined;
 	this.present = false;
@@ -318,6 +319,10 @@ CShowPr.prototype.Write_ToBinary = function (w) {
 		Flags |= 1024;
 		w.WriteBool(this.useTimings);
 	}
+	if (AscFormat.isRealBool(this.showScrollbar)) {
+		Flags |= 2048;
+		w.WriteBool(this.showScrollbar);
+	}
 	var nEndPos = w.GetCurPosition();
 	w.Seek(nStartPos);
 	w.WriteLong(Flags);
@@ -363,14 +368,18 @@ CShowPr.prototype.Read_FromBinary = function (r) {
 	if (Flags & 1024) {
 		this.useTimings = r.GetBool();
 	}
+	if (Flags & 2048) {
+		this.showScrollbar = r.GetBool();
+	}
 };
 
 CShowPr.prototype.Copy = function () {
 	var oCopy = new CShowPr();
 	oCopy.browse = this.browse;
+	oCopy.showScrollbar = this.showScrollbar;
 	if (isRealObject(this.kiosk)) {
 		oCopy.kiosk = {};
-		if (AscFormat.isRealBool(this.kiosk.restart)) {
+		if (AscFormat.isRealNumber(this.kiosk.restart)) {
 			oCopy.kiosk.restart = this.kiosk.restart;
 		}
 	}
@@ -608,6 +617,7 @@ function CPresentation(DrawingDocument) {
 	this.Slides = [];
 	this.slideMasters = [];
 	this.notesMasters = [];
+	this.handoutMasters = [];
 	this.notes = [];
 	this.globalTableStyles = null;
 	this.TrackMoveId = null;
@@ -664,13 +674,16 @@ function CPresentation(DrawingDocument) {
 	this.defaultTextStyleLock = new PropLocker(this.Id);
 	this.commentsLock = new PropLocker(this.Id);
 	this.viewPrLock = new PropLocker(this.Id);
+	this.isScriptRunning = false;
 
 	this.RecalcId = 0; // Recalculation number
 	this.CommentAuthors = {};
+	this.fileCommentAuthors = {};
 	this.createDefaultTableStyles();
 	this.bGoToPage = false;
 
 	this.custShowList = [];
+	this.sectionList = [];
 	this.clrMru = [];
 	this.prnPr = null;
 	this.showPr = null;
@@ -7256,7 +7269,7 @@ CPresentation.prototype.Document_UpdateUndoRedoState = function () {
 		bCanUndo = this.CollaborativeEditing.CanUndo();
 
 	this.Api.sync_CanUndoCallback(bCanUndo);
-	this.Api.sync_CanRedoCallback(this.History.Can_Redo());
+	this.Api.sync_CanRedoCallback(this.History.Can_Redo() || this.Api.canRedoOwnStep());
 	this.Api.CheckChangedDocument();
 
 };
@@ -7433,6 +7446,11 @@ CPresentation.prototype.Document_Undo = function (Options) {
 CPresentation.prototype.Document_Redo = function () {
 	if (true === AscCommon.CollaborativeEditing.Get_GlobalLock())
 		return;
+
+	if (this.Api.canRedoOwnStep()) {
+		this.Api.requestRedoOwnStep();
+		return;
+	}
 
 	this.Api.sendEvent("asc_onBeforeUndoRedo");
 	this.clearThemeTimeouts();
@@ -8474,6 +8492,10 @@ CPresentation.prototype.InsertContent = function (Content) {
 			this.needSelectPages.length = 0;
 			for (i = 0; i < Content.SlideObjects.length; ++i) {
 				this.insertSlide(las_slide_index + i + 1, Content.SlideObjects[i]);
+				// The clipboard has no shapes for a SmartArt that was laid out here
+				Content.SlideObjects[i].cSld.spTree.forEach(function (oSp) {
+					oSp.generateSmartArtDrawingPart();
+				});
 				this.needSelectPages.push(las_slide_index + i + 1);
 			}
 			this.CurPage = las_slide_index + 1;
@@ -9397,7 +9419,7 @@ CPresentation.prototype.shiftSlides = function (pos, array, bCopy) {
 		let deleted = [], i;
 		if (!bCopyOnMove) {
 			for (i = array.length - 1; i > -1; --i) {
-				deleted.push(this.removeSlide(array[i], true));
+				deleted.push(this.removeSlide(array[i], true, true));
 			}
 
 			for (i = 0; i < array.length; ++i) {
@@ -9803,11 +9825,17 @@ CPresentation.prototype.changeColorScheme = function (colorScheme) {
 	this.Document_UpdateInterfaceState();
 };
 
-CPresentation.prototype.removeSlide = function (pos, bNoCheck) {
+CPresentation.prototype.removeSlide = function (pos, bNoCheck, isMoved) {
 	let oSlide = this.GetSlide(pos);
-	return this.removeSlideByObject(oSlide, bNoCheck, pos);
+	return this.removeSlideByObject(oSlide, bNoCheck, pos, isMoved);
 };
-CPresentation.prototype.removeSlideByObject = function (oSlide, bNoCheck, pos) {
+/**
+ * @param oSlide the slide, layout or master
+ * @param {boolean} [bNoCheck]
+ * @param {number} [pos]
+ * @param {boolean} [isMoved] the slide is put back in another place, and keeps its comments
+ */
+CPresentation.prototype.removeSlideByObject = function (oSlide, bNoCheck, pos, isMoved) {
 	if(!oSlide) return;
 	let nType = oSlide.getObjectType();
 	switch (nType) {
@@ -9819,7 +9847,10 @@ CPresentation.prototype.removeSlideByObject = function (oSlide, bNoCheck, pos) {
 			if (Array.isArray(aSlideComments)) {
 				for (var i = aSlideComments.length - 1; i > -1; --i) {
 					var sId = aSlideComments[i].Id;
-					oSlide.removeComment(sId, true);
+					if (isMoved)
+						this.Api.sync_RemoveComment(sId);
+					else
+						oSlide.removeComment(sId, true);
 				}
 			}
 			this.noteSlideOrderBeforeChange();
@@ -10073,7 +10104,7 @@ CPresentation.prototype.moveSlides = function (slidesIndexes, pos) {
 	var insert_pos = pos;
 	var removed_slides = [];
 	for (var i = slidesIndexes.length - 1; i > -1; --i) {
-		removed_slides.push(this.removeSlide(slidesIndexes[i]));
+		removed_slides.push(this.removeSlide(slidesIndexes[i], false, true));
 	}
 	removed_slides.reverse();
 	for (i = 0; i < removed_slides.length; ++i) {
@@ -10221,6 +10252,10 @@ CPresentation.prototype.moveSlidesPrevPos = function () {
 CPresentation.prototype.IsSelectionLocked = function (nCheckType, oAdditionalData, isDontLockInFastMode, isIgnoreCanEditFlag) {
 	return this.Document_Is_SelectionLocked(nCheckType, oAdditionalData, isIgnoreCanEditFlag, undefined, isDontLockInFastMode);
 };
+CPresentation.prototype.isLockCheckSkipped = function () {
+	// The changes of a script are checked together at its end
+	return this.isScriptRunning || this.IsEmpty();
+};
 CPresentation.prototype.Document_Is_SelectionLocked = function (CheckType, AdditionalData, isIgnoreCanEditFlag, aAdditionaObjects, DontLockInFastMode) {
 	if (!this.CanEdit() && true !== isIgnoreCanEditFlag)
 		return true;
@@ -10229,7 +10264,7 @@ CPresentation.prototype.Document_Is_SelectionLocked = function (CheckType, Addit
 		return true;
 
 
-	if (this.IsEmpty())
+	if (this.isLockCheckSkipped())
 		return false;
 	if (AscCommon.changestype_Document_SectPr === CheckType) {
 		return true;
@@ -10567,15 +10602,16 @@ CPresentation.prototype.addComment = function (comment) {
 };
 
 
-CPresentation.prototype.AddComment = function (CommentData, bAll) {
-	let oCurSlide = this.GetCurrentSlide();
+// oSlide is the slide the comment is for, the current one if it is missing
+CPresentation.prototype.AddComment = function (CommentData, bAll, oSlide) {
+	let oCurSlide = oSlide || this.GetCurrentSlide();
 	var oSlideComments = bAll ? this.comments : (oCurSlide ? oCurSlide.slideComments : null);
 	if (oSlideComments) {
 		this.StartAction(AscDFH.historydescription_Presentation_AddComment)
 		var Comment = new AscCommon.CComment(oSlideComments, CommentData);
 		if (this.Document_Is_SelectionLocked(AscCommon.changestype_AddComment, Comment, this.IsEditCommentsMode()) === false) {
 			if (!bAll) {
-				var oSlide = oCurSlide;
+				oSlide = oCurSlide;
 				var aComments = oSlideComments.comments;
 				Comment.selected = true;
 				var selected_objects = oSlide.graphicObjects.selection.groupSelection ? oSlide.graphicObjects.selection.groupSelection.selectedObjects : oSlide.graphicObjects.selectedObjects;
@@ -10625,7 +10661,7 @@ CPresentation.prototype.AddComment = function (CommentData, bAll) {
 			oSlideComments.addComment(Comment);
 			CommentData.bDocument = bAll;
 			this.Api.sync_AddComment(Comment.Get_Id(), CommentData);
-			if (!bAll) {
+			if (!bAll && oCurSlide === this.GetCurrentSlide()) {
 				this.DrawingDocument.OnRecalculateSlide(this.CurPage);
 				this.DrawingDocument.OnEndRecalculate();
 				var Coords = this.Api.WordControl.m_oDrawingDocument.ConvertCoordsToCursorWR_Comment(Comment.x, Comment.y, this.CurPage);
@@ -11284,6 +11320,20 @@ CPresentation.prototype.CallSignatureDblClickEvent = function (sGuid) {
 	}
 };
 
+CPresentation.prototype.getAuthorToWrite = function (name, oData) {
+	let author = this.CommentAuthors[name];
+	if (!author) {
+		author = this.CommentAuthors[name] = new AscCommon.CCommentAuthor();
+		author.Name = name;
+		author.Calculate();
+		if (this.fileCommentAuthors[name]) {
+			author.setFileAuthor(this.fileCommentAuthors[name]);
+		}
+		oData._AuthorId++;
+		author.Id = oData._AuthorId;
+	}
+	return author;
+};
 CPresentation.prototype.internalCalculateData = function (aSlideComments, aWriteComments, oData) {
 	aWriteComments.length = 0;
 
@@ -11293,17 +11343,7 @@ CPresentation.prototype.internalCalculateData = function (aSlideComments, aWrite
 		var _data = _comments[i].Data;
 		var _commId = 0;
 
-		var _autID = _data.m_sUserName;
-		var _author = this.CommentAuthors[_autID];
-		if (!_author) {
-			this.CommentAuthors[_autID] = new AscCommon.CCommentAuthor();
-			_author = this.CommentAuthors[_autID];
-			_author.Name = _data.m_sUserName;
-			_author.Calculate();
-
-			oData._AuthorId++;
-			_author.Id = oData._AuthorId;
-		}
+		var _author = this.getAuthorToWrite(_data.m_sUserName, oData);
 
 		_author.LastId++;
 		_commId = _author.LastId;
@@ -11326,17 +11366,7 @@ CPresentation.prototype.internalCalculateData = function (aSlideComments, aWrite
 		for (var j = 0; j < _commentsCount2; j++) {
 			var _data2 = _comments2[j];
 
-			var _autID2 = _data2.m_sUserName;
-			var _author2 = this.CommentAuthors[_autID2];
-			if (!_author2) {
-				this.CommentAuthors[_autID2] = new AscCommon.CCommentAuthor();
-				_author2 = this.CommentAuthors[_autID2];
-				_author2.Name = _data2.m_sUserName;
-				_author2.Calculate();
-
-				oData._AuthorId++;
-				_author2.Id = oData._AuthorId;
-			}
+			var _author2 = this.getAuthorToWrite(_data2.m_sUserName, oData);
 
 			_author2.LastId++;
 
@@ -11362,6 +11392,12 @@ CPresentation.prototype.CalculateComments = function () {
 	for (var _sldIdx = 0; _sldIdx < _slidesCount; _sldIdx++) {
 		this.Slides[_sldIdx].writecomments = [];
 		this.internalCalculateData(this.Slides[_sldIdx].slideComments.comments, this.Slides[_sldIdx].writecomments, oData);
+	}
+	// Authors whose comments were deleted. Those of modern comments are kept on their own
+	if (!this.keptAuthors) {
+		for (let name in this.fileCommentAuthors) {
+			this.getAuthorToWrite(name, oData);
+		}
 	}
 };
 
@@ -11599,6 +11635,7 @@ CPresentation.prototype.createNecessaryObjectsIfNoPresent = function () {
 
 	if (this.notesMasters.length === 0) {
 		let oNotesMaster = AscCommonSlide.CreateNotesMaster();
+		oNotesMaster.isImplied = true; // see CNotes.isImplied
 		this.addNotesMaster(0, oNotesMaster);
 		let oNotesTheme = this.slideMasters[0].Theme.createDuplicate();
 		oNotesTheme.presentation = this;
@@ -11608,6 +11645,7 @@ CPresentation.prototype.createNecessaryObjectsIfNoPresent = function () {
 		let oSlide = this.Slides[nSlide];
 		if (!oSlide.notes) {
 			oSlide.setNotes(AscCommonSlide.CreateNotes());
+			oSlide.notes.isImplied = true;
 			oSlide.notes.setSlide(oSlide);
 			oSlide.notes.setNotesMaster(this.notesMasters[0]);
 		}
@@ -11619,6 +11657,7 @@ CPresentation.prototype.createNecessaryObjectsIfNoPresent = function () {
 	if (!this.canClearGuides()) {
 		this.checkViewPr().addVerticalGuide();
 		this.checkViewPr().addHorizontalGuide();
+		this.viewPr.slideViewPr.cSldViewPr.markImpliedGuides();
 	}
 };
 CPresentation.prototype.getDrawingObjects = function() {

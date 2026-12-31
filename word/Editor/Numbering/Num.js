@@ -716,7 +716,12 @@ CNum.prototype.GetAllFontNames = function(arrAllFonts)
 		var oLvl = this.GetLvl(nLvl);
 
 		if (oLvl)
-			oLvl.GetTextPr().GetAllFontNames(arrAllFonts);
+		{
+			const textPr = oLvl.GetTextPr();
+			textPr.GetAllFontNames(arrAllFonts);
+			if (textPr.RFonts.Ascii)
+				AscFonts.checkSymbolFontText(textPr.RFonts.Ascii.Name, oLvl.GetSymbols());
+		}
 	}
 };
 /**

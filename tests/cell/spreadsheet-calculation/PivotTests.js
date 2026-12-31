@@ -5291,6 +5291,63 @@ var wb, ws, wsData, pivotStyle, tableName, defNameName, defNameLocalName, report
 			// prot["asc_setFillDownLabelsDefault"] = prot.asc_setFillDownLabelsDefault;
 		});
 	}
+	function testGetPivotDataTotals() {
+		QUnit.test("Test: GETPIVOTDATA totals and items without a line", function(assert) {
+			const dataRange = AscCommonExcel.g_oRangeCache.getAscRange("AH1:AJ5");
+			fillData(wsData, [["Cat", "N", "M"], ["a", "10", "1"], ["b", "20", "2"], ["c", "30", "3"], ["d", "40", "4"]], dataRange);
+			const testPivot = function(message, rowField, hideA, rowGrandTotals, colGrandTotals, dataFields, standards) {
+				const pivot = api._asc_insertPivot(wb, wsData.getName() + "!" + dataRange.getName(), ws, reportRange);
+				if (rowField) {
+					pivot.asc_addRowField(api, 0);
+				}
+				dataFields.forEach(function(index) {
+					pivot.asc_addDataField(api, index);
+				});
+				if (hideA) {
+					const options = new Asc.AutoFiltersOptions();
+					pivot.fillAutoFiltersOptions(options, 0);
+					options.values.forEach(function(value) {
+						value.visible = "a" !== value.text;
+					});
+					options.filter.type = Asc.c_oAscAutoFilterTypes.Filters;
+					pivot.filterByFieldIndex(api, options, 0, true);
+				}
+				const props = new Asc.CT_pivotTableDefinition();
+				props.asc_setRowGrandTotals(rowGrandTotals);
+				props.asc_setColGrandTotals(colGrandTotals);
+				pivot.asc_set(api, props);
+				const formulaCell = wsData.getRange2("AL1");
+				for (let args in standards) {
+					formulaCell.setValue("=GETPIVOTDATA(" + args.replace("@", ws.getName() + "!$A$3") + ")");
+					assert.strictEqual(formulaCell.getValue(), standards[args], message + ": " + args);
+				}
+				formulaCell.cleanAll();
+				ws.deletePivotTables(new AscCommonExcel.MultiplyRange(pivot.getReportRanges()).getUnionRange());
+			};
+			testPivot("values only, no grand totals", false, false, false, false, [1, 2], {
+				'"Sum of N",@': "100",
+				'"Sum of M",@': "10"
+			});
+			testPivot("one value only, no grand totals", false, false, false, false, [1], {
+				'"Sum of N",@': "100"
+			});
+			testPivot("rows, no grand totals", true, false, false, false, [1, 2], {
+				'"Sum of N",@': "#REF!",
+				'"Sum of N",@,"Cat","b"': "20"
+			});
+			["row and column", "row"].forEach(function(name, index) {
+				testPivot("rows, a hidden, " + name + " grand totals", true, true, true, 0 === index, [1, 2], {
+					'"Sum of N",@': "90",
+					'"Sum of M",@': "9",
+					'"Sum of N",@,"Cat","a"': "#REF!",
+					'"Sum of N",@,"Cat","b"': "20",
+					'"Sum of M",@,"Cat","d"': "4"
+				});
+			});
+			wsData.getRange2(dataRange.getName()).cleanAll();
+		});
+	}
+
 	function testPivotShowAs() {
 		QUnit.test("Test: Show as", function(assert) {
 			let testData =  [
@@ -6056,6 +6113,39 @@ var wb, ws, wsData, pivotStyle, tableName, defNameName, defNameLocalName, report
 		});
 	}
 	function testPivotSerializeDefaults() {
+		QUnit.test("Test: extensions the editor doesn't know are kept", function(assert) {
+			const pivot = api._asc_insertPivot(wb, dataRef, ws, reportRange);
+			const layout = '<ext uri="{747A6164-185A-40DC-8AA5-F01512510D54}" xmlns:xpdl="http://schemas.microsoft.com/office/spreadsheetml/2016/pivotdefaultlayout"' +
+				' xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><xpdl:pivotTableDefinition16 EnabledSubtotalsDefault="0" SubtotalsOnTopDefault="0"/></ext>';
+			const nested = '<ext uri="{1}" xmlns:t="urn:t" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+				'<t:a b="x:y &amp;amp; &lt;"><t:c>1 &lt; 2</t:c><d xmlns="urn:d" xmlns:e="urn:e" e:f="1"/></t:a></ext>';
+			const broken = '<ext uri="{2}"><unknown:a/></ext>';
+			const write = function(definition) {
+				return getXml(definition, false);
+			};
+			const read = function(definition, xml) {
+				new AscCommon.openXml.SaxParserBase().parse(xml, definition);
+				return definition;
+			};
+			const addExtensions = function(xml, end) {
+				const list = xml.match(/<extLst>.*<\/extLst>/);
+				const added = layout + nested + broken;
+				return list && xml.endsWith(list[0] + end) ?
+					xml.slice(0, -"</extLst>".length - end.length) + added + "</extLst>" + end :
+					xml.slice(0, -end.length) + "<extLst>" + added + "</extLst>" + end;
+			};
+			[[pivot, "</pivotTableDefinition>"], [pivot.cacheDefinition, "</pivotCacheDefinition>"]].forEach(function(item) {
+				const source = write(item[0]);
+				const copy = read(new item[0].constructor(true), addExtensions(source, item[1]));
+				[write(copy), write(read(new item[0].constructor(true), write(copy)))].forEach(function(xml) {
+					assert.ok(-1 !== xml.indexOf(layout + nested + "</extLst>" + item[1]), item[1] + " " + xml.slice(-900));
+				});
+			});
+			const field = new Asc.CT_DataField(true);
+			field.onEndNode({ext: [], getKept: function() {return null;}}, "extLst");
+			assert.strictEqual(write({toXml: function(writer) {field.toXml(writer, "dataField");}}).indexOf("extLst"), -1, "No empty list");
+			ws.deletePivotTables(new AscCommonExcel.MultiplyRange(pivot.getReportRanges()).getUnionRange());
+		});
 		QUnit.test("Test: default data field attributes are not written", function(assert) {
 			const dataField = new Asc.CT_DataField(true);
 			const xml = getXml({toXml: function(writer) {dataField.toXml(writer, "dataField");}}, false);
@@ -6156,6 +6246,8 @@ var wb, ws, wsData, pivotStyle, tableName, defNameName, defNameLocalName, report
 		testNumFormat();
 
 		testPivotMisc();
+
+		testGetPivotDataTotals();
 
 		testPivotShowAs();
 

@@ -3208,6 +3208,7 @@ ParaRun.prototype.Create_FontMap = function(Map)
 ParaRun.prototype.Get_AllFontNames = function(AllFonts)
 {
 	this.Pr.Document_Get_AllFontNames(AllFonts);
+	this.checkSymbolFont();
 
 	var Count = this.Content.length;
 	for (var Index = 0; Index < Count; Index++)
@@ -3218,6 +3219,21 @@ ParaRun.prototype.Get_AllFontNames = function(AllFonts)
 			Item.documentGetAllFontNames(AllFonts);
 		else if (para_FootnoteReference === Item.Type || para_EndnoteReference === Item.Type)
 			Item.GetAllFontNames(AllFonts);
+	}
+};
+
+/**
+ * The signs of a symbol font can be in other fonts than the one that replaces it
+ */
+ParaRun.prototype.checkSymbolFont = function()
+{
+	const font = this.Pr.RFonts.Ascii;
+	if (font && AscFonts.isSymbolFont(font.Name))
+	{
+		AscFonts.checkSymbolFontText(font.Name, this.Content.map(function(item)
+		{
+			return item.IsText() ? String.fromCodePoint(item.GetCodePoint()) : "";
+		}).join(""));
 	}
 };
 
@@ -3950,7 +3966,9 @@ ParaRun.prototype.Recalculate_Range = function(PRS, ParaPr, Depth)
 					let isLigature  = Item.IsLigature();
 					let GraphemeLen = isLigature ? Item.GetLigatureWidth() : LetterLen;
 					
-					let isBreakAfter = Item.IsSpaceAfter(textPr.RFonts.Hint);
+					let isBreakAfter = PRS.isBreakAfter(Item, this, textPr, X, SpaceLen + WordLen);
+
+					this.private_UpdateDecimalTab(PRS, ItemType, Item, Pos, X, SpaceLen, WordLen);
 
 					if (FirstItemOnLine
 						&& (X + SpaceLen + WordLen + GraphemeLen > XEnd
@@ -4645,7 +4663,7 @@ ParaRun.prototype.Recalculate_Range = function(PRS, ParaPr, Depth)
                     // First check whether we already have a tab with which we must calculate, then calculate
                     // its width.
 
-					var isLastTabToRightEdge = PRS.LastTab && -1 !== PRS.LastTab.Value ? PRS.LastTab.TabRightEdge : false;
+					var isLastTabToRightEdge = this.private_GetLastTabRightEdge(PRS);
 
                     X = this.private_RecalculateLastTab(PRS.LastTab, X, XEnd, Word, WordLen, SpaceLen);
 
@@ -4656,7 +4674,7 @@ ParaRun.prototype.Recalculate_Range = function(PRS, ParaPr, Depth)
                     SpaceLen = 0;
                     WordLen = 0;
 
-                    var TabPos   = Para.private_RecalculateGetTabPos(PRS, X, ParaPr, PRS.Page, false);
+                    var TabPos   = this.private_GetRecalculateTabPos(Para, PRS, Item, X, ParaPr);
                     var NewX     = X + TabPos.TabWidth;
                     var TabValue = TabPos.TabValue;
 
@@ -4667,6 +4685,9 @@ ParaRun.prototype.Recalculate_Range = function(PRS, ParaPr, Depth)
 					PRS.LastTab.X            = X;
 					PRS.LastTab.Item         = Item;
 					PRS.LastTab.TabRightEdge = TabPos.TabRightEdge;
+					PRS.LastTab.DecimalTextWidth = 0;
+					PRS.LastTab.DecimalSeparatorWidth = -1;
+					PRS.LastTab.PageXLimit = TabPos.PageXLimit;
 
 					var nCompatibilityMode = PRS.getCompatibilityMode();
 
@@ -6009,7 +6030,98 @@ ParaRun.prototype.private_RecalculateNumbering = function(PRS, Item, ParaPr, _X)
     this.RecalcInfo.NumberingUse  = true;
     this.RecalcInfo.NumberingItem = PRS.Paragraph.Numbering;
 
-    return X;
+	return X;
+};
+
+ParaRun.prototype.private_GetDecimalNumberText = function(Pos)
+{
+	let text     = "";
+	let run      = this;
+	let itemPos  = Pos;
+
+	while (run)
+	{
+		for (; itemPos < run.Content.length; ++itemPos)
+		{
+			let item = run.Content[itemPos];
+			if (para_Text !== item.Type)
+				return text;
+
+			let charCode = item.GetCharCode();
+			let isDigit  = charCode >= 48 && charCode <= 57;
+			let isSeparator = 46 === charCode || 44 === charCode;
+			if (!isDigit && !isSeparator)
+				return text;
+
+			text += String.fromCharCode(charCode);
+		}
+
+		let parent    = run.GetParent();
+		let runPos    = parent ? run.GetPosInParent(parent) : -1;
+		let nextRun   = parent && runPos >= 0 ? parent.Content[runPos + 1] : null;
+		if (!(nextRun instanceof ParaRun))
+			return text;
+
+		run     = nextRun;
+		itemPos = 0;
+	}
+
+	return text;
+};
+
+ParaRun.prototype.private_UpdateDecimalTab = function(PRS, ItemType, Item, Pos, X, SpaceLen, WordLen)
+{
+	if (para_Text !== ItemType || !PRS.LastTab || tab_Decimal !== PRS.LastTab.Value)
+		return;
+
+	if (PRS.LastTab.DecimalSeparatorWidth >= 0)
+		return;
+
+	let charCode = Item.GetCharCode();
+	if (46 !== charCode && 44 !== charCode)
+		return;
+
+	let numberText = this.private_GetDecimalNumberText(Pos);
+	let separatorPos = -1;
+	for (let index = 0; index < numberText.length - 1; ++index)
+	{
+		let current = numberText.charCodeAt(index);
+		let next = numberText.charCodeAt(index + 1);
+		if ((46 === current || 44 === current) && next >= 48 && next <= 57)
+			separatorPos = index;
+	}
+
+	if (0 === separatorPos)
+		PRS.LastTab.DecimalSeparatorWidth = X + SpaceLen + WordLen - PRS.LastTab.X;
+};
+
+ParaRun.prototype.private_GetRecalculateTabWidth = function(LastTab, TabValue, TabPos, TabStartX, TabRangeW)
+{
+	if (tab_Decimal === TabValue)
+	{
+		let decimalOffset = LastTab.DecimalSeparatorWidth >= 0 ? LastTab.DecimalSeparatorWidth : TabRangeW;
+		return Math.max(TabPos - (TabStartX + decimalOffset), 0);
+	}
+
+	if (tab_Right === TabValue)
+		return Math.max(TabPos - (TabStartX + TabRangeW), 0);
+
+	if (tab_Center === TabValue)
+		return Math.max(TabPos - (TabStartX + TabRangeW / 2), 0);
+
+	return 0;
+};
+
+ParaRun.prototype.private_GetLastTabRightEdge = function(PRS)
+{
+	return PRS.LastTab && -1 !== PRS.LastTab.Value ? PRS.LastTab.TabRightEdge : false;
+};
+
+ParaRun.prototype.private_GetRecalculateTabPos = function(Para, PRS, Item, X, ParaPr)
+{
+	return Item.IsPTab()
+		? Para.private_RecalculateGetPTabPos(PRS, X, ParaPr, PRS.Page, Item)
+		: Para.private_RecalculateGetTabPos(PRS, X, ParaPr, PRS.Page, false);
 };
 
 ParaRun.prototype.private_RecalculateLastTab = function(LastTab, X, XEnd, Word, WordLen, SpaceLen)
@@ -6040,13 +6152,16 @@ ParaRun.prototype.private_RecalculateLastTab = function(LastTab, X, XEnd, Word, 
 			TabPos   = XEnd;
 		}
 
-        var TabCalcW = 0;
-        if ( tab_Right === TabValue )
-            TabCalcW = Math.max( TabPos - (TabStartX + TabRangeW), 0 );
-        else if ( tab_Center === TabValue )
-            TabCalcW = Math.max( TabPos - (TabStartX + TabRangeW / 2), 0 );
+        var TabCalcW = this.private_GetRecalculateTabWidth(LastTab, TabValue, TabPos, TabStartX, TabRangeW);
 
-        if ( X + TabCalcW > LastTab.PageXLimit )
+        if (tab_Decimal === TabValue && LastTab.PageXLimit !== undefined && TabStartX + TabCalcW + TabRangeW > LastTab.PageXLimit)
+        {
+            TabValue = tab_Right;
+            TabPos   = LastTab.PageXLimit;
+            TabCalcW = this.private_GetRecalculateTabWidth(LastTab, TabValue, TabPos, TabStartX, TabRangeW);
+        }
+
+        if (LastTab.PageXLimit !== undefined && X + TabCalcW > LastTab.PageXLimit)
             TabCalcW = LastTab.PageXLimit - X;
 
         TabItem.Width        = TabCalcW;
@@ -7763,6 +7878,7 @@ ParaRun.prototype.Clear_TextFormatting = function(DefHyper, bHighlight)
 	this.Set_Shd(undefined);
 	this.Set_TextFill(undefined);
 	this.Set_TextOutline(undefined);
+	this.SetKeptValues(undefined);
 
 	if(bHighlight)
 	{
@@ -8696,6 +8812,9 @@ ParaRun.prototype.Apply_Pr = function(TextPr)
 	if (undefined !== TextPr.Ligatures)
 		this.SetLigatures(null === TextPr.Ligatures ? undefined : TextPr.Ligatures);
 
+	if (undefined !== TextPr.Kept)
+		this.SetKeptValues(null === TextPr.Kept ? undefined : TextPr.Kept);
+
 	for (var nPos = 0, nCount = this.Content.length; nPos < nCount; ++nPos)
 	{
 		if (para_End === this.Content[nPos].Type)
@@ -9477,6 +9596,19 @@ ParaRun.prototype.Set_Shd = function(Shd)
    AscCommon.History.Add(new CChangesRunShd(this, OldShd, this.Pr.Shd, this.private_IsCollPrChangeMine()));
     this.Recalc_CompiledPr(false);
     this.private_UpdateTrackRevisionOnChangeTextPr(true);
+};
+/**
+ * @param {?AscWord.KeptValues} kept
+ */
+ParaRun.prototype.SetKeptValues = function(kept)
+{
+	if (AscWord.KeptValues.IsEqual(this.Pr.Kept, kept))
+		return;
+
+	AscCommon.History.Add(new CChangesRunKeptValues(this, this.Pr.Kept, kept));
+	this.Pr.Kept = kept;
+	this.Recalc_CompiledPr(true);
+	this.private_UpdateTrackRevisionOnChangeTextPr(true);
 };
 ParaRun.prototype.SetLigatures = function(nType)
 {
@@ -12564,6 +12696,15 @@ ParaRun.prototype.CheckSpelling = function(oCollector, nDepth)
 
 	let nStartPos = 0;
 	let oCurTextPr = this.Get_CompiledPr(false);
+	// The letters of a symbol font are signs
+	if (oCurTextPr.RFonts.Ascii && AscFonts.isSymbolFont(oCurTextPr.RFonts.Ascii.Name))
+	{
+		oCollector.SetFindStart(false);
+		oCollector.FlushWord();
+		this.SpellingMarks = [];
+		return;
+	}
+
 	if (oCollector.IsFindStart())
 	{
 		nStartPos = oCollector.GetPos(nDepth);

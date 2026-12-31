@@ -163,12 +163,12 @@
 	};
 
 	SpellCheckApi.prototype.spellCheck = function (spellCheckData) {
-		this._send({"type": "spellCheck", "spellCheckData": spellCheckData});
+		this._send({"type": "spellCheck", "spellCheckData": Asc.getSpellCheckMessage(spellCheckData)});
 	};
 
 	SpellCheckApi.prototype.checkDictionary = function (lang) {
 		// Check init. May arrive earlier than initialization
-		return !this.isInit || !!this.languages[lang];
+		return !this.isInit || !!this.languages[Asc.getDictionaryLanguage(lang)];
 	};
 
 	SpellCheckApi.prototype.disconnect = function () {

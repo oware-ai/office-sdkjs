@@ -45,6 +45,7 @@ AscDFH.changesFactory[AscDFH.historyitem_Hyperlink_ToolTip]    = CChangesHyperli
 AscDFH.changesFactory[AscDFH.historyitem_Hyperlink_AddItem]    = CChangesHyperlinkAddItem;
 AscDFH.changesFactory[AscDFH.historyitem_Hyperlink_RemoveItem] = CChangesHyperlinkRemoveItem;
 AscDFH.changesFactory[AscDFH.historyitem_Hyperlink_Anchor]     = CChangesHyperlinkAnchor;
+AscDFH.changesFactory[AscDFH.historyitem_Hyperlink_KeptValues] = CChangesHyperlinkKeptValues;
 
 //----------------------------------------------------------------------------------------------------------------------
 // Change dependency map
@@ -60,6 +61,7 @@ AscDFH.changesRelationMap[AscDFH.historyitem_Hyperlink_RemoveItem] = [
 	AscDFH.historyitem_Hyperlink_RemoveItem
 ];
 AscDFH.changesRelationMap[AscDFH.historyitem_Hyperlink_Anchor]     = [AscDFH.historyitem_Hyperlink_Anchor];
+AscDFH.changesRelationMap[AscDFH.historyitem_Hyperlink_KeptValues] = [AscDFH.historyitem_Hyperlink_KeptValues];
 //----------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -252,3 +254,23 @@ CChangesHyperlinkAnchor.prototype.private_SetValue = function(Value)
 	this.Class.Anchor = Value;
 };
 CChangesHyperlinkAnchor.prototype.CheckLock = private_ParagraphContentChangesCheckLock;
+/**
+ * @constructor
+ * @extends {AscDFH.CChangesBaseObjectProperty}
+ */
+function CChangesHyperlinkKeptValues(Class, Old, New, Color)
+{
+	AscDFH.CChangesBaseObjectProperty.call(this, Class, Old, New, Color);
+}
+CChangesHyperlinkKeptValues.prototype = Object.create(AscDFH.CChangesBaseObjectProperty.prototype);
+CChangesHyperlinkKeptValues.prototype.constructor = CChangesHyperlinkKeptValues;
+CChangesHyperlinkKeptValues.prototype.Type = AscDFH.historyitem_Hyperlink_KeptValues;
+CChangesHyperlinkKeptValues.prototype.private_CreateObject = function()
+{
+	return new AscWord.KeptValues();
+};
+CChangesHyperlinkKeptValues.prototype.private_SetValue = function(Value)
+{
+	this.Class.Kept = Value;
+};
+CChangesHyperlinkKeptValues.prototype.CheckLock = private_ParagraphContentChangesCheckLock;

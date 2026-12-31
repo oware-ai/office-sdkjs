@@ -2747,6 +2747,39 @@
 	};
 	
 	/**
+	 * Replaces the contents of the range as if the text was typed over it, so it gets the formatting of the text it replaces.
+	 * A line break in the text ("\r", "\n" or "\r\n") begins a new paragraph.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CDE"]
+	 * @param {string} text - The new text.
+	 * @returns {boolean}
+	 */
+	ApiRange.prototype.SetText = function(text)
+	{
+		private_RefreshRangesPosition();
+
+		let logicDocument = private_GetLogicDocument();
+		let state         = logicDocument.SaveDocumentState();
+
+		this.Select(true);
+		private_TrackRangesPositions();
+
+		let parts = GetStringParameter(text, "").split(/\r\n|\r|\n/);
+		if (!parts[0] && !logicDocument.IsSelectionEmpty())
+			logicDocument.Remove(1, true, false, true, false);
+		parts.forEach(function(part, index)
+		{
+			if (index > 0)
+				logicDocument.AddNewParagraph(false, true);
+			if (part)
+				logicDocument.AddTextWithPr(part);
+		});
+
+		logicDocument.LoadDocumentState(state);
+		logicDocument.UpdateSelection();
+		return true;
+	};
+	/**
 	 * Deletes all the contents from the current range.
 	 * @memberof ApiRange
 	 * @typeofeditors ["CDE"]
@@ -2769,6 +2802,31 @@
 		Document.UpdateSelection();
 		
 		return true;
+	};
+	/**
+	 * Returns the fields the range contains, lies in or cuts through.
+	 * @memberof ApiRange
+	 * @typeofeditors ["CDE"]
+	 * @returns {ApiField[]}
+	 */
+	ApiRange.prototype.GetAllFields = function()
+	{
+		private_RefreshRangesPosition();
+
+		let logicDocument = private_GetLogicDocument();
+		let state         = logicDocument.SaveDocumentState();
+		this.Select(false);
+		private_TrackRangesPositions();
+
+		let fields     = [];
+		let paragraphs = logicDocument.GetSelectedParagraphs();
+		if (paragraphs.length)
+			private_AddFields(fields, paragraphs[0].GetComplexFieldsByPos(paragraphs[0].Get_ParaContentPos(true, true), false));
+		paragraphs.forEach(function(paragraph) {private_AddFields(fields, paragraph.GetAllFields(true));});
+
+		logicDocument.LoadDocumentState(state);
+		logicDocument.UpdateSelection();
+		return private_ToApiFields(fields);
 	};
 	/**
 	 * Converts the ApiRange object into the JSON object.
@@ -3228,6 +3286,27 @@
 	{
 		this.Comment = oParentComm;
 		this.Data = oCommentReply;
+	}
+
+	/**
+	 * Class representing one tracked change.
+	 * @typeofeditors ["CDE"]
+	 * @constructor
+	 */
+	function ApiRevision(change)
+	{
+		this.Change = change;
+		this.Id     = private_GetRevisionId(change);
+	}
+
+	/**
+	 * Class representing a field, for example a page number, a cross-reference or a table of contents.
+	 * @typeofeditors ["CDE"]
+	 * @constructor
+	 */
+	function ApiField(field)
+	{
+		this.Field = field;
 	}
 
 	/**
@@ -5463,7 +5542,7 @@
 	 */
 	Api.Save = function()
 	{
-		this.SaveAfterMacros = true;
+		Asc.editor.SaveAfterMacros = true;
 		return true;
 	};
 
@@ -5549,6 +5628,10 @@
 		oDocument.CopyNumberingMap = null;
 		oDocument.ForceCopySectPr  = false;
 
+		// The template's final section with its headers and footers, which ReplaceDocumentContent puts back
+		LogicDocument.SectPr.Copy(oDocument.SectPr, true);
+		LogicDocument.isMailMergeDocument = true;
+
 		for (var Index = 0, Count = LogicDocument.Content.length; Index < Count; Index++)
 		{
 			if (0 === Index)
@@ -5604,6 +5687,11 @@
 
 		oDocument.Remove_FromContent(0, 1);
 
+		// A mail merge template or result also brings its final section, with the headers and footers of the last
+		// page. Other contents replace only the content.
+		if (documentContent.Document.isMailMergeDocument)
+			oDocument.SectPr.Copy(documentContent.Document.SectPr, true);
+
 		return true;
 	};
 
@@ -5619,6 +5707,8 @@
 	Api.MailMerge = function(startIndex, endIndex)
 	{
 		var oDocument = editor.private_GetLogicDocument();
+		if (!oDocument.Get_MailMergeReceptionsCount())
+			return false;
 
 		var _nStartIndex = (undefined !== startIndex ? Math.max(0, startIndex) : 0);
 		var _nEndIndex   = (undefined !== endIndex   ? Math.min(endIndex, oDocument.MailMergeMap.length - 1) : oDocument.MailMergeMap.length - 1);
@@ -5628,6 +5718,9 @@
 		if (!mailMergeDoc)
 			return false;
 		
+		// The document ends with the last letter's section, its headers and footers filled with the last record,
+		// not with the template's
+		mailMergeDoc.isMailMergeDocument = true;
 		this.ReplaceDocumentContent(new ApiDocumentContent(mailMergeDoc));
 
 		return true;
@@ -7668,7 +7761,7 @@
 	{
 		let oProps = new AscCommon.CSearchSettings();
 		oProps.SetText(oProperties["searchString"]);
-		oProps.SetMatchCase(undefined !== oProperties["matchCase"] ? oProperties.matchCase : true);
+		oProps.SetMatchCase(undefined !== oProperties["matchCase"] ? oProperties["matchCase"] : true);
 
 		var oSearchEngine = this.Document.Search(oProps);
 		if (!oSearchEngine)
@@ -8064,10 +8157,29 @@
 	};
 	
 	var trackRevisionBuffer = {
-		name : "",
-		userId : "",
-		isTrack : false
+		isActive : false,
+		userName : "",
+		userId   : "",
+		isTrack  : null
 	};
+	/**
+	 * Returns the current user, whose name tracked changes get. A document opened without an interface has none.
+	 * @returns {Asc.asc_CUserInfo}
+	 */
+	function private_GetUserInfo()
+	{
+		let editor = Asc.editor;
+		if (!editor.DocInfo)
+			editor.DocInfo = new Asc.asc_CDocInfo();
+
+		let userInfo = editor.DocInfo.get_UserInfo();
+		if (!userInfo)
+		{
+			userInfo = new Asc.asc_CUserInfo();
+			editor.DocInfo.put_UserInfo(userInfo);
+		}
+		return userInfo;
+	}
 	/**
 	 * Enables or disables AI-assisted change tracking in the document.
 	 * @memberof ApiDocument
@@ -8079,14 +8191,20 @@
 	 */
 	ApiDocument.prototype.SetAssistantTrackRevisions = function(isTrack, assistantName)
 	{
+		if (!isTrack && !trackRevisionBuffer.isActive)
+			return true;
+
+		let userInfo = private_GetUserInfo();
 		if (isTrack)
 		{
-			trackRevisionBuffer.isTrack = this.Document.IsTrackRevisions();
-			this.Document.SetGlobalTrackRevisions(true);
-			
-			let userInfo = Asc.editor.DocInfo.get_UserInfo();
-			trackRevisionBuffer.userId   = userInfo.get_Id();
-			trackRevisionBuffer.userName = userInfo.get_FullName();
+			if (!trackRevisionBuffer.isActive)
+			{
+				trackRevisionBuffer.isTrack  = this.Document.GetLocalTrackRevisions();
+				trackRevisionBuffer.userId   = userInfo.get_Id();
+				trackRevisionBuffer.userName = userInfo.get_FullName();
+			}
+			// The setting of the user comes before that of the document, and the other users keep theirs
+			this.Document.SetLocalTrackRevisions(true);
 			
 			let userId = "uid-" + assistantName;
 			userInfo.put_Id(userId);
@@ -8096,11 +8214,11 @@
 		}
 		else
 		{
-			this.Document.SetGlobalTrackRevisions(trackRevisionBuffer.isTrack);
-			let userInfo = Asc.editor.DocInfo.get_UserInfo();
+			this.Document.SetLocalTrackRevisions(trackRevisionBuffer.isTrack);
 			userInfo.put_Id(trackRevisionBuffer.userId);
 			userInfo.put_FullName(trackRevisionBuffer.userName);
 		}
+		trackRevisionBuffer.isActive = !!isTrack;
 		return true;
 	};
 	/**
@@ -8322,6 +8440,7 @@
 	};
 	/**
 	 * Searches for a scope of a document object. The search results are a collection of ApiRange objects.
+	 * "^p" in the text, or a line break, stands for the end of a paragraph, also between other text.
 	 * @memberof ApiDocument
 	 * @typeofeditors ["CDE"]
 	 * @param {string} sText - Search string.
@@ -8333,6 +8452,10 @@
 	{
 		if (isMatchCase === undefined)
 			isMatchCase	= false;
+
+		let parts = private_SplitSearchText(sText);
+		if (parts.length > 1 && parts.join(""))
+			return private_SearchOverParagraphs(this.Document, parts, isMatchCase);
 
 		let oProps = new AscCommon.CSearchSettings();
 		oProps.SetText(sText);
@@ -8979,6 +9102,33 @@
 	{
 		this.Document.RejectAllRevisionChanges();
 		return true;
+	};
+
+	/**
+	 * Returns every tracked change of the document in the order of the document, each of which can be accepted or rejected.
+	 * As in the editor, additions or deletions of one author that lie next to each other are one change.
+	 * @memberof ApiDocument
+	 * @typeofeditors ["CDE"]
+	 * @returns {ApiRevision[]}
+	 */
+	ApiDocument.prototype.GetAllRevisions = function()
+	{
+		let manager = this.Document.GetTrackRevisionsManager();
+		manager.CompleteTrackChanges();
+		return manager.GetOrderedChanges().map(function(change) {return new ApiRevision(change);});
+	};
+
+	/**
+	 * Returns all fields of the document: in its body, headers, footers, footnotes, endnotes and text boxes.
+	 * @memberof ApiDocument
+	 * @typeofeditors ["CDE"]
+	 * @returns {ApiField[]}
+	 */
+	ApiDocument.prototype.GetAllFields = function()
+	{
+		let fields = [];
+		this.Document.GetAllParagraphs({All : true}).forEach(function(paragraph) {private_AddFields(fields, paragraph.GetAllFields());});
+		return private_ToApiFields(fields);
 	};
 
 	/**
@@ -10461,6 +10611,19 @@
 		return true;
 	};
 	/**
+	 * Returns the fields the paragraph belongs to, also those that begin or end in another paragraph, such as a table of
+	 * contents.
+	 * @memberof ApiParagraph
+	 * @typeofeditors ["CDE"]
+	 * @returns {ApiField[]}
+	 */
+	ApiParagraph.prototype.GetAllFields = function()
+	{
+		let fields = private_GetFieldsAtStart(this.Paragraph);
+		private_AddFields(fields, this.Paragraph.GetAllFields());
+		return private_ToApiFields(fields);
+	};
+	/**
 	 * Deletes the current paragraph.
 	 * @memberof ApiParagraph
 	 * @typeofeditors ["CDE", "CSE", "CPE", "PDFE"]
@@ -10472,7 +10635,7 @@
 		let docContent   = this.Paragraph.GetParent();
 		let posInParent = this.Paragraph.GetIndex();
 
-		if (-1 === posInParent)
+		if (-1 === posInParent || private_IsSplittingField(this.Paragraph))
 			return false;
 
 		let logicDocument = private_GetLogicDocument();
@@ -16361,7 +16524,7 @@
 	 */
 	ApiTextPr.prototype.SetLanguage = function(sLangId)
 	{
-		var nLcid = Asc.g_oLcidNameToIdMap[sLangId];
+		var nLcid = Asc.getLanguageId(sLangId, true);
 		if (undefined !== nLcid)
 		{
 			this.TextPr.Lang.Val = nLcid;
@@ -16384,7 +16547,7 @@
 		
 		if (nLcid !== undefined)
 		{
-			return Asc.g_oLcidIdToNameMap[nLcid];
+			return Asc.getLanguageName(nLcid);
 		}
 
 		return undefined;
@@ -26816,7 +26979,7 @@
 		let nLcid	= oDatePr.GetLangId();
 
 		if (nLcid !== undefined)
-			return Asc.g_oLcidIdToNameMap[nLcid];
+			return Asc.getLanguageName(nLcid);
 
 		return undefined;
 	};
@@ -26834,7 +26997,7 @@
 	ApiDateForm.prototype.SetLanguage = function(sLangId)
 	{
 		return executeNoFormLockCheck(function(){
-			var nLcid = Asc.g_oLcidNameToIdMap[sLangId];
+			var nLcid = Asc.getLanguageId(sLangId, true);
 			if (undefined === nLcid)
 				return false;
 			
@@ -28123,8 +28286,7 @@
 		if (!sText)
 			return null;
 
-		this.Comment.GetData().Set_Text(sText);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.Set_Text(sText); });
 		return this;
 	};
 
@@ -28152,8 +28314,7 @@
 		if (!sAuthorName)
 			return null;
 
-		this.Comment.GetData().Set_Name(sAuthorName);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.Set_Name(sAuthorName); });
 		return this;
 	};
 
@@ -28177,8 +28338,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiComment/Methods/SetUserId.js
 	 */
 	ApiComment.prototype.SetUserId = function (sUserId) {
-		this.Comment.GetData().m_sUserId = sUserId;
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_sUserId = sUserId; });
 		return this;
 	};
 	
@@ -28202,8 +28362,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiComment/Methods/SetSolved.js
 	 */
 	ApiComment.prototype.SetSolved = function (bSolved) {
-		this.Comment.GetData().SetSolved(bSolved);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.SetSolved(bSolved); });
 		return this;
 	};
 
@@ -28231,12 +28390,7 @@
 	 */
 	ApiComment.prototype.SetTimeUTC = function (timeStamp) {
 		let nTime = parseInt(timeStamp);
-		if (isNaN(nTime))
-			this.Comment.GetData().m_sOOTime = "0";
-		else
-			this.Comment.GetData().m_sOOTime = String(nTime);
-		
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_sOOTime = isNaN(nTime) ? "0" : String(nTime); });
 		return this;
 	};
 
@@ -28261,12 +28415,7 @@
 	 */
 	ApiComment.prototype.SetTime = function (timeStamp) {
 		let nTime = parseInt(timeStamp);
-		if (isNaN(nTime))
-			this.Comment.GetData().m_sTime = "0";
-		else
-			this.Comment.GetData().m_sTime = String(nTime);
-		
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_sTime = isNaN(nTime) ? "0" : String(nTime); });
 		return this;
 	};
 
@@ -28335,8 +28484,7 @@
 			userId: sUserId
 		});
 
-		this.Comment.Data.m_aReplies.splice(nPos, 0, oReply);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_aReplies.splice(nPos, 0, oReply); });
 		return this;
 	};
 
@@ -28361,8 +28509,7 @@
 		if (bRemoveAll)
 			nCount = this.GetRepliesCount();
 
-		this.Comment.Data.m_aReplies.splice(nPos, nCount);
-		this.private_OnChange();
+		this.private_Change(function (data) { data.m_aReplies.splice(nPos, nCount); });
 		return this;
 	};
 
@@ -28422,6 +28569,188 @@
 	//------------------------------------------------------------------------------------------------------------------
 
 	/**
+	 * Returns a type of the ApiRevision class.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {"revision"}
+	 */
+	ApiRevision.prototype.GetClassType = function()
+	{
+		return "revision";
+	};
+	/**
+	 * Returns an id that stays the same as long as the change exists in the open document.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {string}
+	 */
+	ApiRevision.prototype.GetInternalId = function()
+	{
+		return this.Id;
+	};
+	/**
+	 * Returns the type of the change, with the names of {@link ReviewReport}.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {"TextAdd" | "TextRem" | "ParaAdd" | "ParaRem" | "TextPr" | "ParaPr" | "TablePr" | "TableRowPr" | "RowsAdd" | "RowsRem" | "Unknown"}
+	 */
+	ApiRevision.prototype.GetType = function()
+	{
+		return private_GetRevisionTypeName(this.Change.GetType());
+	};
+	/**
+	 * Checks if the change is one side of a move: the text removed from the old place or added at the new one.
+	 * Accepting or rejecting one side does the same with the other.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {boolean}
+	 */
+	ApiRevision.prototype.IsMove = function()
+	{
+		return this.Change.IsMove();
+	};
+	/**
+	 * Returns the added or removed text, or an empty string for other changes.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {string}
+	 */
+	ApiRevision.prototype.GetText = function()
+	{
+		let value = this.Change.GetValue();
+		if (!Array.isArray(value))
+			return "";
+		return value.filter(function(part) {return "string" === typeof part;}).join("");
+	};
+	/**
+	 * Returns the name of the change author.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {string}
+	 */
+	ApiRevision.prototype.GetAuthorName = function()
+	{
+		return this.Change.GetUserName() || "";
+	};
+	/**
+	 * Returns the user ID of the change author.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {string}
+	 */
+	ApiRevision.prototype.GetUserId = function()
+	{
+		return this.Change.GetUserId() || "";
+	};
+	/**
+	 * Returns when the change was made, in milliseconds since 1 January 1970.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {number}
+	 */
+	ApiRevision.prototype.GetDate = function()
+	{
+		return Number(this.Change.GetDateTime()) || 0;
+	};
+	/**
+	 * Returns the paragraph or table with the change.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {ApiParagraph | ApiTable | null}
+	 */
+	ApiRevision.prototype.GetElement = function()
+	{
+		return private_GetReviewedElement(this.Change.GetElement());
+	};
+	/**
+	 * Accepts the change.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {boolean} false if the change no longer exists or can't be edited now
+	 */
+	ApiRevision.prototype.Accept = function()
+	{
+		return this.private_Complete(true);
+	};
+	/**
+	 * Rejects the change.
+	 * @memberof ApiRevision
+	 * @typeofeditors ["CDE"]
+	 * @returns {boolean} false if the change no longer exists or can't be edited now
+	 */
+	ApiRevision.prototype.Reject = function()
+	{
+		return this.private_Complete(false);
+	};
+	ApiRevision.prototype.private_Complete = function(isAccept)
+	{
+		let change = this.private_FindChange();
+		if (!change)
+			return false;
+
+		let logicDocument = private_GetLogicDocument();
+		if (change.IsMove())
+			change = logicDocument.GetTrackRevisionsManager().CollectMoveChange(change);
+
+		let state = logicDocument.SaveDocumentState();
+		if (isAccept)
+			logicDocument.AcceptRevisionChange(change);
+		else
+			logicDocument.RejectRevisionChange(change);
+		logicDocument.LoadDocumentState(state);
+
+		return !this.private_FindChange();
+	};
+	/**
+	 * The change as it was collected last: other changes may have been accepted since this object was created
+	 */
+	ApiRevision.prototype.private_FindChange = function()
+	{
+		let element = this.Change.GetElement();
+		if (!element || !element.IsUseInDocument())
+			return null;
+
+		let manager = private_GetLogicDocument().GetTrackRevisionsManager();
+		manager.CompleteTrackChanges();
+
+		let id = this.Id;
+		return manager.GetElementChanges(element.GetId()).find(function(change) {return id === private_GetRevisionId(change);}) || null;
+	};
+
+	/**
+	 * Returns a type of the ApiField class.
+	 * @memberof ApiField
+	 * @typeofeditors ["CDE"]
+	 * @returns {"field"}
+	 */
+	ApiField.prototype.GetClassType = function()
+	{
+		return "field";
+	};
+	/**
+	 * Returns the code of the field, for example "REF _Ref1 \\h".
+	 * @memberof ApiField
+	 * @typeofeditors ["CDE"]
+	 * @returns {string}
+	 */
+	ApiField.prototype.GetCode = function()
+	{
+		return (this.Field.GetInstructionLine() || "").trim();
+	};
+	/**
+	 * Returns the result the field shows.
+	 * @memberof ApiField
+	 * @typeofeditors ["CDE"]
+	 * @returns {string}
+	 */
+	ApiField.prototype.GetText = function()
+	{
+		if (this.Field instanceof AscWord.ComplexField)
+			return this.Field.GetFieldValueText() || "";
+		return this.Field.GetSelectedText(true, false) || "";
+	};
+
+	/**
 	 * Returns a type of the ApiCommentReply class.
 	 * @memberof ApiCommentReply
 	 * @typeofeditors ["CDE", "CPE"]
@@ -28456,8 +28785,7 @@
 		if (!sText)
 			return null;
 
-		this.Data.Set_Text(sText);
-		this.private_OnChange();
+		this.private_Change(function (reply) { reply.Set_Text(sText); });
 		return this;
 	};
 	
@@ -28485,8 +28813,7 @@
 		if (!sAuthorName)
 			return null;
 
-		this.Data.Set_Name(sAuthorName);
-		this.private_OnChange();
+		this.private_Change(function (reply) { reply.Set_Name(sAuthorName); });
 		return this;
 	};
 
@@ -28510,8 +28837,7 @@
 	 * @see office-js-api/Examples/{Editor}/ApiCommentReply/Methods/SetUserId.js
 	 */
 	ApiCommentReply.prototype.SetUserId = function (sUserId) {
-		this.Data.m_sUserId = sUserId;
-		this.private_OnChange();
+		this.private_Change(function (reply) { reply.m_sUserId = sUserId; });
 		return this;
 	};
 
@@ -29812,7 +30138,9 @@
 	ApiRange.prototype["SetStyle"]                   = ApiRange.prototype.SetStyle;
 	ApiRange.prototype["SetTextPr"]                  = ApiRange.prototype.SetTextPr;
 	ApiRange.prototype["GetTextPr"]                  = ApiRange.prototype.GetTextPr;
+	ApiRange.prototype["SetText"]                    = ApiRange.prototype.SetText;
 	ApiRange.prototype["Delete"]                     = ApiRange.prototype.Delete;
+	ApiRange.prototype["GetAllFields"]               = ApiRange.prototype.GetAllFields;
 	ApiRange.prototype["ToJSON"]                     = ApiRange.prototype.ToJSON;
 	ApiRange.prototype["AddComment"]                 = ApiRange.prototype.AddComment;
 	ApiRange.prototype["GetRange"]                   = ApiRange.prototype.GetRange;
@@ -29897,6 +30225,8 @@
 	ApiDocument.prototype["ReplaceDrawing"]                = ApiDocument.prototype.ReplaceDrawing;
 	ApiDocument.prototype["AcceptAllRevisionChanges"]      = ApiDocument.prototype.AcceptAllRevisionChanges;
 	ApiDocument.prototype["RejectAllRevisionChanges"]      = ApiDocument.prototype.RejectAllRevisionChanges;
+	ApiDocument.prototype["GetAllRevisions"]               = ApiDocument.prototype.GetAllRevisions;
+	ApiDocument.prototype["GetAllFields"]                  = ApiDocument.prototype.GetAllFields;
 	ApiDocument.prototype["ToJSON"]                        = ApiDocument.prototype.ToJSON;
 	ApiDocument.prototype["UpdateAllTOC"]                  = ApiDocument.prototype.UpdateAllTOC;
 	ApiDocument.prototype["UpdateAllTOF"]                  = ApiDocument.prototype.UpdateAllTOF;
@@ -29957,6 +30287,7 @@
 	ApiParagraph.prototype["GetElement"]             = ApiParagraph.prototype.GetElement;
 	ApiParagraph.prototype["RemoveElement"]          = ApiParagraph.prototype.RemoveElement;
 	ApiParagraph.prototype["Delete"]                 = ApiParagraph.prototype.Delete;
+	ApiParagraph.prototype["GetAllFields"]           = ApiParagraph.prototype.GetAllFields;
 	ApiParagraph.prototype["GetNext"]                = ApiParagraph.prototype.GetNext;
 	ApiParagraph.prototype["GetPrevious"]            = ApiParagraph.prototype.GetPrevious;
 	ApiParagraph.prototype["RemoveAllElements"]      = ApiParagraph.prototype.RemoveAllElements;
@@ -30846,6 +31177,22 @@
 	ApiComment.prototype["SetPosition"]		= ApiComment.prototype.SetPosition;
 	ApiComment.prototype["GetPosition"]		= ApiComment.prototype.GetPosition;
 
+	ApiRevision.prototype["GetClassType"]		= ApiRevision.prototype.GetClassType;
+	ApiRevision.prototype["GetInternalId"]		= ApiRevision.prototype.GetInternalId;
+	ApiRevision.prototype["GetType"]			= ApiRevision.prototype.GetType;
+	ApiRevision.prototype["IsMove"]				= ApiRevision.prototype.IsMove;
+	ApiRevision.prototype["GetText"]			= ApiRevision.prototype.GetText;
+	ApiRevision.prototype["GetAuthorName"]		= ApiRevision.prototype.GetAuthorName;
+	ApiRevision.prototype["GetUserId"]			= ApiRevision.prototype.GetUserId;
+	ApiRevision.prototype["GetDate"]			= ApiRevision.prototype.GetDate;
+	ApiRevision.prototype["GetElement"]			= ApiRevision.prototype.GetElement;
+	ApiRevision.prototype["Accept"]				= ApiRevision.prototype.Accept;
+	ApiRevision.prototype["Reject"]				= ApiRevision.prototype.Reject;
+
+	ApiField.prototype["GetClassType"]			= ApiField.prototype.GetClassType;
+	ApiField.prototype["GetCode"]				= ApiField.prototype.GetCode;
+	ApiField.prototype["GetText"]				= ApiField.prototype.GetText;
+
 	ApiCommentReply.prototype["GetClassType"]	= ApiCommentReply.prototype.GetClassType;
 	ApiCommentReply.prototype["GetText"]		= ApiCommentReply.prototype.GetText;
 	ApiCommentReply.prototype["SetText"]		= ApiCommentReply.prototype.SetText;
@@ -31231,6 +31578,71 @@
 		else
 			return new ApiUnsupported();
 	}
+	/**
+	 * What tells a change apart from the others of its paragraph or table, also after some of them were accepted or
+	 * rejected: the changes are collected anew then, and positions move, but the runs and rows stay.
+	 * @param {CRevisionsChange} change
+	 * @returns {string}
+	 */
+	function private_GetRevisionId(change)
+	{
+		let element  = change.GetElement();
+		let startPos = change.GetStartPos();
+		let start    = null;
+		if (element instanceof AscWord.Table)
+			start = element.GetRow(startPos);
+		else if (startPos && startPos.Get)
+			start = element.GetElementByPos(startPos);
+
+		return [element.GetId(), private_GetRevisionTypeName(change.GetType()), start && start.GetId ? start.GetId() : ""].join("_");
+	}
+	function private_GetRevisionTypeName(type)
+	{
+		let types = Asc.c_oAscRevisionsChangeType;
+		switch (type)
+		{
+			case types.TextAdd: return "TextAdd";
+			case types.TextRem: return "TextRem";
+			case types.ParaAdd: return "ParaAdd";
+			case types.ParaRem: return "ParaRem";
+			case types.TextPr: return "TextPr";
+			case types.ParaPr: return "ParaPr";
+			case types.TablePr: return "TablePr";
+			case types.TableRowPr: return "TableRowPr";
+			case types.RowsAdd: return "RowsAdd";
+			case types.RowsRem: return "RowsRem";
+		}
+		return "Unknown";
+	}
+	function private_AddFields(fields, newFields)
+	{
+		newFields.forEach(function(field) {
+			if (-1 === fields.indexOf(field) && field.IsValid())
+				fields.push(field);
+		});
+	}
+	function private_ToApiFields(fields)
+	{
+		return fields.map(function(field) {return new ApiField(field);});
+	}
+	/**
+	 * The fields that began before the paragraph and are still open where it starts
+	 * @param {AscWord.Paragraph} paragraph
+	 */
+	function private_GetFieldsAtStart(paragraph)
+	{
+		return paragraph.GetComplexFieldsByPos(paragraph.Get_StartPos(), false).filter(function(field) {return field && field.IsValid();});
+	}
+	/**
+	 * Whether a field begins or ends in the paragraph, but not both: without the paragraph its other half would be left
+	 * @param {AscWord.Paragraph} paragraph
+	 */
+	function private_IsSplittingField(paragraph)
+	{
+		return paragraph.GetAllComplexFields().some(function(field) {
+			return (field.GetBeginChar().GetRun().GetParagraph() === paragraph) !== (field.GetEndChar().GetRun().GetParagraph() === paragraph);
+		});
+	}
 	function private_GetReviewedElement(oElement)
 	{
 		if (oElement instanceof AscWord.Paragraph)
@@ -31335,6 +31747,122 @@
 		return EMU / 36000.0;
 	}
 	
+	/**
+	 * Splits the text to search at the ends of paragraphs; "^^" is a plain "^"
+	 */
+	function private_SplitSearchText(text)
+	{
+		let parts = [""];
+		(text || "").replace(/\^\^|\^p|\r\n|\r|\n|[^]/g, function(token)
+		{
+			if ("^p" === token || "\r\n" === token || "\r" === token || "\n" === token)
+				parts.push("");
+			else
+				parts[parts.length - 1] += "^^" === token ? "^" : token;
+		});
+		return parts;
+	}
+
+	/**
+	 * The characters of a paragraph with their places. Text that was deleted with track changes is left out.
+	 */
+	function private_GetParagraphChars(paragraph)
+	{
+		let chars = [];
+		paragraph.CheckRunContent(function(run)
+		{
+			if (reviewtype_Remove === run.GetReviewType())
+				return;
+
+			run.Content.forEach(function(item, index)
+			{
+				let char = null;
+				if (item.IsText())
+					char = String.fromCodePoint(item.GetCodePoint());
+				else if (item.IsSpace())
+					char = " ";
+				else if (item.IsTab())
+					char = "\t";
+
+				if (null !== char)
+					chars.push({char : char, run : run, pos : index});
+			});
+		});
+		return chars;
+	}
+
+	function private_GetPosInRun(run, pos)
+	{
+		let docPos = run.GetDocumentPositionFromObject();
+		docPos.push({Class : run, Position : pos});
+		return docPos;
+	}
+
+	/**
+	 * Finds a text whose parts lie in paragraphs that follow each other
+	 * @returns {ApiRange[]}
+	 */
+	function private_SearchOverParagraphs(logicDocument, parts, isMatchCase)
+	{
+		function normalize(text)
+		{
+			return isMatchCase ? text : text.toLowerCase();
+		}
+		function getText(chars)
+		{
+			return normalize(chars.map(function(char) {return char.char;}).join(""));
+		}
+
+		parts = parts.map(normalize);
+		let last  = parts.length - 1;
+		let texts = {};
+		function check(paragraph, index)
+		{
+			let chars = texts[paragraph.GetId()] || (texts[paragraph.GetId()] = private_GetParagraphChars(paragraph));
+			let text  = getText(chars);
+			let match = 0 === index ? text.endsWith(parts[0]) : last === index ? text.startsWith(parts[last]) : text === parts[index];
+			return match ? chars : null;
+		}
+
+		let ranges = [];
+		logicDocument.GetAllParagraphs().forEach(function(paragraph)
+		{
+			let first = check(paragraph, 0);
+			let next  = paragraph;
+			let chars = first;
+			for (let index = 1; chars && index <= last; ++index)
+			{
+				next  = next.Get_DocumentNext();
+				chars = next && next.IsParagraph() ? check(next, index) : null;
+			}
+			if (!chars)
+				return;
+
+			let startChar = first[first.length - parts[0].length];
+			let endChar   = chars[parts[last].length - 1];
+			let start = startChar ? private_GetPosInRun(startChar.run, startChar.pos) : private_GetParagraphEdge(paragraph, false);
+			let end   = endChar ? private_GetPosInRun(endChar.run, endChar.pos + 1) : private_GetParagraphEdge(next, true);
+			ranges.push(new ApiRange(logicDocument, start, end));
+		});
+		return ranges;
+	}
+
+	/**
+	 * The place at the beginning of a paragraph or before its end
+	 */
+	function private_GetParagraphEdge(paragraph, isStart)
+	{
+		let runs = [];
+		paragraph.CheckRunContent(function(run) {runs.push(run);});
+		if (isStart)
+			return private_GetPosInRun(runs[0], 0);
+
+		let run = runs[runs.length - 1];
+		if (run.IsParaEndRun() && runs.length > 1)
+			run = runs[runs.length - 2];
+		return private_GetPosInRun(run, run.IsParaEndRun() ? 0 : run.Content.length);
+	}
+
 	function private_MM2EMU(mm)
 	{
 		return mm * 36000.0;
@@ -31935,7 +32463,7 @@
 		if (!pr)
 			return datePickerPr;
 		
-		let lcid = Asc.g_oLcidNameToIdMap[pr["lang"]];
+		let lcid = Asc.getLanguageId(pr["lang"], true);
 		if (undefined === lcid)
 			lcid = 1033;
 		
@@ -32007,8 +32535,23 @@
 	{
 		return this.Paragraph;
 	};
+	/**
+	 * Keeps the settings before the change in the new ones if changes are tracked, as the editor does
+	 * @param {AscWord.CParaPr} paraPr
+	 */
+	ApiParagraph.prototype.private_TrackParaPr = function(paraPr)
+	{
+		let paragraph = this.Paragraph;
+		if (!paragraph.bFromDocument || !paragraph.IsUseInDocument())
+			return;
+
+		paragraph.private_AddPrChange();
+		if (paragraph.HavePrChange())
+			paraPr.SetPrChange(paragraph.Pr.PrChange, paragraph.Pr.ReviewInfo);
+	};
 	ApiParagraph.prototype.OnChangeParaPr = function(oApiParaPr)
 	{
+		this.private_TrackParaPr(oApiParaPr.ParaPr);
 		this.Paragraph.Set_Pr(oApiParaPr.ParaPr);
 		this.ParaPr = this.Paragraph.Pr.Copy();
 		oApiParaPr.ParaPr = this.Paragraph.Pr.Copy();
@@ -32374,16 +32917,28 @@
 		return impl;
 	};
 	
-	ApiComment.prototype.private_OnChange = function()
+	// The history keeps the data from before and after the change, so these must not be the object that a script changes
+	ApiComment.prototype.private_Change = function(change)
 	{
-		let oLogicDocument = private_GetLogicDocument();
-		oLogicDocument.EditComment(this.Comment.GetId(), this.Comment.GetData());
-		editor.sync_ChangeCommentData(this.Comment.GetId(), this.Comment.GetData());
+		const copy    = function(data) { return data.Copy ? data.Copy() : data.createDuplicate(false); };
+		const comment = this.Comment;
+		const data    = comment.GetData();
+		const before  = copy(data);
+		change(data);
+
+		comment.Data = before;
+		private_GetLogicDocument().EditComment(comment.GetId(), copy(data));
+		if (comment.Data === before)
+			return;
+
+		// The replies that a script already holds are parts of this object
+		comment.Data = data;
+		editor.sync_ChangeCommentData(comment.GetId(), data);
 	};
-	ApiCommentReply.prototype.private_OnChange = function()
+	ApiCommentReply.prototype.private_Change = function(change)
 	{
-		let oComment = new ApiComment(this.Comment);
-		oComment.private_OnChange();
+		const reply = this.Data;
+		new ApiComment(this.Comment).private_Change(function() { change(reply); });
 	};
 
 	ApiRange.prototype.OnChangeTextPr = function(oApiTextPr)

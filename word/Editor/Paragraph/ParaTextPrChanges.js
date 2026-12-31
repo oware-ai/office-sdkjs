@@ -77,6 +77,7 @@ AscDFH.changesFactory[AscDFH.historyitem_TextPr_RFonts_EastAsia_Theme] = CChange
 AscDFH.changesFactory[AscDFH.historyitem_TextPr_BoldCS]                = CChangesParaTextPrBoldCS;
 AscDFH.changesFactory[AscDFH.historyitem_TextPr_ItalicCS]              = CChangesParaTextPrItalicCS;
 AscDFH.changesFactory[AscDFH.historyitem_TextPr_Ligatures]             = CChangesParaTextPrLigatures;
+AscDFH.changesFactory[AscDFH.historyitem_TextPr_KeptValues] = CChangesParaTextPrKeptValues;
 
 //----------------------------------------------------------------------------------------------------------------------
 // Map of change dependencies
@@ -174,7 +175,8 @@ AscDFH.changesRelationMap[AscDFH.historyitem_TextPr_Value]           = [
 	AscDFH.historyitem_TextPr_RFonts_EastAsia_Theme,
 	AscDFH.historyitem_TextPr_BoldCS,
 	AscDFH.historyitem_TextPr_ItalicCS,
-	AscDFH.historyitem_TextPr_Ligatures
+	AscDFH.historyitem_TextPr_Ligatures,
+	AscDFH.historyitem_TextPr_KeptValues
 ];
 AscDFH.changesRelationMap[AscDFH.historyitem_TextPr_RFonts]          = [
 	AscDFH.historyitem_TextPr_RFonts,
@@ -286,6 +288,10 @@ AscDFH.changesRelationMap[AscDFH.historyitem_TextPr_ItalicCS] = [
 ];
 AscDFH.changesRelationMap[AscDFH.historyitem_TextPr_Ligatures] = [
 	AscDFH.historyitem_TextPr_Ligatures,
+	AscDFH.historyitem_TextPr_Value
+];
+AscDFH.changesRelationMap[AscDFH.historyitem_TextPr_KeptValues] = [
+	AscDFH.historyitem_TextPr_KeptValues,
 	AscDFH.historyitem_TextPr_Value
 ];
 
@@ -1693,4 +1699,23 @@ CChangesParaTextPrLigatures.prototype.private_SetValue = function(Value)
 	this.Class.Value.Ligatures = Value;
 };
 CChangesParaTextPrLigatures.prototype.Merge = private_ParaTextPrChangesOnMergeValue;
-
+/**
+ * @constructor
+ * @extends {AscDFH.CChangesBaseObjectProperty}
+ */
+function CChangesParaTextPrKeptValues(Class, Old, New, Color)
+{
+	AscDFH.CChangesBaseObjectProperty.call(this, Class, Old, New, Color);
+}
+CChangesParaTextPrKeptValues.prototype = Object.create(AscDFH.CChangesBaseObjectProperty.prototype);
+CChangesParaTextPrKeptValues.prototype.constructor = CChangesParaTextPrKeptValues;
+CChangesParaTextPrKeptValues.prototype.Type = AscDFH.historyitem_TextPr_KeptValues;
+CChangesParaTextPrKeptValues.prototype.private_CreateObject = function()
+{
+	return new AscWord.KeptValues();
+};
+CChangesParaTextPrKeptValues.prototype.private_SetValue = function(Value)
+{
+	this.Class.Value.Kept = Value;
+};
+CChangesParaTextPrKeptValues.prototype.Merge = private_ParaTextPrChangesOnMergeValue;

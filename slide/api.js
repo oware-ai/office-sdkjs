@@ -2261,9 +2261,7 @@ background-repeat: no-repeat;\
 		// Send our own changes
 		if (this.forceSaveUndoRequest)
 		{
-			AscCommon.CollaborativeEditing.Set_GlobalLock(false);
-			AscCommon.CollaborativeEditing.Undo();
-			this.forceSaveUndoRequest = false;
+			this.undoOrRedoOwnStep();
 		}
 		else
 		{
@@ -2404,7 +2402,7 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype.sync_CanRedoCallback         = function(canRedo)
 	{
 		if (!this.canUndoRedoByRestrictions()
-			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser()))
+			|| (true === AscCommon.CollaborativeEditing.Is_Fast() && true !== AscCommon.CollaborativeEditing.Is_SingleUser() && !this.canRedoOwnStep()))
 			canRedo = false;
 
 		this.sendEvent("asc_onCanRedo", canRedo);
@@ -2648,7 +2646,7 @@ background-repeat: no-repeat;\
 	{
 		var loader   = AscCommon.g_font_loader;
 		var fontinfo = AscFonts.g_fontApplication.GetFontInfo(name);
-		var isasync  = loader.LoadFont(fontinfo);
+		var isasync  = loader.LoadFont(fontinfo, this.asyncFontEndLoaded, {Name : name});
 		if (false === isasync)
 		{
 			if (editor.WordControl.m_oLogicDocument.Document_Is_SelectionLocked(changestype_Drawing_Props) === false)
@@ -5566,6 +5564,9 @@ background-repeat: no-repeat;\
 
 		var CommentData = new AscCommon.CCommentData();
 		CommentData.Read_FromAscCommentData(AscCommentData);
+		const oldComment = AscCommon.g_oTableId.Get_ById(Id);
+		if (oldComment && oldComment.Data)
+			CommentData.KeepFileData(oldComment.Data);
 		this.WordControl.m_oLogicDocument.EditComment(Id, CommentData);
 	};
 
@@ -5593,6 +5594,9 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype.sync_RemoveComment = function(Id)
 	{
 		this.sendEvent("asc_onRemoveComment", Id);
+
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent("onRemoveComment", {"Id" : Id});
 	};
 
 	asc_docs_api.prototype.sync_AddComment = function(Id, CommentData)
@@ -5602,6 +5606,9 @@ background-repeat: no-repeat;\
 			var AscCommentData = new asc_CCommentDataSlide(CommentData);
 			AscCommentData.asc_putQuoteText("");
 			this.sendEvent("asc_onAddComment", Id, AscCommentData);
+
+			if (window.g_asc_plugins)
+				window.g_asc_plugins.onPluginEvent("onAddComment", {"Id" : Id, "Data" : CommentData.ConvertToSimpleObject()});
 		}
 	};
 
@@ -5632,6 +5639,9 @@ background-repeat: no-repeat;\
 	{
 		var AscCommentData = new asc_CCommentDataSlide(CommentData);
 		this.sendEvent("asc_onChangeCommentData", Id, AscCommentData);
+
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent("onChangeCommentData", {"Id" : Id, "Data" : CommentData.ConvertToSimpleObject()});
 	};
 
 	asc_docs_api.prototype.sync_LockComment = function(Id, UserId)
@@ -5670,13 +5680,8 @@ background-repeat: no-repeat;\
 			this.sync_StartAction(undefined === blockType ? c_oAscAsyncActionType.BlockInteraction : blockType, c_oAscAsyncAction.LoadDocumentFonts);
 
 			// let us fill in the progress
-			var _progress         = this.OpenDocumentProgress;
-			_progress.Type        = c_oAscAsyncAction.LoadDocumentFonts;
-			_progress.FontsCount  = this.FontLoader.fonts_loading.length;
-			_progress.CurrentFont = 0;
-
+			this.updateOpenDocumentProgress();
 			var _loader_object = this.WordControl.m_oLogicDocument;
-			var _count         = 0;
 			if (_loader_object !== undefined && _loader_object != null)
 			{
 				for (var i in _loader_object.ImageMap)
@@ -5686,12 +5691,8 @@ background-repeat: no-repeat;\
 						var localUrl = _loader_object.ImageMap[i];
 						g_oDocumentUrls.addImageUrl(localUrl, this.documentUrl + 'media/' + localUrl);
 					}
-					++_count;
 				}
 			}
-
-			_progress.ImagesCount  = _count + AscCommon.g_oUserTexturePresets.length;
-			_progress.CurrentImage = 0;
 		}
 	};
 	asc_docs_api.prototype.GenerateStyles                = function()
@@ -5740,7 +5741,7 @@ background-repeat: no-repeat;\
 				this.EndActionLoadImages = 2;
 				this.sync_StartAction(c_oAscAsyncActionType.Information, c_oAscAsyncAction.LoadImage);
 			}
-			const oRequiredSyncImagesMap = this.isSyncLoadFirstSlideImages() && this.isApplyChangesOnOpen ? this.getFirstSlideImagesMap() : null;
+			const oRequiredSyncImagesMap = this.getRequiredSyncImagesOnLoad();
 			this.ImageLoader.LoadDocumentImages(this.saveImageMap, false, oRequiredSyncImagesMap);
 			return;
 		}
@@ -5768,7 +5769,7 @@ background-repeat: no-repeat;\
 			this.sync_StartAction(c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.LoadDocumentImages);
 		}
 
-		const oRequiredSyncImagesMap = this.isSyncLoadFirstSlideImages() && !AscCommon.CollaborativeEditing.m_aChanges.length ? this.getFirstSlideImagesMap() : null;
+		const oRequiredSyncImagesMap = this.getRequiredSyncImagesOnLoad();
 		this.ImageLoader.bIsLoadDocumentFirst = true;
 		this.ImageLoader.LoadDocumentImages(_loader_object.ImageMap, false, oRequiredSyncImagesMap);
 	};
@@ -8638,20 +8639,25 @@ background-repeat: no-repeat;\
 			return false;
 		
 		this.executeGroupActionsStart();
-		logicDocument.StartAction(AscDFH.historydescription_BuilderScript);
-		return true;
+		this.endScript = AscCommonSlide.startScript(logicDocument);
+		if (this.endScript)
+			return true;
+
+		this.executeGroupActionsEnd();
+		return false;
 	};
 	asc_docs_api.prototype._onEndBuilderScript = function(callback)
 	{
 		this.asc_Recalculate();
-		let logicDocument = this.getLogicDocument();
-		logicDocument.FinalizeAction(true, true);
 		
-		if (callback)
-			callback(true)
-		
-		this.executeGroupActionsEnd();
-		return true;
+		let _t = this;
+		this.endScript(function(result, refusal)
+		{
+			if (callback)
+				callback(result, refusal);
+			
+			_t.executeGroupActionsEnd();
+		});
 	};
 
 	asc_docs_api.prototype.asc_SetAutomaticBulletedLists = function(isAuto)
@@ -9554,6 +9560,36 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype.getJsApi = function()
 	{
 		return AscBuilder.Slide.Api;
+	};
+	asc_docs_api.prototype.getRequiredSyncImagesOnLoad = function() {
+		if (this.ImageLoader.bIsAsyncLoadDocumentImages &&
+			!this.isPasteFonts_Images &&
+			this.isSyncLoadFirstSlideImages() &&
+			!this.isDocumentLoadComplete &&
+			(!AscCommon.CollaborativeEditing.m_aChanges.length || this.isApplyChangesOnOpen)) {
+			return this.getFirstSlideImagesMap();
+		}
+		return null;
+	};
+	asc_docs_api.prototype.updateOpenDocumentProgress = function() {
+		const progress         = this.OpenDocumentProgress;
+		progress.Type        = c_oAscAsyncAction.LoadDocumentFonts;
+		progress.FontsCount  = this.FontLoader.fonts_loading.length;
+		progress.CurrentFont = 0;
+
+		if (this.ImageLoader.bIsAsyncLoadDocumentImages) {
+			const requiredImageMap = this.getRequiredSyncImagesOnLoad();
+			if (requiredImageMap) {
+				progress.ImagesCount = Object.keys(requiredImageMap).length;
+				progress.CurrentImage = 0;
+			}
+		} else {
+			const logicDocument = this.WordControl.m_oLogicDocument;
+			if (logicDocument && logicDocument.ImageMap) {
+				progress.ImagesCount = Object.keys(logicDocument.ImageMap).length + AscCommon.g_oUserTexturePresets.length;
+				progress.CurrentImage = 0;
+			}
+		}
 	};
 
 	//-------------------------------------------------------------export---------------------------------------------------

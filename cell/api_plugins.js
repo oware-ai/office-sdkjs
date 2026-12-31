@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 "use strict";
 
 (function (window, undefined) {
@@ -178,6 +183,73 @@
 	const customFunctionsStorageId = "cell-custom-functions-library";
 	AscCommon.customFunctionsStorageId = customFunctionsStorageId;
 
+	function isCustomFunctionGuid(guid)
+	{
+		return "string" === typeof guid && "" !== guid;
+	}
+	/**
+	 * What identifies an entry of a list of custom functions between GetCustomFunctions and
+	 * SetCustomFunctions: its guid, else its name (null for an entry with neither).
+	 * @returns {?string}
+	 */
+	function getCustomFunctionKey(item)
+	{
+		if (!item || "object" !== typeof item)
+			return null;
+		if (isCustomFunctionGuid(item["guid"]))
+			return "g:" + item["guid"];
+		if ("string" === typeof item["name"] && "" !== item["name"])
+			return "n:" + item["name"];
+		return null;
+	}
+	/**
+	 * Lists taken one after another (the macros dialog, then a plugin) before a SetCustomFunctions
+	 * share one record of what was handed out: SetCustomFunctions cannot tell which of them it gets.
+	 * An entry goes back where any of them took it from; a function of the document or of the user
+	 * missing in the list is removed only when every one of them showed it.
+	 * @returns {Object} {isDocument, doc: listKey -> {documentKey, name, value}, remove: listKeys,
+	 *     user: keys, isAllUser, used}
+	 */
+	function mergeCustomFunctionsShown(previous, shown)
+	{
+		let remove = Object.create(null);
+		for (let key in shown.doc)
+			remove[key] = true;
+		shown.remove = remove;
+		shown.used = false;
+		if (!previous || previous.used)
+			return shown;
+
+		let merged = {
+			isDocument : previous.isDocument || shown.isDocument,
+			doc        : Object.create(null),
+			remove     : Object.create(null),
+			user       : Object.create(null),
+			isAllUser  : previous.isAllUser && shown.isAllUser,
+			used       : false
+		};
+		let key;
+		for (key in shown.doc)
+			merged.doc[key] = shown.doc[key];
+		for (key in previous.doc)
+			merged.doc[key] = previous.doc[key]; // compared with what the earliest list showed
+		for (key in previous.remove)
+		{
+			if (key in remove)
+				merged.remove[key] = true;
+		}
+		for (key in previous.user)
+		{
+			if (key in shown.user)
+				merged.user[key] = true;
+		}
+		return merged;
+	}
+	function getCustomFunctionsArray(obj)
+	{
+		return (obj && "object" === typeof obj && Array.isArray(obj["macrosArray"])) ? obj["macrosArray"] : [];
+	}
+
 	Api.prototype.registerCustomFunctionsLibrary = function(obj, isNotUpdate)
 	{
 		// DISABLE FOR NATIVE VERSION
@@ -194,10 +266,21 @@
 		if (undefined === obj)
 			obj = AscCommon.getLocalStorageItem(customFunctionsStorageId);
 
-		obj = AscCommonExcel.mergeCustomFunctions(obj, true);
+		// The functions a document carries are code from the document. They load
+		// only after the user allowed its macros; the user's own library loads
+		// either way.
+		if (this.isDocumentCustomFunctionsAllowed())
+			obj = AscCommonExcel.mergeCustomFunctions(obj, true);
+		else
+			obj = AscCommonExcel.safeJsonParse(obj);
 
 		if (!obj)
+		{
+			// nothing to load: drop what an earlier call registered
+			if (this.clearCustomFunctions())
+				this.recalculateCustomFunctions(isNotUpdate);
 			return;
+		}
 
 		this.clearCustomFunctions();
 
@@ -213,56 +296,121 @@
 		this.recalculateCustomFunctions(isNotUpdate);
 	};
 
+	Api.prototype.hasDocumentCustomFunctions = function()
+	{
+		let obj = this.wbModel && AscCommonExcel.safeJsonParse(this.wbModel.fileCustomFunctions);
+		let arr = obj && obj["macrosArray"];
+		return !!(arr && arr.length > 0);
+	};
+	Api.prototype.isDocumentCustomFunctionsAllowed = function()
+	{
+		// never in the converter
+		if (window["NATIVE_EDITOR_ENJINE"])
+			return false;
+
+		return true === this.documentCustomFunctionsAllowed;
+	};
+	/**
+	 * The user allowed the macros of this document (see baseEditorsApi.asc_runAutostartMacroses).
+	 */
+	Api.prototype.onDocumentMacrosAllowed = function()
+	{
+		if (this.documentCustomFunctionsAllowed)
+			return;
+
+		this.documentCustomFunctionsAllowed = true;
+		if (this.hasDocumentCustomFunctions())
+			this.registerCustomFunctionsLibrary();
+	};
+
+	/**
+	 * The functions the document carries, as JSON text ("" when it carries none).
+	 * @returns {string}
+	 */
+	Api.prototype.getDocumentCustomFunctionsString = function()
+	{
+		let obj = this.wbModel && AscCommonExcel.safeJsonParse(this.wbModel.fileCustomFunctions);
+		return (obj && "object" === typeof obj) ? JSON.stringify(obj) : "";
+	};
+	/**
+	 * Changes the functions the document carries as a change of the document: it can be undone,
+	 * goes to the other editors and is saved with the document. The user's own library is not
+	 * touched here.
+	 * @param {?Object} obj - the new functions of the document ({"macrosArray": [...]}) or null
+	 * @returns {boolean} whether the document's functions changed
+	 */
+	Api.prototype.changeDocumentCustomFunctions = function(obj)
+	{
+		if (!this.wbModel)
+			return false;
+
+		let from = this.getDocumentCustomFunctionsString();
+		let to   = obj ? JSON.stringify(obj) : "";
+		if (from === to)
+			return false;
+
+		let History = AscCommon.History;
+		if (History.Is_On())
+		{
+			// its own point (or the running one inside a transaction), also for plugin methods:
+			// a change of the document has to reach the other editors and the saved file
+			History.Create_NewPoint();
+			History.Add(AscCommonExcel.g_oUndoRedoWorkbook, AscCH.historyitem_Workbook_SetDocumentCustomFunctions,
+				null, null, new AscCommonExcel.UndoRedoData_FromTo(from, to));
+		}
+
+		this.wbModel.fileCustomFunctions = obj ? JSON.parse(to) : null;
+		return true;
+	};
+
+	/**
+	 * Adds a library of custom functions (see the builder method Api.AddCustomFunctionLibrary).
+	 * Whoever calls it is code that already runs in the editor (a macro, a document's function,
+	 * a plugin command, a builder script), so the library becomes a function of the document and
+	 * is saved with it. The user's own library is not changed here: it changes only through the
+	 * macros dialog or the plugin method SetCustomFunctions.
+	 * @param {string} sName
+	 * @param {Function} Func
+	 */
 	Api.prototype.addCustomFunctionsLibrary = function(sName, Func)
 	{
-		// DISABLE FOR NATIVE VERSION
-		if (window["NATIVE_EDITOR_ENJINE"])
-		{
-			if (!window.localStorage)
-			{
-				window.localStorage = {};
-				window.localStorage.getItem = function(key) { return this[key]; };
-				window.localStorage.setItem = function(key, value) { this[key] = value; };
-			}
-		}
+		if (!this.wbModel || "function" !== typeof Func)
+			return;
 
-		let currentValue = AscCommon.getLocalStorageItem(customFunctionsStorageId);
 		let libraryString = "(" + Func.toString() + ")()";
-		if (!currentValue)
+
+		// a copy: the model changes through changeDocumentCustomFunctions only
+		let current = AscCommonExcel.safeJsonParse(this.getDocumentCustomFunctionsString());
+		if (!current || "object" !== typeof current)
+			current = {};
+		if (!Array.isArray(current["macrosArray"]))
+			current["macrosArray"] = [];
+
+		let arr = current["macrosArray"];
+		let isChanged = false;
+		for (let i = 0, len = arr.length; i < len; i++)
 		{
-			currentValue = {
-				"macrosArray" : [{
-					"name": sName,
-					"value": libraryString
-				}]
-			};
-		}
-		else
-		{
-			let arr = currentValue["macrosArray"];
-			if (arr)
+			if (arr[i] && arr[i]["name"] === sName)
 			{
-				let isChanged = false;
-				for (let i = 0, len = arr.length; i < len; i++)
-				{
-					if (arr[i]["name"] === sName)
-					{
-						isChanged = true;
-						arr[i]["value"] = libraryString;
-					}
-				}
-				if (!isChanged)
-				{
-					arr.push({
-						"name"  : sName,
-						"value" : libraryString
-					});
-				}
+				isChanged = true;
+				arr[i]["value"] = libraryString;
 			}
 		}
+		if (!isChanged)
+		{
+			arr.push({
+				"name"  : sName,
+				"value" : libraryString
+			});
+		}
+		this.changeDocumentCustomFunctions(current);
 
-		AscCommon.setLocalStorageItem(customFunctionsStorageId, currentValue);
-		this.registerCustomFunctionsLibrary(currentValue);
+		// Load only the new library: the caller runs already, so its library may load. The
+		// other functions of the document load when the user allows its macros (and are
+		// loaded already if the user did); evaluating them again here would also run the
+		// caller again.
+		AscCommon.safePluginEval(libraryString);
+		this.recalculateCustomFunctions();
 	};
 
 	/**
@@ -279,9 +427,100 @@
 		try
 		{
 			let res = window.localStorage.getItem(customFunctionsStorageId);
-			res = AscCommonExcel.mergeCustomFunctions(res);
-			if (!res) res = "";
-			return res;
+			let stored = AscCommonExcel.safeJsonParse(res);
+			let storedArr = getCustomFunctionsArray(stored);
+
+			// what is handed out here decides in SetCustomFunctions where each entry goes back to
+			let shown = {isDocument : false, doc : Object.create(null), user : Object.create(null), isAllUser : true};
+			// every key handed out as a function of a document in this session, also of a file
+			// opened before (refresh, version history): a list that comes back with such a key
+			// never puts that entry into the user's library
+			if (!this.customFunctionsHandedOut)
+				this.customFunctionsHandedOut = Object.create(null);
+			let handedOut = this.customFunctionsHandedOut;
+			// every key listed as the user's own in this session: a list taken earlier may still
+			// carry it, so a function of a document with that key is listed under another guid
+			if (!this.customFunctionsListedAsUser)
+				this.customFunctionsListedAsUser = Object.create(null);
+			let listedAsUser = this.customFunctionsListedAsUser;
+
+			let documentArr = [];
+			// a document's functions are shown (and so can be changed) only after the user
+			// allowed the macros of this document
+			if (this.isDocumentCustomFunctionsAllowed())
+			{
+				shown.isDocument = true;
+				documentArr = getCustomFunctionsArray(AscCommonExcel.safeJsonParse(this.getDocumentCustomFunctionsString()));
+			}
+
+			let resArr = [], documentNames = Object.create(null), documentKeys = Object.create(null);
+			for (let i = 0; i < documentArr.length; i++)
+			{
+				let item = documentArr[i];
+				let documentKey = getCustomFunctionKey(item);
+				if (!documentKey || !item["name"] || documentKey in documentKeys)
+					continue; // nameless entries and a second entry with the same key stay as they are
+
+				documentKeys[documentKey] = true;
+				documentNames[item["name"]] = true;
+				let shownItem = Object.assign({}, item);
+				if (!isCustomFunctionGuid(shownItem["guid"]) || documentKey in listedAsUser)
+				{
+					// a guid of the list only (without a guid of its own, or its guid was listed
+					// as the user's): the dialog keeps it across a rename; the same one for every
+					// list while this file is open, so that a list taken earlier (the dialog,
+					// while a plugin takes one) still matches; not after a rename to a name that
+					// more than one function has, or that another entry of the list stands for:
+					// then the next list gets a new one (see updateCustomFunctionsShown)
+					if (!this.customFunctionsListGuids)
+						this.customFunctionsListGuids = Object.create(null);
+					if (!(documentKey in this.customFunctionsListGuids))
+						this.customFunctionsListGuids[documentKey] = AscCommon.CreateGUID();
+					shownItem["guid"] = this.customFunctionsListGuids[documentKey];
+				}
+				let listKey = getCustomFunctionKey(shownItem);
+				shown.doc[listKey] = {documentKey : documentKey, name : item["name"], value : item["value"]};
+				handedOut[listKey] = true;
+				resArr.push(shownItem);
+			}
+
+			// the user's own entries, except the ones a function of the document hides and the ones
+			// that share a key with a function handed out as the document's (they stay stored)
+			let isHidden = false, userArr = [];
+			for (let i = 0; i < storedArr.length; i++)
+			{
+				let item = storedArr[i];
+				let key = getCustomFunctionKey(item);
+				if (key && (key in handedOut || key in documentKeys))
+				{
+					isHidden = true;
+					continue;
+				}
+				if (0 !== resArr.length && (!key || !item["name"] || item["name"] in documentNames))
+				{
+					isHidden = true;
+					continue;
+				}
+				if (key)
+				{
+					shown.user[key] = true;
+					listedAsUser[key] = true;
+				}
+				userArr.push(item);
+			}
+
+			if (0 !== resArr.length)
+				shown.isAllUser = false;
+			this.customFunctionsShown = mergeCustomFunctionsShown(this.customFunctionsShown, shown);
+
+			if (0 !== resArr.length)
+				return JSON.stringify({"macrosArray" : resArr.concat(userArr)});
+			if (!isHidden)
+				return res ? res : "";
+			// entries without a key are in the list
+			let userObj = Object.assign({}, stored);
+			userObj["macrosArray"] = userArr;
+			return JSON.stringify(userObj);
 		}
 		catch (err)
 		{
@@ -300,12 +539,14 @@
 	 */
 	Api.prototype["pluginMethod_SetCustomFunctions"] = function(jsonString)
 	{
-		this.SetCustomFunctions(jsonString, true);
+		this.SetCustomFunctions(jsonString);
 	};
 
 	//------------------------------------------------------------export--------------------------------------------------
 	window['AscCommon']                             = window['AscCommon'] || {};
 	window["AscCommon"].customFunctionsStorageId    = customFunctionsStorageId;
+	window["AscCommon"].getCustomFunctionKey        = getCustomFunctionKey;
+	window["AscCommon"].getCustomFunctionsArray     = getCustomFunctionsArray;
 
 })(window);
 

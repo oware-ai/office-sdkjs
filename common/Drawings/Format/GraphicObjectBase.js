@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 /**
  * @param {Window} window
  * @param {undefined} undefined
@@ -176,8 +181,16 @@
 			noDrilldown: 4194304,
 			noTextEdit: 8388608,
 			noCrop: 16777216,
-			txBox: 33554432
+			txBox: 33554432,
+			preferRelativeResize: 134217728 // of a picture, not a lock but next to them in the file
 		};
+
+	// The locks of a frame come on top of the ones of its object, which has some that a frame doesn't have
+	function mergeLocks(locks, frameLocks) {
+		return [LOCKS_MASKS.noGrp, LOCKS_MASKS.noSelect, LOCKS_MASKS.noChangeAspect, LOCKS_MASKS.noMove, LOCKS_MASKS.noResize, LOCKS_MASKS.noDrilldown].reduce(function (result, mask) {
+			return frameLocks & mask ? (result & ~(mask << 1)) | (frameLocks & (mask | mask << 1)) : result;
+		}, locks);
+	}
 
 	function checkNormalRotate(rot) {
 		var _rot = normalizeRotate(rot);
@@ -275,16 +288,46 @@
 		this.cx = AscFormat.readDouble(Reader);
 		this.cy = AscFormat.readDouble(Reader);
 	};
+	/** A drawing always gets a place: one whose rows or columns were deleted stays where they were */
 	CDrawingBasePosWritable.prototype.CommuteRelated = function (oActionToUndo, oActionOther) {
-		let res = AscCommonExcel.g_oUndoRedoWorksheet.CommuteRelatedRange2(this.fromRow, this.fromCol, this.toRow, this.toCol, oActionOther);
-		if (res) {
-			this.fromRow = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.r1;
-			this.fromCol = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.c1;
-			this.toRow = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.r2;
-			this.toCol = AscCommonExcel.g_oUndoRedoWorksheet.tmpRange.c2;
+		const worksheet = AscCommonExcel.g_oUndoRedoWorksheet;
+		// a drawing with one anchor has no end
+		const isEndRow = this.toRow >= this.fromRow;
+		const isEndCol = this.toCol >= this.fromCol;
+		const toRow = isEndRow ? this.toRow : this.fromRow;
+		const toCol = isEndCol ? this.toCol : this.fromCol;
+		if (worksheet.CommuteRelatedRange2(this.fromRow, this.fromCol, toRow, toCol, oActionOther)) {
+			const range = worksheet.tmpRange;
+			this.fromRow = range.r1;
+			this.fromCol = range.c1;
+			this.toRow = isEndRow ? range.r2 : this.toRow;
+			this.toCol = isEndCol ? range.c2 : this.toCol;
+		} else if (AscCH.historyitem_Worksheet_RemoveRows === oActionOther.nActionType) {
+			this.fromRow = oActionOther.oData.from;
+			this.toRow = isEndRow ? this.fromRow : this.toRow;
+		} else if (AscCH.historyitem_Worksheet_RemoveCols === oActionOther.nActionType) {
+			this.fromCol = oActionOther.oData.from;
+			this.toCol = isEndCol ? this.fromCol : this.toCol;
 		}
-		return res;
-	}
+		return true;
+	};
+	CDrawingBasePosWritable.fromDrawing = function (drawingBase) {
+		return drawingBase ? new CDrawingBasePosWritable({
+			fromCol: drawingBase.from.col,
+			fromColOff: drawingBase.from.colOff,
+			fromRow: drawingBase.from.row,
+			fromRowOff: drawingBase.from.rowOff,
+			toCol: drawingBase.to.col,
+			toColOff: drawingBase.to.colOff,
+			toRow: drawingBase.to.row,
+			toRowOff: drawingBase.to.rowOff,
+			posX: drawingBase.Pos.X,
+			posY: drawingBase.Pos.Y,
+			cx: drawingBase.ext.cx,
+			cy: drawingBase.ext.cy
+		}) : null;
+	};
+	window['AscFormat'].CDrawingBasePosWritable = CDrawingBasePosWritable;
 
 	function CClientData(fLocksWithSheet, fPrintsWithSheet) {
 		this.fLocksWithSheet = fLocksWithSheet !== undefined ? fLocksWithSheet : null;
@@ -867,6 +910,11 @@
 		}
 	};
 
+	CGraphicObjectBase.prototype.copyMacro = function (copy) {
+		if (copy && this.macro) {
+			copy.setMacro(this.macro);
+		}
+	};
 	CGraphicObjectBase.prototype.assignMacro = function (sGuid) {
 		if (Array.isArray(this.spTree)) {
 			for (var nSp = 0; nSp < this.spTree.length; ++nSp) {
@@ -1010,8 +1058,19 @@
 		}
 		return this.getNoResize() === false;
 	};
+	/**
+	 * Hidden objects stay in the document: they move with it, and are copied and saved. They aren't drawn, found or selected
+	 * @returns {boolean}
+	 */
+	CGraphicObjectBase.prototype.isHiddenObject = function () {
+		const cNvPr = this.getCNvProps();
+		if (cNvPr && cNvPr.isHidden) {
+			return true;
+		}
+		return !!(this.group && this.group.isHiddenObject());
+	};
 	CGraphicObjectBase.prototype.canSelect = function () {
-		return this.getNoSelect() === false;
+		return this.getNoSelect() === false && !this.isHiddenObject();
 	};
 	CGraphicObjectBase.prototype.canResize = function () {
 		if (!this.canEdit()) {
@@ -4287,6 +4346,7 @@
 	window['AscFormat'].CCopyObjectProperties = CCopyObjectProperties;
 	window['AscFormat'].CClientData = CClientData;
 	window['AscFormat'].LOCKS_MASKS = LOCKS_MASKS;
+	window['AscFormat'].mergeLocks = mergeLocks;
 	window['AscFormat'].MACRO_PREFIX = "jsaProject_";
 	window['AscFormat'].canSelectDrawing = canSelectDrawing;
 	window['AscFormat'].IsTrueDrawing = IsTrueDrawing;

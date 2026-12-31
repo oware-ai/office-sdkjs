@@ -33,6 +33,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/*
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ * Modified by Euro-Office contributors, see MODIFICATIONS.txt
+ */
+
 /**
  * Event: onChangeCurrentSheet
  * @event Plugin#onChangeCurrentSheet
@@ -42,6 +47,39 @@
  * @description The function called when the current sheet has changed.
  * @param {number} index - The index of the newly activated worksheet.
  * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onChangeCurrentSheet.js
+ */
+
+/**
+ * Event: onAddComment
+ * @event Plugin#onAddComment
+ * @memberof Plugin
+ * @typeofeditors ["CSE"]
+ * @alias onAddComment
+ * @description The function called when a comment is added, also with a sheet that has comments.
+ * @param {comment} comment - Defines the comment object containing the comment data.
+ * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onAddComment.js
+ */
+
+/**
+ * Event: onChangeCommentData
+ * @event Plugin#onChangeCommentData
+ * @memberof Plugin
+ * @typeofeditors ["CSE"]
+ * @alias onChangeCommentData
+ * @description The function called when a comment is edited, answered, resolved or reopened.
+ * @param {comment} comment - Defines the comment object containing the comment data.
+ * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onChangeCommentData.js
+ */
+
+/**
+ * Event: onRemoveComment
+ * @event Plugin#onRemoveComment
+ * @memberof Plugin
+ * @typeofeditors ["CSE"]
+ * @alias onRemoveComment
+ * @description The function called when a comment is removed, also with the sheet it is on.
+ * @param {comment} comment - Defines the object with the *Id* of the comment.
+ * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onRemoveComment.js
  */
 
 "use strict";

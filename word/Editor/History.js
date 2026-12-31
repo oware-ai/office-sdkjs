@@ -1735,11 +1735,12 @@ CHistory.prototype.private_PostProcessingRecalcData = function()
 	/**
 	 * Check the lock for the last several points
 	 * @param pointCount
+	 * @returns {boolean} whether the changes are not allowed, no matter what others hold
 	 */
 	CHistory.prototype.checkLock = function(pointCount)
 	{
 		if (!pointCount || pointCount - 1 > this.Index)
-			return;
+			return false;
 		
 		let checkFormLockCounter = 1;
 		
@@ -1791,9 +1792,10 @@ CHistory.prototype.private_PostProcessingRecalcData = function()
 				
 				point.Items[changeIndex].Data.CheckLock(lockData);
 				if (lockData.isLocked())
-					return;
+					return true;
 			}
 		}
+		return false;
 	};
 	/**
 	 * Mark the changes for which the possibility of filling forms does not need to be checked in the lock check

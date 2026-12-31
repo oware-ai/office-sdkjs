@@ -1355,8 +1355,8 @@ CTable.prototype.private_RecalculateBorders = function()
 
             if ( true === bSpacing_Top )
             {
-                if ( border_Single === CellBorders.Top.Value && MaxTopBorder[CurRow] < CellBorders.Top.Size )
-                    MaxTopBorder[CurRow] = CellBorders.Top.Size;
+                if ( border_Single === CellBorders.Top.Value && MaxTopBorder[CurRow] < CellBorders.Top.GetLineWidth() )
+                    MaxTopBorder[CurRow] = CellBorders.Top.GetLineWidth();
 
 				Cell.SetBorderInfoTop([CellBorders.Top]);
 				Cell.SetBorderInfoTopHeader([CellBorders.Top]);
@@ -1367,8 +1367,8 @@ CTable.prototype.private_RecalculateBorders = function()
                 {
                     // Compare the borders
                     var Result_Border = this.private_ResolveBordersConflict( TableBorders.Top, CellBorders.Top, true, false );
-                    if ( border_Single === Result_Border.Value && MaxTopBorder[CurRow] < Result_Border.Size )
-                        MaxTopBorder[CurRow] = Result_Border.Size;
+                    if ( border_Single === Result_Border.Value && MaxTopBorder[CurRow] < Result_Border.GetLineWidth() )
+                        MaxTopBorder[CurRow] = Result_Border.GetLineWidth();
 
                     var BorderInfo_Top = [];
                     for ( var TempIndex = 0; TempIndex < GridSpan; TempIndex++ )
@@ -1403,8 +1403,8 @@ CTable.prototype.private_RecalculateBorders = function()
             {
                 Cell.Set_BorderInfo_Bottom( [CellBordersBottom], -1, -1 );
 
-                if ( border_Single === CellBordersBottom.Value && CellBordersBottom.Size > MaxBotBorder[CurRow + VMergeCount - 1] )
-                    MaxBotBorder[CurRow + VMergeCount - 1] = CellBordersBottom.Size;
+                if ( border_Single === CellBordersBottom.Value && CellBordersBottom.GetLineWidth() > MaxBotBorder[CurRow + VMergeCount - 1] )
+                    MaxBotBorder[CurRow + VMergeCount - 1] = CellBordersBottom.GetLineWidth();
             }
             else
             {
@@ -1413,8 +1413,8 @@ CTable.prototype.private_RecalculateBorders = function()
                     // Compare the borders
                     var Result_Border = this.private_ResolveBordersConflict( TableBorders.Bottom, CellBordersBottom, true, false );
 
-                    if ( border_Single === Result_Border.Value && Result_Border.Size > MaxBotBorder[CurRow + VMergeCount - 1] )
-                        MaxBotBorder[CurRow + VMergeCount - 1] = Result_Border.Size;
+                    if ( border_Single === Result_Border.Value && Result_Border.GetLineWidth() > MaxBotBorder[CurRow + VMergeCount - 1] )
+                        MaxBotBorder[CurRow + VMergeCount - 1] = Result_Border.GetLineWidth();
 
                     if ( GridSpan > 0 )
                     {
@@ -1487,7 +1487,9 @@ CTable.prototype.private_RecalculateBorders = function()
 	
 	let layoutCoeff = this.getLayoutScaleCoefficient();
 
-    // Also, for each cell calculate its metrics and the left and right borders
+    // Resolve spacing and border conflicts in logical order, then place the cells visually.
+    const bidiVisual = this.IsBidiVisual();
+    const tableWidth = this.TableSumGrid[this.TableSumGrid.length - 1];
     for ( var CurRow = 0; CurRow < this.Content.length; CurRow++  )
     {
         var Row         = this.Content[CurRow];
@@ -1522,17 +1524,17 @@ CTable.prototype.private_RecalculateBorders = function()
                 {
                     if ( 0 === BeforeInfo.GridBefore )
                     {
-                        if ( border_None === TableBorders.Left.Value || CellSpacing > TableBorders.Left.Size / 2 )
+                        if ( border_None === TableBorders.Left.Value || CellSpacing > TableBorders.Left.GetLineWidth() / 2 )
                             X_cell_start += CellSpacing;
                         else
-                            X_cell_start += TableBorders.Left.Size / 2;
+                            X_cell_start += TableBorders.Left.GetLineWidth() / 2;
                     }
                     else
                     {
-                        if ( border_None === TableBorders.Left.Value || CellSpacing > TableBorders.Left.Size ) // CellSpacing / 2 > TableBorders.Left.Size / 2
+                        if ( border_None === TableBorders.Left.Value || CellSpacing > TableBorders.Left.GetLineWidth() ) // CellSpacing / 2 > TableBorders.Left.GetLineWidth() / 2
                             X_cell_start += CellSpacing / 2;
                         else
-                            X_cell_start += TableBorders.Left.Size / 2;
+                            X_cell_start += TableBorders.Left.GetLineWidth() / 2;
                     }
                 }
                 else
@@ -1542,17 +1544,17 @@ CTable.prototype.private_RecalculateBorders = function()
                 {
                     if ( 0 === AfterInfo.GridAfter )
                     {
-                        if ( border_None === TableBorders.Right.Value || CellSpacing > TableBorders.Right.Size / 2 )
+                        if ( border_None === TableBorders.Right.Value || CellSpacing > TableBorders.Right.GetLineWidth() / 2 )
                             X_cell_end -= CellSpacing;
                         else
-                            X_cell_end -= TableBorders.Right.Size / 2;
+                            X_cell_end -= TableBorders.Right.GetLineWidth() / 2;
                     }
                     else
                     {
-                        if ( border_None === TableBorders.Right.Value || CellSpacing > TableBorders.Right.Size ) // CellSpacing / 2 > TableBorders.Right.Size / 2
+                        if ( border_None === TableBorders.Right.Value || CellSpacing > TableBorders.Right.GetLineWidth() ) // CellSpacing / 2 > TableBorders.Right.GetLineWidth() / 2
                             X_cell_end -= CellSpacing / 2;
                         else
-                            X_cell_end -= TableBorders.Right.Size / 2;
+                            X_cell_end -= TableBorders.Right.GetLineWidth() / 2;
                     }
                 }
                 else
@@ -1575,10 +1577,10 @@ CTable.prototype.private_RecalculateBorders = function()
                 X_content_end   -= CellMar.Right.W * layoutCoeff;
 
                 if ( border_Single === CellBorders.Left.Value )
-                    X_content_start += CellBorders.Left.Size * layoutCoeff;
+                    X_content_start += CellBorders.Left.GetLineWidth() * layoutCoeff;
 
                 if ( border_Single === CellBorders.Right.Value )
-                    X_content_end -= CellBorders.Right.Size * layoutCoeff;
+                    X_content_end -= CellBorders.Right.GetLineWidth() * layoutCoeff;
             }
             else
             {
@@ -1642,8 +1644,8 @@ CTable.prototype.private_RecalculateBorders = function()
 						if (0 === nTempCurCell)
 						{
 							var oLeftBorder = this.private_ResolveBordersConflict(TableBorders.Left, oTempCellBorders.Left, true, false);
-							if (border_Single === oLeftBorder.Value && oLeftBorder.Size > Max_l_w)
-								Max_l_w = oLeftBorder.Size;
+							if (border_Single === oLeftBorder.Value && oLeftBorder.GetLineWidth() > Max_l_w)
+								Max_l_w = oLeftBorder.GetLineWidth();
 
 							Borders_Info.Left.push(oLeftBorder);
 						}
@@ -1657,8 +1659,8 @@ CTable.prototype.private_RecalculateBorders = function()
 							} else {
 								oLeftBorder = this.private_ResolveBordersConflict(oLeftCell.GetBorders().Right, oTempCellBorders.Left, false, false);
 							}
-							if (border_Single === oLeftBorder.Value && oLeftBorder.Size > Max_l_w)
-								Max_l_w = oLeftBorder.Size;
+							if (border_Single === oLeftBorder.Value && oLeftBorder.GetLineWidth() > Max_l_w)
+								Max_l_w = oLeftBorder.GetLineWidth();
 
 							Borders_Info.Left.push(oLeftBorder);
 						}
@@ -1667,8 +1669,8 @@ CTable.prototype.private_RecalculateBorders = function()
 						if (oTempRow.GetCellsCount() - 1 === nTempCurCell)
 						{
 							var oRightBorder = this.private_ResolveBordersConflict(TableBorders.Right, oTempCellBorders.Right, true, false);
-							if (border_Single === oRightBorder.Value && oRightBorder.Size > Max_r_w)
-								Max_r_w = oRightBorder.Size;
+							if (border_Single === oRightBorder.Value && oRightBorder.GetLineWidth() > Max_r_w)
+								Max_r_w = oRightBorder.GetLineWidth();
 
 							Borders_Info.Right.push(oRightBorder);
 						}
@@ -1682,8 +1684,8 @@ CTable.prototype.private_RecalculateBorders = function()
 							} else {
 								oRightBorder = this.private_ResolveBordersConflict(oRightCell.GetBorders().Left, oTempCellBorders.Right, false, false);
 							}
-							if (border_Single === oRightBorder.Value && oRightBorder.Size > Max_r_w)
-								Max_r_w = oRightBorder.Size;
+							if (border_Single === oRightBorder.Value && oRightBorder.GetLineWidth() > Max_r_w)
+								Max_r_w = oRightBorder.GetLineWidth();
 
 							Borders_Info.Right.push(oRightBorder);
 						}
@@ -1717,7 +1719,7 @@ CTable.prototype.private_RecalculateBorders = function()
                 {
                     Row_x_min = X_grid_start;
                     if ( border_Single === TableBorders.Left.Value )
-                        Row_x_min -= TableBorders.Left.Size / 2;
+                        Row_x_min -= TableBorders.Left.GetLineWidth() / 2;
                 }
                 else
                 {
@@ -1736,7 +1738,7 @@ CTable.prototype.private_RecalculateBorders = function()
                 {
                     Row_x_max = X_grid_end;
                     if ( border_Single === TableBorders.Right.Value )
-                        Row_x_max += TableBorders.Right.Size / 2;
+                        Row_x_max += TableBorders.Right.GetLineWidth() / 2;
                 }
                 else
                 {
@@ -1745,12 +1747,21 @@ CTable.prototype.private_RecalculateBorders = function()
                 }
             }
 
-            Cell.Set_Metrics( CurGridCol, X_grid_start, X_grid_end, X_cell_start, X_cell_end, X_content_start, X_content_end );
+            if (bidiVisual)
+                Cell.Set_Metrics(CurGridCol, tableWidth - X_grid_end, tableWidth - X_grid_start,
+                    tableWidth - X_cell_end, tableWidth - X_cell_start,
+                    tableWidth - X_content_end, tableWidth - X_content_start);
+            else
+                Cell.Set_Metrics(CurGridCol, X_grid_start, X_grid_end, X_cell_start, X_cell_end,
+                    X_content_start, X_content_end);
 
             CurGridCol += GridSpan;
         }
 
-        Row.Set_Metrics_X( Row_x_min, Row_x_max );
+        if (bidiVisual)
+            Row.Set_Metrics_X(tableWidth - Row_x_max, tableWidth - Row_x_min);
+        else
+            Row.Set_Metrics_X(Row_x_min, Row_x_max);
     }
 
     this.RecalcInfo.TableBorders = false;
@@ -1992,11 +2003,12 @@ CTable.prototype.private_RecalculatePositionX = function(CurPage)
             this.AnchorPosition.Set_X(this.TableSumGrid[this.TableSumGrid.length - 1], this.X_origin, LD_PageFields.X, LD_PageFields.XLimit, LD_PageLimits.XLimit, PageLimits.X, PageLimits.XLimit);
         }
 
-        switch (TablePr.Jc)
+        const bidiVisual = this.IsBidiVisual();
+        switch (this.GetVisualTableAlign())
         {
             case AscCommon.align_Left :
             {
-                Page.X = Page.X_origin + this.GetTableOffsetCorrection() + tableInd;
+                Page.X = Page.X_origin + this.GetTableOffsetCorrection() + (bidiVisual ? 0 : tableInd);
                 break;
             }
             case AscCommon.align_Right :
@@ -2007,6 +2019,8 @@ CTable.prototype.private_RecalculatePositionX = function(CurPage)
                     Page.X = Page.XLimit - TableWidth + this.GetRightTableOffsetCorrection();
                 else
                     Page.X = Page.XLimit - TableWidth;
+                if (bidiVisual)
+                    Page.X -= tableInd;
                 break;
             }
             case AscCommon.align_Center :
@@ -2136,8 +2150,9 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
 			if (!nCellsCount)
 				continue;
 
-			var nRowX_min = oRow.GetCell(0).Metrics.X_content_start;
-			var nRowX_max = oRow.GetCell(nCellsCount - 1).Metrics.X_content_end;
+			const bidiVisual = this.IsBidiVisual();
+			var nRowX_min = oRow.GetCell(bidiVisual ? nCellsCount - 1 : 0).Metrics.X_content_start;
+			var nRowX_max = oRow.GetCell(bidiVisual ? 0 : nCellsCount - 1).Metrics.X_content_end;
 
 			if (-1 === nTableX_min || nRowX_min < nTableX_min)
 				nTableX_min = nRowX_min;
@@ -2215,8 +2230,8 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
                     var TableBorder_Top = this.Get_Borders().Top;
                     if ( border_Single === TableBorder_Top.Value )
                     {
-                        Y           += TableBorder_Top.Size;
-                        TableHeight += TableBorder_Top.Size;
+                        Y           += TableBorder_Top.GetLineWidth();
+                        TableHeight += TableBorder_Top.GetLineWidth();
                     }
 
                     Y           += CellSpacing;
@@ -2664,8 +2679,8 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
                 var TableBorder_Top = this.Get_Borders().Top;
                 if (border_Single === TableBorder_Top.Value)
                 {
-                    Y           += TableBorder_Top.Size;
-                    TableHeight += TableBorder_Top.Size;
+                    Y           += TableBorder_Top.GetLineWidth();
+                    TableHeight += TableBorder_Top.GetLineWidth();
                 }
 
                 if (true === this.HeaderInfo.Pages[CurPage].Draw || (0 === CurRow && (0 === CurPage || (1 === CurPage && false === this.RowsInfo[0].FirstPage))))
@@ -2894,8 +2909,8 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
 			if (null === CellSpacing)
 			{
 				let bottomBorder = this.private_ResolveBordersConflict(Cell.GetBottomBorder(), TableBorders.Bottom, false, true);
-				if (!bottomBorder.IsNone() && rowMaxBotBorder < bottomBorder.GetSize())
-					rowMaxBotBorder = bottomBorder.GetSize();
+				if (!bottomBorder.IsNone() && rowMaxBotBorder < bottomBorder.GetLineWidth())
+					rowMaxBotBorder = bottomBorder.GetLineWidth();
 			}
 
             bAllCellsVertical = false;
@@ -3419,7 +3434,7 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
 
                 var TableBorder_Bottom = this.Get_Borders().Bottom;
                 if ( border_Single === TableBorder_Bottom.Value )
-                    TableHeight += TableBorder_Bottom.Size;
+                    TableHeight += TableBorder_Bottom.GetLineWidth();
             }
         }
 
@@ -3586,8 +3601,8 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
                     for (var BorderId = 0; BorderId < Border_Info.length; BorderId++)
                     {
                         var Border = Border_Info[BorderId];
-                        if (border_Single === Border.Value && MaxBotBorder < Border.Size)
-                            MaxBotBorder = Border.Size;
+                        if (border_Single === Border.Value && MaxBotBorder < Border.GetLineWidth())
+                            MaxBotBorder = Border.GetLineWidth();
 
                         BotBorders.push(Border);
                     }
@@ -3608,8 +3623,8 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
                         var Cell   = Row.Get_Cell(CurCell);
                         var Border = Cell.Get_Borders().Bottom;
 
-                        if (border_Single === Border.Value && MaxBotBorder < Border.Size)
-                            MaxBotBorder = Border.Size;
+                        if (border_Single === Border.Value && MaxBotBorder < Border.GetLineWidth())
+                            MaxBotBorder = Border.GetLineWidth();
                     }
                 }
                 else
@@ -3633,8 +3648,8 @@ CTable.prototype.private_RecalculatePage = function(CurPage)
 
                         // Compare the borders
                         var Result_Border = this.private_ResolveBordersConflict(Border, TableBorders.Bottom, false, true);
-                        if (border_Single === Result_Border.Value && MaxBotBorder < Result_Border.Size)
-                            MaxBotBorder = Result_Border.Size;
+                        if (border_Single === Result_Border.Value && MaxBotBorder < Result_Border.GetLineWidth())
+                            MaxBotBorder = Result_Border.GetLineWidth();
 
                         BotBorders.push(Result_Border);
                     }

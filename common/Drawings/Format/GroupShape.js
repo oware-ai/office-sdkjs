@@ -183,6 +183,16 @@
 			}
 			return arrTables;
 		};
+		CGroupShape.prototype.GetAllParagraphs = function (oProps, arrParagraphs) {
+			if (!arrParagraphs)
+				arrParagraphs = [];
+
+			for (let i = 0; i < this.spTree.length; ++i) {
+				if (this.spTree[i].GetAllParagraphs)
+					this.spTree[i].GetAllParagraphs(oProps, arrParagraphs);
+			}
+			return arrParagraphs;
+		};
 		CGroupShape.prototype.checkRunContent = function (fCallback) {
 			let aGraphics = this.getArrGraphicObjects();
 			for (let nIdx = 0; nIdx < aGraphics.length; ++nIdx) {
@@ -372,6 +382,7 @@
 				copy.cachedPixW = this.cachedPixW;
 			}
 			copy.setLocks(this.locks);
+			this.copyMacro(copy);
 			return copy;
 		};
 
@@ -491,8 +502,10 @@
 				graphics.SaveGrState();
 				graphics.AddClipRect(oClipRect.x, oClipRect.y, oClipRect.w, oClipRect.h);
 			}
-			for (var i = 0; i < this.spTree.length; ++i)
-				this.spTree[i].draw(graphics);
+			for (var i = 0; i < this.spTree.length; ++i) {
+				if (!AscCommon.IsHiddenObj(this.spTree[i]))
+					this.spTree[i].draw(graphics);
+			}
 
 
 			this.drawLocks(this.transform, graphics);
@@ -889,7 +902,7 @@
 			snapY.push(transform.ty + this.extY * 0.5);
 			snapY.push(transform.ty + this.extY);
 			for (var i = 0; i < this.arrGraphicObjects.length; ++i) {
-				if (this.arrGraphicObjects[i].getSnapArrays) {
+				if (this.arrGraphicObjects[i].getSnapArrays && !this.arrGraphicObjects[i].isHiddenObject()) {
 					this.arrGraphicObjects[i].getSnapArrays(snapX, snapY);
 				}
 			}
@@ -1022,6 +1035,9 @@
 		};
 
 		CGroupShape.prototype.Search = function (SearchEngine, Type) {
+			if (this.isHiddenObject()) {
+				return;
+			}
 			var Len = this.arrGraphicObjects.length;
 			for (var i = 0; i < Len; ++i) {
 				if (this.arrGraphicObjects[i].Search) {

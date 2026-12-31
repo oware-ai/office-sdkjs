@@ -107,6 +107,8 @@ CBlockLevelSdt.prototype.Copy = function(Parent, DrawingDocument, oPr)
 
 	oNew.SetShowingPlcHdr(this.Pr.ShowingPlcHdr);
 	oNew.SetPlaceholder(this.private_CopyPlaceholder(oPr));
+	oNew.SetContentControlText(this.Pr.Text);
+	oNew.SetKeptValues(this.Pr.Kept);
 	oNew.SetContentControlEquation(this.Pr.Equation);
 	oNew.SetContentControlTemporary(this.Pr.Temporary);
 
@@ -1555,6 +1557,9 @@ CBlockLevelSdt.prototype.SetPr = function(oPr)
 	
 	if (oPr.ShdColor)
 		this.setShdColor(oPr.ShdColor.Copy());
+
+	if (undefined !== oPr.Kept)
+		this.SetKeptValues(oPr.Kept);
 };
 /**
  * Set the default text settings for this control

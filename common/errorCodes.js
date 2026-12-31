@@ -200,6 +200,7 @@
 			Submit: -333,
 
 			OpenWarning : 500,
+			DamagedParts : 501,
 
             DataEncrypted : -600,
 
@@ -237,6 +238,8 @@
 			LargeRangeWarning: -900,
 
 			LockedEditView: -950,
+			CannotUndoChangedByOthers: -951,
+			ScriptChangedLocked: -952,
 
 			Password : -1000,
 
@@ -424,6 +427,7 @@
 	prot['MultiCellsInTablesFormulaArray']   = prot.MultiCellsInTablesFormulaArray;
 	prot['MailToClientMissing']				 = prot.MailToClientMissing;
 	prot['OpenWarning']                      = prot.OpenWarning;
+	prot['DamagedParts']                     = prot.DamagedParts;
 	prot['DataEncrypted']                    = prot.DataEncrypted;
 	prot['NoDataToParse']                    = prot.NoDataToParse;
 	prot['CannotCompareInCoEditing']         = prot.CannotCompareInCoEditing;
@@ -436,6 +440,8 @@
 	prot['RemoveDuplicates']                 = prot.RemoveDuplicates;
 	prot['LargeRangeWarning']                = prot.LargeRangeWarning;
 	prot['LockedEditView']                   = prot.LockedEditView;
+	prot['CannotUndoChangedByOthers']        = prot.CannotUndoChangedByOthers;
+	prot['ScriptChangedLocked']              = prot.ScriptChangedLocked;
 	prot['Password']                         = prot.Password;
 	prot['ComplexFieldEmptyTOC']             = prot.ComplexFieldEmptyTOC;
 	prot['ComplexFieldNoTOC']                = prot.ComplexFieldNoTOC;
