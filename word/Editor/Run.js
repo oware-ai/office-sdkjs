@@ -3208,6 +3208,7 @@ ParaRun.prototype.Create_FontMap = function(Map)
 ParaRun.prototype.Get_AllFontNames = function(AllFonts)
 {
 	this.Pr.Document_Get_AllFontNames(AllFonts);
+	this.checkSymbolFont();
 
 	var Count = this.Content.length;
 	for (var Index = 0; Index < Count; Index++)
@@ -3218,6 +3219,21 @@ ParaRun.prototype.Get_AllFontNames = function(AllFonts)
 			Item.documentGetAllFontNames(AllFonts);
 		else if (para_FootnoteReference === Item.Type || para_EndnoteReference === Item.Type)
 			Item.GetAllFontNames(AllFonts);
+	}
+};
+
+/**
+ * The signs of a symbol font can be in other fonts than the one that replaces it
+ */
+ParaRun.prototype.checkSymbolFont = function()
+{
+	const font = this.Pr.RFonts.Ascii;
+	if (font && AscFonts.isSymbolFont(font.Name))
+	{
+		AscFonts.checkSymbolFontText(font.Name, this.Content.map(function(item)
+		{
+			return item.IsText() ? String.fromCodePoint(item.GetCodePoint()) : "";
+		}).join(""));
 	}
 };
 
@@ -12680,6 +12696,15 @@ ParaRun.prototype.CheckSpelling = function(oCollector, nDepth)
 
 	let nStartPos = 0;
 	let oCurTextPr = this.Get_CompiledPr(false);
+	// The letters of a symbol font are signs
+	if (oCurTextPr.RFonts.Ascii && AscFonts.isSymbolFont(oCurTextPr.RFonts.Ascii.Name))
+	{
+		oCollector.SetFindStart(false);
+		oCollector.FlushWord();
+		this.SpellingMarks = [];
+		return;
+	}
+
 	if (oCollector.IsFindStart())
 	{
 		nStartPos = oCollector.GetPos(nDepth);

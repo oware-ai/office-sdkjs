@@ -1925,7 +1925,7 @@
 			}
 			else
 			{
-                var name = AscFonts.FontPickerByCharacter.getFontBySymbol(glyph);
+                var name = AscFonts.getFontForSign(this.LastPickFont ? this.LastPickFont.GetFamilyName() : "", glyph);
                 if (name != this.LastPickFontName)
 				{
 					this.LastPickFontName = name;

@@ -122,14 +122,20 @@
 			return this.LastFontFile;
 		},
 
+		// A font that replaces a symbol font has the signs at other codes
+		GetCodePointInCurrentFont : function(codePoint)
+		{
+			const replace = this.LastFontOriginInfo.Replace;
+			return replace ? g_fontApplication.GetReplaceGlyph(codePoint, replace) : codePoint;
+		},
+
 		CheckUnicodeInCurrentFont : function(codePoint)
 		{
 			let oFont = this.m_oManager.m_pFont;
 			if (!oFont)
 				return true;
 
-			if (null != this.LastFontOriginInfo.Replace)
-				codePoint = g_fontApplication.GetReplaceGlyph(codePoint, this.LastFontOriginInfo.Replace);
+			codePoint = this.GetCodePointInCurrentFont(codePoint);
 
 			return (!!oFont.GetGIDByUnicode(codePoint));
 		},
@@ -144,8 +150,7 @@
 			if (!oFont)
 				return {Font : null, CodePoint : codePoint};
 
-			if (null != this.LastFontOriginInfo.Replace)
-				codePoint = g_fontApplication.GetReplaceGlyph(codePoint, this.LastFontOriginInfo.Replace);
+			codePoint = this.GetCodePointInCurrentFont(codePoint);
 
 			if (!oFont.GetGIDByUnicode(codePoint))
 			{
@@ -168,17 +173,19 @@
 		GetGraphemeByUnicode : function(codePoint, fontName, fontStyle)
 		{
 			let oFont = this.SetFontInternal(fontName, AscFonts.MEASURE_FONTSIZE, fontStyle);
-			let nGID  = oFont ? oFont.GetGIDByUnicode(codePoint) : 0;
+			// The font that replaces a symbol font has the sign at another code
+			const nGlyphCode = this.GetCodePointInCurrentFont(codePoint);
+			let nGID = oFont ? oFont.GetGIDByUnicode(nGlyphCode) : 0;
 			if (!nGID)
 			{
 				oFont = this.GetFontBySymbol(codePoint).Font;
 				if (!oFont)
 					return AscFonts.NO_GRAPHEME;
 
-				nGID = oFont.GetGIDByUnicode(codePoint);
+				nGID = oFont.GetGIDByUnicode(nGlyphCode);
 			}
 
-			let oGlyph = oFont.GetChar(codePoint);
+			let oGlyph = oFont.GetChar(nGlyphCode);
 			if (!oGlyph)
 				return AscFonts.NO_GRAPHEME;
 			

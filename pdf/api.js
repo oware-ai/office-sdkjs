@@ -3855,7 +3855,7 @@
 	PDFEditorApi.prototype.put_TextPrFontName = function(name) {
 		var loader   = AscCommon.g_font_loader;
 		var fontinfo = AscFonts.g_fontApplication.GetFontInfo(name);
-		var isasync  = loader.LoadFont(fontinfo);
+		var isasync  = loader.LoadFont(fontinfo, this.asyncFontEndLoaded, {Name : name});
 
 		if (false === isasync) {
 			let oDoc = this.getPDFDoc();

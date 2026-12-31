@@ -4538,6 +4538,7 @@
 			}
 		}
 		//sharedStrings
+		this.sharedStrings.checkSymbolFonts(oFontMap);
 		this.sharedStrings.generateFontMap(oFontMap);
 
 		this.forEach(function (ws) {

@@ -280,12 +280,25 @@
         };
 
         // single font loading
+        // Someone who chooses a symbol font can type any of its signs
+        this.checkChosenFontStyles = function()
+        {
+            const isNeed = this.currentInfoLoaded.CheckFontLoadStyles(this);
+            const symbolFont = "OpenSymbol" === this.currentInfoLoaded.Name ? AscFonts.getOtherSymbolFont() : "";
+            if (!symbolFont)
+                return isNeed;
+
+            const symbolInfo = g_fontApplication.GetFontInfo(symbolFont);
+            symbolInfo.NeedStyles = 15;
+            return symbolInfo.CheckFontLoadStyles(this) || isNeed;
+        };
+
         this.LoadFont = function(fontinfo, loadFontCallBack, loadFontCallBackArgs)
         {
             this.currentInfoLoaded = fontinfo;
             this.currentInfoLoaded.NeedStyles = 15; // all styles
 
-            let isNeed = this.currentInfoLoaded.CheckFontLoadStyles(this);
+            let isNeed = this.checkChosenFontStyles();
 
             if ( undefined === loadFontCallBack )
             {
@@ -318,7 +331,7 @@
             if (!this.currentInfoLoaded)
                 return;
 
-            let isNeed = this.currentInfoLoaded.CheckFontLoadStyles(this);
+            let isNeed = this.checkChosenFontStyles();
             if (isNeed)
             {
                 let _t = this;

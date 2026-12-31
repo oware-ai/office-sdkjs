@@ -7044,6 +7044,7 @@ var editor;
   spreadsheet_api.prototype.asc_setCellFontName = function(fontName) {
     var t = this, fonts = {};
     fonts[fontName] = 1;
+    AscFonts.checkChosenSymbolFont(fontName);
     t._loadFonts(fonts, function() {
       var ws = t.wb.getWorksheet();
       if (ws.objectRender.selectedGraphicObjectsExists() && ws.objectRender.controller.setCellFontName) {

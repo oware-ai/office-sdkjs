@@ -8485,6 +8485,8 @@ CStyles.prototype =
         {
             var Style = this.Style[Id];
             Style.Document_Get_AllFontNames(AllFonts);
+            if (Style.TextPr && Style.TextPr.RFonts.Ascii)
+                AscFonts.checkChosenSymbolFont(Style.TextPr.RFonts.Ascii.Name);
         }
 
         this.Default.TextPr.Document_Get_AllFontNames(AllFonts);

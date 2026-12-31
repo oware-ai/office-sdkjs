@@ -12786,6 +12786,7 @@
 		CBullet.prototype.Get_AllFontNames = function (AllFonts) {
 			if (this.bulletTypeface && typeof this.bulletTypeface.typeface === "string" && this.bulletTypeface.typeface.length > 0) {
 				AllFonts[this.bulletTypeface.typeface] = true;
+				AscFonts.checkSymbolFontText(this.bulletTypeface.typeface, this.bulletType && this.bulletType.Char);
 			}
 		};
 		CBullet.prototype.putNumStartAt = function (NumStartAt) {

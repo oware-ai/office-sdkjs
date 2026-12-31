@@ -13748,9 +13748,25 @@ function RangeDataManagerElem(bbox, data)
 					var part = multiText[j];
 					if (part && part.format) {
 						oFontMap[part.format.getName()] = 1;
+						AscFonts.checkSymbolFontText(part.format.getName(), part.text);
 					}
 				}
 			}
+		}
+	};
+	/**
+	 * Load the fonts for the signs of the cells in a symbol font. The strings don't know which cells use them
+	 */
+	CSharedStrings.prototype.checkSymbolFonts = function(oFontMap) {
+		const fonts = Object.keys(oFontMap).filter(AscFonts.isSymbolFont);
+		if (fonts.length) {
+			this.all.forEach(function(text) {
+				if ("string" === typeof text) {
+					fonts.forEach(function(font) {
+						AscFonts.checkSymbolFontText(font, text);
+					});
+				}
+			});
 		}
 	};
 
