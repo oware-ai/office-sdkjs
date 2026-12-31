@@ -171,6 +171,27 @@ function CCommentData()
         }
     };
 
+    /**
+     * What the interface doesn't know of a comment that it changes
+     * @param {CCommentData} oldData
+     */
+    this.KeepFileData = function(oldData)
+    {
+        if (this.m_sUserId === oldData.m_sUserId && !this.m_sProviderId)
+            this.m_sProviderId = oldData.m_sProviderId;
+        if (this.m_sUserName === oldData.m_sUserName && !this.m_sInitials)
+            this.m_sInitials = oldData.m_sInitials;
+
+        const read = data => ({name : data.m_sUserName, text : data.m_sText, times : [data.m_sTime, data.m_sOOTime]});
+        AscCommon.matchReplies(oldData.m_aReplies, this.m_aReplies, read).forEach((oldReply, index) =>
+        {
+            if (!oldReply)
+                return;
+            this.m_aReplies[index].m_nDurableId = oldReply.m_nDurableId;
+            this.m_aReplies[index].KeepFileData(oldReply);
+        });
+    };
+
     this.Write_ToBinary2 = function(Writer)
     {
         // String            : m_sText

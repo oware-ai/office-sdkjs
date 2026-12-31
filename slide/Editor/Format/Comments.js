@@ -725,6 +725,25 @@ function (window, undefined) {
 		}
 	};
 
+	/**
+	 * What the interface doesn't know of a comment that it changes
+	 * @param {CCommentData} oldData
+	 */
+	CCommentData.prototype.KeepFileData = function (oldData) {
+		const read = data => ({name: data.m_sUserName, text: data.m_sText, times: [data.m_sTime, data.m_sOOTime]});
+		if (oldData.m_sGuid) {
+			this.m_sGuid = oldData.m_sGuid;
+		}
+		if (null === this.m_nTimeZoneBias && this.m_sTime === oldData.m_sTime) {
+			this.m_nTimeZoneBias = oldData.m_nTimeZoneBias;
+		}
+		AscCommon.matchReplies(oldData.m_aReplies, this.m_aReplies, read).forEach((oldReply, index) => {
+			if (oldReply) {
+				this.m_aReplies[index].KeepFileData(oldReply);
+			}
+		});
+	};
+
 	CCommentData.prototype.ConvertToSimpleObject = function()
 	{
 		var obj = {};

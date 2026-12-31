@@ -936,6 +936,73 @@ $(function () {
 		assert.strictEqual(comments[0].clone().isNote(), true, "Copied");
 	});
 
+	QUnit.test("People and links in the text of a thread", function (assert) {
+		const ids = [1, 2, 3].map(function (n) {return "{0000000" + n + "-0000-4000-8000-000000000000}";});
+		const extLst = "<extLst><x:ext uri=\"{1}\"/></extLst>";
+		const create = function (person, text, time) {
+			const comment = new Asc.asc_CCommentData();
+			comment.asc_putDocumentFlag(false);
+			comment.asc_putRow(0);
+			comment.asc_putCol(0);
+			comment.asc_putUserName(person);
+			comment.asc_putUserId("id of " + person);
+			comment.asc_putProviderId("AD");
+			comment.asc_putText(text);
+			comment.asc_putOnlyOfficeTime(time);
+			return comment;
+		};
+		const mention = function (person, start, length) {
+			const res = new AscCommonExcel.CCommentTextItems();
+			res.mentions.push({personId: ids[person], id: ids[person], start: start, length: length});
+			return res;
+		};
+		const change = function (wb) {
+			wb.filePersons = ["Ann", "Bo", "Carl"].map(function (name, index) {
+				return {id: ids[index], displayName: name, userId: "id of " + name, providerId: "AD"};
+			});
+			const comment = create("Ann", "@Bo look", "1767605400000");
+			comment.coords = new AscCommonExcel.asc_CCommentCoords();
+			comment.coords.nRow = comment.coords.nCol = 0;
+			comment.textItems = mention(1, 0, 3);
+			comment.textItems.extLst = extLst;
+			const reply = create("Bo", "Ask @Carl", "1767607200000");
+			reply.textItems = mention(2, 4, 5);
+			comment.asc_addReply(reply);
+			wb.getWorksheet(0).aComments.push(comment);
+		};
+		const wb = reopen(change);
+		assert.deepEqual(wb.filePersons.map(function (person) {return [person.id, person.displayName];}), [[ids[0], "Ann"], [ids[1], "Bo"], [ids[2], "Carl"]], "People keep their ids, also the one without a comment");
+		const comment = wb.getWorksheet(0).aComments[0];
+		assert.deepEqual(comment.textItems.mentions, [{personId: ids[1], id: ids[1], start: 0, length: 3}], "At the start of the text");
+		assert.strictEqual(comment.textItems.extLst, extLst, "Links");
+		assert.deepEqual(comment.aReplies[0].textItems.mentions, [{personId: ids[2], id: ids[2], start: 4, length: 5}], "In a reply");
+
+		const memory = new AscCommon.CMemory();
+		comment.Write_ToBinary2(memory);
+		const copy = new Asc.asc_CCommentData();
+		copy.Read_FromBinary2(new AscCommon.FT_Stream2(memory.data, memory.GetCurPosition()));
+		assert.deepEqual([copy.textItems, copy.aReplies[0].textItems], [comment.textItems, comment.aReplies[0].textItems], "Sent to other editors");
+
+		// The interface makes a comment with all of its replies anew
+		const commentator = Object.create(AscCommonExcel.CCellCommentator.prototype);
+		commentator.model = wb.getWorksheet(0);
+		commentator.bSaveHistory = false;
+		const changed = create("Ann", "Hi @Bo", "1767605400000");
+		changed.asc_putProviderId("");
+		changed.asc_addReply(create("Bo", "Ask @Carl", "1767607200000"));
+		changed.aReplies[0].asc_putProviderId("");
+		changed.asc_addReply(create("Ann", "ok", "1767609000000"));
+		const guids = [comment.sGuid, comment.aReplies[0].sGuid];
+		commentator.findComment = function () {return comment;};
+		commentator.changeComment(comment.nId, changed, false, true, true, true);
+		assert.deepEqual([comment.sGuid, comment.aReplies[0].sGuid], guids, "Ids stay");
+		assert.deepEqual([comment.sProviderId, comment.aReplies[0].sProviderId], ["AD", "AD"], "Accounts stay");
+		assert.deepEqual([comment.textItems.mentions[0].start, comment.textItems.extLst], [3, ""], "The person moves with the text");
+		assert.strictEqual(comment.aReplies[0].textItems.mentions.length, 1, "Unchanged reply");
+		comment.asc_putText("Nobody");
+		assert.strictEqual(comment.textItems, null, "The person is gone");
+	});
+
 	QUnit.module("Views and fonts of the file");
 
 	QUnit.test("Settings the editor doesn't use are saved again", function (assert) {

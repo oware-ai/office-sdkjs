@@ -5564,6 +5564,9 @@ background-repeat: no-repeat;\
 
 		var CommentData = new AscCommon.CCommentData();
 		CommentData.Read_FromAscCommentData(AscCommentData);
+		const oldComment = AscCommon.g_oTableId.Get_ById(Id);
+		if (oldComment && oldComment.Data)
+			CommentData.KeepFileData(oldComment.Data);
 		this.WordControl.m_oLogicDocument.EditComment(Id, CommentData);
 	};
 

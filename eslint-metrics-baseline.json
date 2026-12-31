@@ -304,7 +304,7 @@
 		"cell/model/Serialize.js | InitSaveManager.prototype.writeCols = function (ws, stylesForWrite, func) {": 21,
 		"cell/model/Serialize.js | this.ReadComment = function(type, length, oCommentCoords, aCommentData, oAdditionalData)": 21,
 		"cell/model/Serialize.js | this.ReadControl = function (type, length, oControl, oPr) {": 48,
-		"cell/model/Serialize.js | this.ReadMainTable = function(wb)": 34,
+		"cell/model/Serialize.js | this.ReadMainTable = function(wb)": 33,
 		"cell/model/Serialize.js | this.ReadMetadataType = function (type, length, pMetadataType) {": 28,
 		"cell/model/Serialize.js | this.ReadPageSetup = function(type, length, oPageSetup)": 22,
 		"cell/model/Serialize.js | this.ReadQueryTable = function(type, length, oQueryTable)": 24,

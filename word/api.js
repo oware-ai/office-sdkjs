@@ -7604,6 +7604,9 @@ background-repeat: no-repeat;\
 		{
 			var CommentData = new AscCommon.CCommentData();
 			CommentData.Read_FromAscCommentData(AscCommentData);
+			const oldComment = oLogicDocument.Comments.Get_ById(Id);
+			if (oldComment)
+				CommentData.KeepFileData(oldComment.GetData());
 
 			oLogicDocument.StartAction(AscDFH.historydescription_Document_ChangeComment);
 			oLogicDocument.EditComment(Id, CommentData);

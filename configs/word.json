@@ -15,6 +15,7 @@
 			"word/Editor/KeptValues.js",
 			"vendor/string.js",
 			"common/editorscommon.js",
+			"common/CommentReplies.js",
 			"common/externalChartCollector.js",
 			"common/frameManager.js",
 			"common/BulletPreviewDrawer.js",

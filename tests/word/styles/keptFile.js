@@ -280,6 +280,37 @@ $(function ()
 		assert.strictEqual(GetWritten()[0].Replies[0].Content, CONTENT, "Its reply is still the same");
 	});
 
+	QUnit.test("Comments that the interface makes anew", function (assert)
+	{
+		const Create = function(name, text, time, id)
+		{
+			const data = new AscCommon.CCommentData();
+			data.m_sUserName  = name;
+			data.m_sUserId    = "id of " + name;
+			data.m_sText      = text;
+			data.m_sTime      = time;
+			data.m_nDurableId = id;
+			return data;
+		};
+		const old = Create("Ann", "text", "1", 100);
+		old.m_sInitials   = "XY";
+		old.m_sProviderId = "AD";
+		old.Add_Reply(Create("Bo", "yes", "2", 101));
+		old.Add_Reply(Create("Bo", "no", "3", 102));
+		old.m_aReplies[1].m_sInitials = "BB";
+
+		const changed = Create("Ann", "text", "1", 100);
+		changed.Add_Reply(Create("Bo", "no", "3", 7));
+		changed.Add_Reply(Create("Ann", "yes", "2", 8));
+		changed.KeepFileData(old);
+		assert.deepEqual([changed.m_sInitials, changed.m_sProviderId], ["XY", "AD"], "The comment");
+		assert.deepEqual(changed.m_aReplies.map(reply => [reply.m_nDurableId, reply.m_sInitials]), [[102, "BB"], [8, ""]], "Its replies");
+
+		const other = Create("Bo", "text", "1", 100);
+		other.KeepFileData(old);
+		assert.deepEqual([other.m_sInitials, other.m_sProviderId], ["", ""], "Of another person");
+	});
+
 	QUnit.test("Lists in comments", function (assert)
 	{
 		const numbering = logicDocument.GetNumbering();

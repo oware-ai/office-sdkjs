@@ -982,7 +982,8 @@
         mentionpersonId: 7,
         mentionId: 8,
         startIndex: 9,
-        length: 10
+        length: 10,
+        extLst: 11
     };
     var c_oSer_Person =
     {
@@ -7500,32 +7501,32 @@
             if (text) {
                 this.bs.WriteItem( c_oSer_ThreadedComment.text, function(){oThis.memory.WriteString3(text);});
             }
-            // if (oCommentData.aMentions && oCommentData.aMentions.length > 0) {
-            //     for (i = 0; i < oCommentData.aMentions.length; ++i) {
-            //         this.bs.WriteItem( c_oSer_ThreadedComment.mention, function(){oThis.WriteThreadedCommentMention(oCommentData.aMentions[i]);});
-            //     }
-            // }
+            if (oCommentData.textItems) {
+                this.WriteCommentTextItems(oCommentData.textItems);
+            }
             if (oCommentData.aReplies && oCommentData.aReplies.length > 0) {
                 for (i = 0; i < oCommentData.aReplies.length; ++i) {
                     this.bs.WriteItem( c_oSer_ThreadedComment.reply, function(){oThis.WriteThreadedComment(oCommentData.aReplies[i]);});
                 }
             }
         };
+        this.WriteCommentTextItems = function(textItems)
+        {
+            const persons = this.InitSaveManager.personList;
+            // A comment that comes from another workbook can have people that this one doesn't know
+            textItems.mentions.filter(mention => persons.some(person => person.id.toUpperCase() === mention.personId.toUpperCase())).forEach(mention => {
+                this.bs.WriteItem(c_oSer_ThreadedComment.mention, () => {this.WriteThreadedCommentMention(mention);});
+            });
+            if (textItems.extLst) {
+                this.bs.WriteItem(c_oSer_ThreadedComment.extLst, () => {this.memory.WriteString3(textItems.extLst);});
+            }
+        };
         this.WriteThreadedCommentMention = function(mention)
         {
-            var oThis = this;
-            if(mention.mentionpersonId){
-                this.bs.WriteItem( c_oSer_ThreadedComment.mentionpersonId, function(){oThis.memory.WriteString3(mention.mentionpersonId);});
-            }
-            if(mention.mentionId){
-                this.bs.WriteItem( c_oSer_ThreadedComment.mentionId, function(){oThis.memory.WriteString3(mention.mentionId);});
-            }
-            if(mention.startIndex){
-                this.bs.WriteItem( c_oSer_ThreadedComment.startIndex, function(){oThis.memory.WriteULong(mention.startIndex);});
-            }
-            if(mention.length){
-                this.bs.WriteItem( c_oSer_ThreadedComment.length, function(){oThis.memory.WriteULong(mention.length);});
-            }
+            this.bs.WriteItem(c_oSer_ThreadedComment.mentionpersonId, () => {this.memory.WriteString3(mention.personId);});
+            this.bs.WriteItem(c_oSer_ThreadedComment.mentionId, () => {this.memory.WriteString3(mention.id);});
+            this.bs.WriteItem(c_oSer_ThreadedComment.startIndex, () => {this.memory.WriteULong(mention.start);});
+            this.bs.WriteItem(c_oSer_ThreadedComment.length, () => {this.memory.WriteULong(mention.length);});
         };
 		this.WriteConditionalFormatting = function(oRule)
 		{
@@ -8187,8 +8188,10 @@
             if (person.id) {
                 this.bs.WriteItem(c_oSer_Person.id, function(){oThis.memory.WriteString3(person.id);});
             }
-            if (person.userId && person.providerId) {
+            if (person.userId && (person.providerId || person.isFromFile)) {
                 this.bs.WriteItem(c_oSer_Person.userId, function(){oThis.memory.WriteString3(person.userId);});
+            }
+            if (person.providerId && (person.userId || person.isFromFile)) {
                 this.bs.WriteItem(c_oSer_Person.providerId, function(){oThis.memory.WriteString3(person.providerId);});
             }
             if (person.displayName) {
@@ -13339,7 +13342,7 @@
                     var commentData = aCommentData[0];
                     commentData.asc_putSolved(false);
                     commentData.aReplies = [];
-                    // commentData.aMentions = [];
+                    commentData.textItems = null;
                     res = this.bcr.Read1(length, function(t, l) {
                         return oThis.ReadThreadedComment(t, l, commentData);
                     });
@@ -14151,12 +14154,16 @@
                 oCommentData.asc_putSolved(this.stream.GetBool());
             } else if ( c_oSer_ThreadedComment.text === type ) {
                 oCommentData.asc_putText(this.stream.GetString2LE(length));
-            // } else if ( c_oSer_ThreadedComment.mention === type ) {
-            //     var mention = {mentionpersonId: undefined, mentionId: undefined, startIndex: undefined, length: undefined};
-            //     res = this.bcr.Read1(length, function(t,l){
-            //         return oThis.ReadThreadedCommentMention(t,l,mention);
-            //     });
-            //     oCommentData.aMentions.push(mention);
+            } else if ( c_oSer_ThreadedComment.mention === type ) {
+                const mention = {personId: "", id: "", start: 0, length: 0};
+                res = this.bcr.Read1(length, function(t,l){
+                    return oThis.ReadThreadedCommentMention(t,l,mention);
+                });
+                oCommentData.textItems = oCommentData.textItems || new AscCommonExcel.CCommentTextItems();
+                oCommentData.textItems.mentions.push(mention);
+            } else if ( c_oSer_ThreadedComment.extLst === type ) {
+                oCommentData.textItems = oCommentData.textItems || new AscCommonExcel.CCommentTextItems();
+                oCommentData.textItems.extLst = this.stream.GetString2LE(length);
             } else if ( c_oSer_ThreadedComment.reply === type ) {
                 var reply = new Asc.asc_CCommentData();
                 res = this.bcr.Read1(length, function(t,l){
@@ -14171,11 +14178,11 @@
         {
             var res = c_oSerConstants.ReadOk;
             if ( c_oSer_ThreadedComment.mentionpersonId === type ) {
-                mention.mentionpersonId = this.stream.GetString2LE(length);
+                mention.personId = this.stream.GetString2LE(length);
             } else if ( c_oSer_ThreadedComment.mentionId === type ) {
-                mention.mentionId = this.stream.GetString2LE(length);
+                mention.id = this.stream.GetString2LE(length);
             } else if ( c_oSer_ThreadedComment.startIndex === type ) {
-                mention.startIndex = this.stream.GetULong();
+                mention.start = this.stream.GetULong();
             } else if ( c_oSer_ThreadedComment.length === type ) {
                 mention.length = this.stream.GetULong();
             } else
@@ -14365,6 +14372,7 @@
             var oThis = this;
             if ( c_oSer_Person.id === type ) {
                 let personGuid = this.stream.GetString2LE(length);
+                person.id = personGuid;
                 this.personList[personGuid.toUpperCase()] = person;
             } else if (c_oSer_Person.providerId === type) {
                 person.providerId = this.stream.GetString2LE(length);
@@ -14588,6 +14596,15 @@
 
             return AscCommon.Base64.decodeData(szSrc, index, srcLen, dstPx, nWritten);
         };
+        this.ReadPersons = function(offset, personList, wb)
+        {
+            let res = this.stream.Seek(offset);
+            if (c_oSerConstants.ReadOk === res)
+                res = new BinaryPersonReader(this.stream, personList).Read();
+            if (!this.InitOpenManager.copyPasteObj || !this.InitOpenManager.copyPasteObj.isCopyPaste)
+                wb.filePersons = Object.values(personList);
+            return res;
+        };
         this.Read = function(data, wb)
         {
             var t = this;
@@ -14707,9 +14724,7 @@
             var personList = {};
             if(null != nPersonListTableOffset)
             {
-                res = this.stream.Seek(nPersonListTableOffset);
-                if(c_oSerConstants.ReadOk == res)
-                    res = new BinaryPersonReader(this.stream, personList).Read();
+                res = this.ReadPersons(nPersonListTableOffset, personList, wb);
             }
 
 
@@ -16476,7 +16491,8 @@
         this.slicerCachesExt = null;
 
         this.oSharedStrings = {index: 0, strings: {}};
-        this.personList = [];
+        // The people of the file keep their ids: they can be in the text of a comment
+        this.personList = (wb && wb.filePersons || []).map(person => Object.assign({isFromFile: true}, person));
         this.commentUniqueGuids = {};
 
         this.defNameList;

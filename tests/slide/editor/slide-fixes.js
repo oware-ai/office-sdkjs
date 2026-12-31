@@ -1089,6 +1089,23 @@ $(function ()
 		assert.strictEqual(GetAuthors(presentation).length, 2, "Modern authors without comments are kept elsewhere");
 	});
 
+	QUnit.test("Replies that the interface makes anew stay the ones of the file", function (assert)
+	{
+		const Create = function (name, text, time, guid, replies) {
+			const data = new AscCommon.CCommentData();
+			data.m_sUserName = name;
+			data.m_sText = text;
+			data.m_sTime = time;
+			data.m_sGuid = guid;
+			data.m_aReplies = replies || [];
+			return data;
+		};
+		const old = Create("Ann", "text", "1", "a", [Create("Bo", "yes", "2", "b"), Create("Bo", "yes", "3", "c"), Create("Ann", "no", "4", "d")]);
+		const changed = Create("Ann", "text", "1", "new", [Create("Bo", "yes", "3", "new1"), Create("Ann", "maybe", "4", "new2"), Create("Bo", "more", "5", "new3")]);
+		changed.KeepFileData(old);
+		assert.deepEqual([changed.m_sGuid].concat(changed.m_aReplies.map(function (reply) {return reply.m_sGuid;})), ["a", "c", "d", "new3"], "One reply deleted, one changed, one new");
+	});
+
 	QUnit.test("Modern comments keep what the editor doesn't use", function (assert)
 	{
 		const ids = [1, 2, 3].map(function (n) {return "{0000000" + n + "-0000-4000-8000-000000000000}";});
