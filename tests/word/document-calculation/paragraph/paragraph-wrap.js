@@ -397,6 +397,7 @@ $(function () {
 			check(80, 95, LARGEST, [left(80)], "Largest is left, type " + type, type);
 		});
 		check(60, 80, LARGEST, [right(80)], "Both are the same");
+		check(60 + 1e-5, 80 + 1e-5, LARGEST, [right(80 + 1e-5)], "Both are the same except for rounding");
 		check(0, 10, RIGHT, [[LEFT_FIELD, RIGHT_FIELD]], "Outside of the text on the left");
 		check(130, 140, RIGHT, [[LEFT_FIELD, RIGHT_FIELD]], "Outside of the text on the right");
 

@@ -66,8 +66,9 @@ function getWrapInterval(side, left, right, bottom, leftField, rightField)
     if(right <= leftField || left >= rightField)
         return interval;
 
+    // Word takes the right side when both are the same. They are never quite equal here
     if(WRAP_TEXT_SIDE_LARGEST === side)
-        side = rightField - right >= left - leftField ? WRAP_TEXT_SIDE_RIGHT : WRAP_TEXT_SIDE_LEFT;
+        side = (rightField - right) - (left - leftField) > -0.01 ? WRAP_TEXT_SIDE_RIGHT : WRAP_TEXT_SIDE_LEFT;
 
     if(WRAP_TEXT_SIDE_LEFT === side)
         interval.X1 = Math.max(right, rightField);
